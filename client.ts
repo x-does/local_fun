@@ -342,6 +342,9 @@ function event(m: any) {
       }
       break;
     }
+    case "tick":
+      view?.update(m.state);
+      break;
     case "state": {
       if (m.round < round) return;
       round = m.round;
@@ -356,6 +359,7 @@ function event(m: any) {
           $("view") as unknown as HTMLCanvasElement,
           $("map") as unknown as HTMLCanvasElement,
           g,
+          !!net.room,
         );
         apply();
         timer = requestAnimationFrame(frame);
@@ -397,7 +401,7 @@ function event(m: any) {
 let hud = 0;
 function frame(now: number) {
   if (!view || !state) return;
-  view.render(now, net.id, input());
+  view.render(now, net.id);
   if (now - hud > 100) {
     hud = now;
     const g = state,
@@ -410,7 +414,10 @@ function frame(now: number) {
         ? `${Math.ceil((5400 - g.t) / 60)}s`
         : `Lap ${clamp(1 + Math.floor(c.s / length), 1, g.cfg.laps)}/${g.cfg.laps}`,
     );
-    text("fps", `${view.fps} fps`);
+    text(
+      "fps",
+      view.fps ? `${view.fps} fps · max ${view.worst} ms` : "Measuring…",
+    );
     text(
       "cam",
       view.mode === 0

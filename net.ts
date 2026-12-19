@@ -68,7 +68,13 @@ export class Network {
             if (this.stream) this.pipe({ type: "broadcast", data });
           });
           this.room.add(m.id, m.name);
-          this.timer = clock(() => this.room?.step());
+          this.timer = clock(() => {
+            this.room?.step();
+            const game = this.room?.game;
+            // Fill the two ticks between network snapshots for the host only.
+            if (game && !game.done && game.t % 3 !== 0)
+              this.event({ type: "tick", state: game });
+          });
           this.lastHostPacket = Date.now();
           const heartbeat = setInterval(() => {
             if (this.closed) {

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { Motion } from "./motion.ts";
 import {
   colors,
   pose,
@@ -6,9 +7,7 @@ import {
   length,
   ranking,
   clamp,
-  drive,
   type State,
-  type Input,
 } from "./game.ts";
 const block = new T.BoxGeometry(),
   up = new T.Vector3(0, 1, 0);
@@ -61,14 +60,19 @@ export class View {
   last = 0;
   frames = 0;
   fps = 0;
-  latest = 0;
+  timeline: Motion;
+  worst = 0;
+  private peak = 0;
+  private previous = 0;
   canvas: HTMLCanvasElement;
   map: HTMLCanvasElement;
   constructor(
     canvas: HTMLCanvasElement,
     map: HTMLCanvasElement,
     private g: State,
+    local: boolean,
   ) {
+    this.timeline = new Motion(local);
     this.canvas = canvas;
     this.map = map;
     this.renderer = new T.WebGLRenderer({
@@ -186,17 +190,22 @@ export class View {
     this.scene.add(blocks);
   }
   update(g: State) {
-    this.g = g;
-    this.latest = performance.now();
+    this.timeline.push(g, performance.now());
   }
-  render(now: number, id: string, input: Input) {
+  render(now: number, id: string) {
+    this.g = this.timeline.sample(now);
     const { renderer: r, cam, g } = this,
       tank = g.cfg.game === "tanks",
       w = innerWidth,
       h = innerHeight;
+    if (!this.last) this.last = this.previous = now;
+    this.peak = Math.max(this.peak, now - this.previous);
+    this.previous = now;
     this.frames++;
     if (now - this.last > 1000) {
       this.fps = Math.round((this.frames * 1000) / (now - this.last));
+      this.worst = Math.round(this.peak);
+      this.peak = 0;
       if (this.last)
         this.adaptive = clamp(
           this.adaptive + (this.fps < 40 ? -0.1 : this.fps > 56 ? 0.05 : 0),
@@ -229,22 +238,10 @@ export class View {
       );
       this.next = g.t + 300;
     }
-    const ticks =
-      g.t > 0 && !g.done
-        ? Math.min(6, Math.round((now - this.latest) * 0.06))
-        : 0;
-    g.cars.forEach((car, i) => {
-      const c = { ...car },
-        mesh = this.cars[i];
-      if (!tank && !c.finish)
-        for (let k = 0; k < ticks; k++) {
-          if (i === me) drive(c, input, g.cfg);
-          else c.s += c.v / 60;
-        }
+    g.cars.forEach((c, i) => {
+      const mesh = this.cars[i];
       const p = tank ? { x: c.x, z: c.s, a: 0 } : pose(c.s, c.x, t);
-      const dest = new T.Vector3(p.x, tank ? 0.25 : 0, p.z);
-      if (mesh.position.distanceToSquared(dest) > 25) mesh.position.copy(dest);
-      else mesh.position.lerp(dest, 0.63);
+      mesh.position.set(p.x, tank ? 0.25 : 0, p.z);
       mesh.rotation.y = p.a + (tank ? c.a : -c.a);
       mesh.visible = c.stun <= 0 || Math.floor(g.t / 6) % 2 === 0;
     });
@@ -277,14 +274,11 @@ export class View {
           t,
         ),
         front = pose(c.s + (side || finish ? 0 : 9), c.x, t);
-      const target = new T.Vector3(
+      cam.position.set(
         back.x,
         side || finish ? 5 : this.motion ? 4.7 : 4.2,
         back.z,
       );
-      if (cam.position.distanceToSquared(target) > 100)
-        cam.position.copy(target);
-      else cam.position.lerp(target, 0.5);
       cam.lookAt(front.x, 1.15, front.z);
     }
     r.render(this.scene, cam);
