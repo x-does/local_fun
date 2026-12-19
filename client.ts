@@ -269,6 +269,7 @@ click("revoke", () => {
 click("cam", () => {
   if (view && state) view.mode = (view.mode + 1) % (state.cars.length + 2);
 });
+let round = 0;
 function event(m: any) {
   switch (m.type) {
     case "welcome":
@@ -309,6 +310,7 @@ function event(m: any) {
       break;
     }
     case "room": {
+      round = m.round;
       owner = m.owner === net.id;
       const people = m.people as Member[],
         me = people.find((p) => p.id === net.id);
@@ -341,6 +343,8 @@ function event(m: any) {
       break;
     }
     case "state": {
+      if (m.round < round) return;
+      round = m.round;
       const g = m.state as State;
       if (!g || (state && g.t < state.t)) return;
       if (!state) {

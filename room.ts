@@ -17,6 +17,7 @@ export class Room {
   inputs = new Map<string, Input>();
   last = new Map<string, number>();
   game?: State;
+  round = 0;
   constructor(
     public owner: string,
     public cfg: Settings,
@@ -27,6 +28,7 @@ export class Room {
     this.send({
       type: "room",
       active: !!this.game,
+      round: this.round,
       people: [...this.people.values()],
       owner: this.owner,
       cfg: this.cfg,
@@ -48,6 +50,25 @@ export class Room {
     this.inputs.delete(id);
     this.last.delete(id);
     if (this.owner === id) this.owner = this.people.keys().next().value ?? "";
+    // Disconnected online drivers are removed only after the reconnect grace period.
+    // Do not strand late joiners watching an abandoned race, or end a bot showcase.
+    if (
+      this.game &&
+      !this.game.done &&
+      !this.drivers() &&
+      this.game.cars.some((c) => !c.bot)
+    ) {
+      this.reset();
+      return;
+    }
+    this.info();
+  }
+  reset() {
+    this.game = undefined;
+    this.round++;
+    this.inputs.clear();
+    this.last.clear();
+    this.people.forEach((p) => (p.ready = false));
     this.info();
   }
   drivers() {
@@ -65,10 +86,7 @@ export class Room {
     }
     if (this.game) {
       if (this.game.done && m?.type === "again" && id === this.owner) {
-        this.game = undefined;
-        this.inputs.clear();
-        this.people.forEach((p) => (p.ready = false));
-        this.info();
+        this.reset();
       }
       return;
     }
@@ -90,7 +108,7 @@ export class Room {
     this.info();
   }
   snapshot() {
-    this.send({ type: "state", state: this.game });
+    this.send({ type: "state", round: this.round, state: this.game });
   }
   step() {
     const g = this.game;

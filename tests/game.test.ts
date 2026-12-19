@@ -45,3 +45,27 @@ test("tank game scores and reaches a terminal state", () => {
   assert(ranking(g)[0].score > 0);
   assert(g.t <= 5400);
 });
+test("last driver leaving returns spectators to a playable lobby without saving a finish", () => {
+  const events: any[] = [];
+  const room = new Room(
+    "tv",
+    settings({ bots: 1 }, "kart"),
+    (m) => events.push(m),
+    () => assert.fail("abandoned race recorded"),
+  );
+  room.add("tv", "Host");
+  room.receive("tv", { type: "role" });
+  room.add("driver", "Driver");
+  room.receive("driver", { type: "ready" });
+  room.receive("tv", { type: "start" });
+  room.add("late", "Late");
+  assert.equal(room.people.get("late")?.play, false);
+  room.remove("driver");
+  assert.equal(events.at(-1).active, false);
+  assert.equal(room.game, undefined);
+  room.receive("late", { type: "role" });
+  room.receive("late", { type: "ready" });
+  room.receive("tv", { type: "start" });
+  assert.equal(events.at(-1).round, 1);
+  assert.equal(events.at(-1).state.cars[0].id, "late");
+});
