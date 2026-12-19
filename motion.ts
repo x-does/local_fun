@@ -24,6 +24,8 @@ export class Motion {
             ...state,
             cars: state.cars.map((c) => ({ ...c })),
             shots: state.shots.map((p) => ({ ...p })),
+            boxes: [...state.boxes],
+            cues: [...state.cues],
           }
         : state,
     );
@@ -52,6 +54,7 @@ export class Motion {
     const mix = (x: number, y: number) => x + (y - x) * weight;
     const cars = a.cars.map((from, index) => {
       const to = b.cars[index];
+      if (from.warp !== to.warp) return weight < 1 ? from : to;
       if (weight > 1 && (to.finish || to.stun > 0)) return to;
       return {
         ...to,

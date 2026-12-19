@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { settings, start, tick, controls, ranking } from "../game.ts";
+import { settings, start, tick, controls, ranking, shoulder } from "../game.ts";
 import { Room } from "../room.ts";
 test("three circuits finish with seven bots and a driver; no off-track escapes", () => {
   for (let track = 0; track < 3; track++) {
@@ -11,7 +11,7 @@ test("three circuits finish with seven bots and a driver; no off-track escapes",
     const inputs = new Map([["1", controls({ gas: 1, fire: true })]]);
     for (let i = 0; i < 19000 && !g.done; i++) {
       tick(g, inputs);
-      assert(g.cars.every((c) => Math.abs(c.x) <= 10));
+      assert(g.cars.every((c) => Math.abs(c.x) <= shoulder));
     }
     assert(g.done);
     assert.equal(g.cars.length, 8);

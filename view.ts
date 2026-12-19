@@ -1,16 +1,19 @@
 import * as T from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { block, bake, box, vehicle, trackFeature, landmark } from "./models.ts";
 import { Motion } from "./motion.ts";
+import { RaceEffects } from "./effects.ts";
 import {
   colors,
   pose,
   point,
   length,
   ranking,
+  mapVector,
+  shortcuts,
+  flightTicks,
   clamp,
   type State,
 } from "./game.ts";
-const block = new T.BoxGeometry();
 const palettes = [
   ["#190f3b", "#874598", "#ff7968", "#ffcb71", "#ffe5a0"],
   ["#320f36", "#bb3459", "#ff8746", "#ffce71", "#fff7cc"],
@@ -33,105 +36,6 @@ function sunset(track: number) {
   texture.colorSpace = T.SRGBColorSpace;
   return texture;
 }
-// Bake the little painted parts into one draw call per driver.
-function bake(group: T.Group) {
-  const parts = group.children.map((child) => {
-    const mesh = child as T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>;
-    mesh.updateMatrix();
-    const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrix);
-    const count = geometry.getAttribute("position").count,
-      colors = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) mesh.material.color.toArray(colors, 3 * i);
-    geometry.setAttribute("color", new T.BufferAttribute(colors, 3));
-    mesh.material.dispose();
-    if (mesh.geometry !== block) mesh.geometry.dispose();
-    return geometry;
-  });
-  group.clear();
-  group.add(
-    new T.Mesh(
-      mergeGeometries(parts),
-      new T.MeshLambertMaterial({ vertexColors: true }),
-    ),
-  );
-  parts.forEach((p) => p.dispose());
-}
-function box(
-  parent: T.Object3D,
-  color: string,
-  w: number,
-  h: number,
-  d: number,
-  x: number,
-  y: number,
-  z: number,
-) {
-  const mesh = new T.Mesh(block, new T.MeshLambertMaterial({ color }));
-  mesh.scale.set(w, h, d);
-  mesh.position.set(x, y, z);
-  parent.add(mesh);
-  return mesh;
-}
-function vehicle(i: number, tank: boolean) {
-  const car = new T.Group(),
-    paint = colors[i];
-  box(car, paint, 1.8, 0.55, 2.7, 0, 0.54, 0);
-  box(car, "#112433", 1.15, 0.62, 1.3, 0, 1, 0);
-  for (const x of [-0.98, 0.98])
-    for (const z of [-0.94, 0.94]) {
-      const tire = new T.Mesh(
-        new T.CylinderGeometry(0.44, 0.44, 0.53, 12),
-        new T.MeshLambertMaterial({ color: "#171325" }),
-      );
-      tire.rotation.z = Math.PI / 2;
-      tire.position.set(x, 0.44, z);
-      car.add(tire);
-      const hub = new T.Mesh(
-        new T.CylinderGeometry(0.24, 0.24, 0.55, 10),
-        new T.MeshLambertMaterial({ color: "#ffba42" }),
-      );
-      hub.rotation.z = Math.PI / 2;
-      hub.position.copy(tire.position);
-      car.add(hub);
-    }
-  if (tank) {
-    box(car, paint, 1.4, 0.4, 1.4, 0, 1.34, 0);
-    box(car, "#bedddc", 0.35, 0.35, 2.3, 0, 1.34, 1.4);
-  } else {
-    const helmet = new T.Mesh(
-      new T.SphereGeometry(0.52, 16, 10),
-      new T.MeshLambertMaterial({ color: "#fff1d2" }),
-    );
-    helmet.position.y = 1.56;
-    car.add(helmet);
-    const band = new T.Mesh(
-      new T.CylinderGeometry(0.509, 0.52, 0.2, 16),
-      new T.MeshLambertMaterial({ color: paint }),
-    );
-    band.position.y = 1.55;
-    car.add(band);
-    box(car, "#19305a", 0.84, 0.24, 0.25, 0, 1.58, 0.35);
-    for (const side of [-1, 1]) {
-      box(car, paint, 0.32, 0.4, 1.17, side * 0.69, 0.92, 0.16);
-      box(car, "#261630", 0.12, 0.5, 0.13, side * 0.56, 0.9, -1.15);
-      box(car, "#ffec9f", 0.1, 0.08, 0.51, side * 0.82, 1.19, -1.2);
-    }
-    box(car, "#231834", 1.8, 0.22, 0.21, 0, 0.26, -1.36);
-    box(car, paint, 2.1, 0.15, 0.45, 0, 1.12, -1.2);
-    box(car, "#ff5533", 1.6, 0.15, 0.12, 0, 0.61, -1.4);
-    box(car, "#8efaff", 1.4, 0.19, 0.15, 0, 0.66, 1.34);
-  }
-  bake(car);
-  if (!tank) {
-    const exhaust = box(car, "#ffbe31", 0.65, 0.21, 1.7, 0, 0.45, -2.14);
-    exhaust.name = "jet";
-    exhaust.visible = false;
-    const light = box(car, "#ff2424", 1.66, 0.19, 0.09, 0, 0.61, -1.49);
-    light.name = "brake";
-    light.visible = false;
-  }
-  return car;
-}
 export class View {
   scene = new T.Scene();
   cam = new T.PerspectiveCamera(62, 1, 0.2, 550);
@@ -151,6 +55,11 @@ export class View {
   worst = 0;
   private peak = 0;
   private previous = 0;
+  private lastMap = -Infinity;
+  private mapHeading: number | null = null;
+  private mapPath = new Path2D();
+  private mapScale = 1;
+  private effects?: RaceEffects;
   canvas: HTMLCanvasElement;
   map: HTMLCanvasElement;
   constructor(
@@ -169,7 +78,7 @@ export class View {
     });
     const tank = g.cfg.game === "tanks";
     this.scene.background = tank ? new T.Color("#17142d") : sunset(g.cfg.track);
-    this.scene.fog = new T.FogExp2("#aa527c", 0.005);
+    this.scene.fog = new T.FogExp2(palettes[g.cfg.track][2], 0.005);
     this.scene.add(new T.HemisphereLight(0xfffaff, 0x699ec4, 1.9));
     const light = new T.DirectionalLight(0xffddaa, 1.65);
     light.position.set(-80, 120, 40);
@@ -185,11 +94,32 @@ export class View {
         box(this.scene, "#3debd4", 0.4, 1, 72, n, 0.5, 0);
         box(this.scene, "#ff8451", 72, 1, 0.4, 0, 0.5, n);
       }
-    } else this.track();
+    } else {
+      this.effects = new RaceEffects(this.scene, g.cfg.track, g.cfg.chaos);
+      this.track();
+      let radius = 0;
+      for (let s = 0; s < length; s += 3) {
+        const p = point(s, g.cfg.track);
+        radius = Math.max(radius, Math.hypot(p.x, p.z));
+        if (s === 0) this.mapPath.moveTo(p.x, p.z);
+        else this.mapPath.lineTo(p.x, p.z);
+      }
+      this.mapPath.closePath();
+      this.mapScale = 132 / (radius + 12);
+    }
   }
   track() {
     const t = this.g.cfg.track;
-    box(this.scene, "#382151", 1100, 0.1, 1100, 0, -2, 0);
+    box(
+      this.scene,
+      ["#4c436e", "#624363", "#373f79"][t],
+      1300,
+      0.1,
+      1300,
+      0,
+      -1.65,
+      0,
+    );
     const disc = document.createElement("canvas");
     disc.width = disc.height = 256;
     const ctx = disc.getContext("2d")!;
@@ -203,28 +133,23 @@ export class View {
     const sun = new T.Sprite(
       new T.SpriteMaterial({ map: texture, fog: false, depthWrite: false }),
     );
-    sun.scale.setScalar(116);
-    sun.position.set(342, 65, 112);
+    sun.scale.setScalar(162);
+    sun.position.set(317, 50, 212);
     this.scene.add(sun);
     const road: number[] = [],
       tints: number[] = [];
     for (let s = 0; s < length; s += 3) {
       for (const [l, r, color] of [
-        [-12, 12, "#241d39"],
+        [-15, 15, ["#423855", "#56364a", "#374163"][t]],
+        [-10.2, 10.2, ["#25213d", "#332239", "#27294b"][t]],
+        [-14.75, -14.55, "#ff997b"],
+        [14.55, 14.75, palettes[t][4]],
         [-11, -10, s % 12 < 6 ? "#ff7850" : "#fff0ce"],
         [10, 11, s % 12 < 6 ? "#ff7850" : "#fff0ce"],
         [-0.1, 0.1, s % 12 < 6 ? "#9683ad" : ""],
         [-9.6, -9.4, "#ffe294"],
         [9.4, 9.6, "#ffe294"],
-        [
-          -10,
-          10,
-          s === 0
-            ? "#fff3d4"
-            : this.g.cfg.chaos && (s + 1) % 150 === 64
-              ? "#52ffcf"
-              : "",
-        ],
+        [-10, 10, s === 0 ? "#fff3d4" : ""],
       ] as const) {
         if (!color) continue;
         const c = new T.Color(color);
@@ -237,7 +162,11 @@ export class View {
           [s + 3, l],
         ]) {
           const p = pose(i, x, t);
-          road.push(p.x, l === -12 ? 0 : l === -10 ? 0.07 : 0.03, p.z);
+          road.push(
+            p.x,
+            l === -15 ? -0.07 : l === -10.2 ? 0 : l === -10 ? 0.07 : 0.03,
+            p.z,
+          );
           tints.push(c.r, c.g, c.b);
         }
       }
@@ -252,7 +181,7 @@ export class View {
       ),
     );
     // One instanced draw for the skyline, illuminated windows and track markers.
-    const blocks = new T.InstancedMesh(block, new T.MeshBasicMaterial(), 1400),
+    const blocks = new T.InstancedMesh(block, new T.MeshBasicMaterial(), 2100),
       o = new T.Object3D();
     let n = 0;
     function add(
@@ -270,26 +199,29 @@ export class View {
       blocks.setMatrixAt(n, o.matrix);
       blocks.setColorAt(n++, new T.Color(color));
     }
-    for (let i = 0; i < 180; i++) {
+    for (let i = 0; i < 86; i++) {
       const a = i * 2.4,
-        r = 212 + 25 * Math.sin(i),
-        h = 10 + ((i * 17) % 65),
+        r = 234 + (63 * (1 + Math.sin(i * 5.3))) / 2,
+        h = 9 + ((i * 17) % (t === 1 ? 36 : 25)),
         x = r * Math.sin(a),
         z = r * Math.cos(a);
-      add(x, h / 2 - 2, z, 15, h, 15, "#211736");
-      for (let j = 0; j < 4; j++)
+      if (Math.cos(a - 0.98) > 0.84) continue;
+      const span = 10 + (i % 11);
+      add(x, h / 2 - 2, z, span, h, span, i % 3 ? "#291c3c" : "#462644");
+      add(x, h - 1.5, z, span * 0.63, 2.5, span * 0.64, "#271831");
+      for (let j = 0; j < 3; j++)
         add(
           x,
-          h - 5 * j,
+          h - 3.1 * (j + 1),
           z,
-          15.2,
-          0.36,
-          15.2,
+          span + 0.18,
+          0.27,
+          span + 0.18,
           j % 2 ? "#ff975f" : palettes[t][4],
         );
     }
     for (let i = 0; i < length; i += 9)
-      for (const x of [-11.6, 11.6]) {
+      for (const x of [-15.2, 15.2]) {
         const p = pose(i, x, t);
         add(p.x, 0.6, p.z, 0.4, 1.3, 0.4, x < 0 ? palettes[t][4] : "#ff7745");
       }
@@ -337,16 +269,47 @@ export class View {
       }
       o.rotation.set(0, 0, 0);
     }
-    if (this.g.cfg.chaos)
-      for (let s = 65; s < length; s += 150) {
-        for (const x of [-7, 0, 7]) {
-          const p = pose(s, x, t);
-          o.rotation.set(0.7, p.a, 0.7);
-          add(p.x, 1.4, p.z, 1.15, 1.15, 1.15, "#55ffe0");
-        }
+    for (let i = 0; i < 450; i++) {
+      const x = Math.sin(i * 12.9898) * (190 + (i % 7) * 36),
+        z = Math.cos(i * 8.762) * (182 + (i % 8) * 27);
+      const sunReflection = x > 150 && Math.abs(z - x * 0.67) < 70;
+      add(
+        x,
+        -1.59,
+        z,
+        3 + (i % 16) + (sunReflection ? 14 : 0),
+        0.04,
+        0.22,
+        sunReflection ? "#d48f83" : i % 11 === 0 ? "#b184a5" : "#77628e",
+      );
+    }
+    for (const [i, s] of [86, 364, 681].entries()) {
+      const p = pose(s, 36 + i * 5, t);
+      const prop = landmark(t);
+      prop.position.set(p.x, 0, p.z);
+      prop.rotation.y = p.a + i * 0.65;
+      this.scene.add(prop);
+    }
+    for (const feature of shortcuts[t]) {
+      const prop = trackFeature(feature.kind);
+      const p = pose(feature.s, feature.x, t);
+      prop.position.set(p.x, 0, p.z);
+      prop.rotation.y = p.a;
+      this.scene.add(prop);
+      this.effects?.gate(feature.s, feature.x, feature.kind === "portal");
+      if (feature.kind === "portal") {
+        const exit = trackFeature("exit");
+        const q = pose(feature.s + feature.distance, feature.exit, t);
+        exit.position.set(q.x, 0, q.z);
+        exit.rotation.y = q.a;
+        this.scene.add(exit);
       }
+    }
     blocks.count = n;
     this.scene.add(blocks);
+  }
+  get frameState() {
+    return this.g;
   }
   update(g: State) {
     this.timeline.push(g, performance.now());
@@ -400,11 +363,17 @@ export class View {
     g.cars.forEach((c, i) => {
       const mesh = this.cars[i];
       const p = tank ? { x: c.x, z: c.s, a: 0 } : pose(c.s, c.x, t);
-      mesh.position.set(p.x, tank ? 0.25 : 0, p.z);
+      const air = c.flight ? clamp((g.t - c.flight.t) / flightTicks, 0, 1) : 0;
+      mesh.position.set(p.x, tank ? 0.25 : 35 * air * (1 - air), p.z);
       mesh.rotation.y = p.a + (tank ? c.a : -c.a);
       if (!tank) {
-        mesh.children[1].visible = c.boost > 0;
+        const jet = mesh.children[1];
+        jet.visible = c.boost > 0 || !!c.flight;
+        jet.scale.z = 1.8 + Math.sin(g.t * 0.73) * 0.43;
         mesh.children[2].visible = c.braking;
+        mesh.children[3].visible = c.shield > 0;
+        mesh.children[3].rotation.y = g.t * 0.025;
+        mesh.rotation.x = air > 0 ? -Math.sin(air * Math.PI * 2) * 0.22 : 0;
         mesh.rotation.z = -c.a * 0.11;
       }
       mesh.visible = !tank || c.stun <= 0 || Math.floor(g.t / 6) % 2 === 0;
@@ -425,6 +394,7 @@ export class View {
       cam.updateProjectionMatrix();
     }
     if (tank || this.mode === 1) {
+      this.mapHeading = null;
       cam.position.set(0, (tank ? 72 : 365) * Math.max(1, h / w), 0.1);
       cam.lookAt(0, 0, 0);
     } else {
@@ -438,61 +408,112 @@ export class View {
           t,
         ),
         front = pose(c.s + (side || finish ? 0 : 9), c.x, t);
+      const airborne = this.cars[this.focus].position.y;
+      this.mapHeading = Math.atan2(front.x - back.x, front.z - back.z);
       cam.position.set(
         back.x,
-        side || finish ? 5 : this.motion ? 4.7 : 4.2,
+        (side || finish ? 5 : this.motion ? 4.7 : 4.2) + airborne * 0.75,
         back.z,
       );
-      cam.lookAt(front.x, 1.15, front.z);
+      cam.lookAt(front.x, 1.15 + airborne, front.z);
     }
+    this.effects?.render(g);
     r.render(this.scene, cam);
-    if (this.frames % 3 === 0) this.drawMap();
+    if (now - this.lastMap >= 38) {
+      this.lastMap = now;
+      this.drawMap();
+    }
   }
   drawMap() {
-    const ctx = this.map.getContext("2d")!,
-      { g } = this,
+    const ctx = this.map.getContext("2d")!;
+    const { g } = this,
       tank = g.cfg.game === "tanks";
+    const scale = this.mapScale;
+    const heading = this.map.classList.contains("big") ? null : this.mapHeading;
+    const project = (x: number, z: number) => {
+      const p = mapVector(x, z, heading);
+      return { x: 150 + p.x * scale, y: 150 + p.y * scale };
+    };
     ctx.clearRect(0, 0, 300, 300);
-    ctx.lineWidth = 15;
-    ctx.strokeStyle = "#a493be";
-    ctx.beginPath();
-    if (!tank)
-      for (let i = 0; i <= length; i += 5) {
-        const p = point(i, g.cfg.track);
-        ctx.lineTo(150 + p.x * 0.78, 150 - p.z * 0.78);
+    if (!tank) {
+      const u = mapVector(scale, 0, heading),
+        v = mapVector(0, scale, heading);
+      ctx.save();
+      ctx.setTransform(u.x, u.y, v.x, v.y, 150, 150);
+      ctx.lineWidth = 19;
+      ctx.strokeStyle = "#86658f";
+      ctx.stroke(this.mapPath);
+      ctx.lineWidth = 12;
+      ctx.strokeStyle = "#322b4d";
+      ctx.stroke(this.mapPath);
+      ctx.restore();
+      const p = point(0, g.cfg.track),
+        flag = project(p.x, p.z);
+      ctx.fillStyle = "#fff4d8";
+      ctx.fillRect(flag.x - 4, flag.y - 4, 8, 8);
+      for (const feature of shortcuts[g.cfg.track]) {
+        const p = pose(feature.s, feature.x, g.cfg.track);
+        const marker = project(p.x, p.z);
+        ctx.strokeStyle = feature.kind === "portal" ? "#70ffec" : "#ffce73";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        if (feature.kind === "portal") ctx.arc(marker.x, marker.y, 6, 0, 7);
+        else {
+          ctx.moveTo(marker.x, marker.y - 7);
+          ctx.lineTo(marker.x + 6, marker.y + 5);
+          ctx.lineTo(marker.x - 6, marker.y + 5);
+          ctx.closePath();
+        }
+        ctx.stroke();
       }
-    ctx.stroke();
+    }
     g.cars.forEach((c, i) => {
-      const p = tank ? { x: c.x * 3, z: -c.s * 3 } : point(c.s, g.cfg.track);
+      const p = tank
+        ? { x: c.x * 3, z: c.s * 3, a: c.a }
+        : pose(c.s, c.x, g.cfg.track);
+      const dot = project(p.x, p.z);
       ctx.fillStyle = colors[i];
+      ctx.strokeStyle = this.focus === i ? "#fff4db" : "#201329";
+      ctx.lineWidth = this.focus === i ? 3 : 2;
       ctx.beginPath();
-      ctx.arc(
-        150 + p.x * 0.78,
-        150 - p.z * 0.78,
-        this.focus === i ? 11 : 7,
-        0,
-        7,
-      );
+      if (this.focus === i && !tank) {
+        const a = p.a - c.a;
+        const arrow = mapVector(Math.sin(a), Math.cos(a), heading);
+        ctx.save();
+        ctx.translate(dot.x, dot.y);
+        ctx.rotate(Math.atan2(arrow.y, arrow.x) + Math.PI / 2);
+        ctx.moveTo(0, -12);
+        ctx.lineTo(9, 8);
+        ctx.lineTo(0, 5);
+        ctx.lineTo(-9, 8);
+        ctx.closePath();
+        ctx.restore();
+      } else ctx.arc(dot.x, dot.y, this.focus === i ? 10 : 6, 0, 7);
       ctx.fill();
-      ctx.strokeStyle = this.focus === i ? "#fff" : "#201329";
-      ctx.lineWidth = this.focus === i ? 4 : 2;
       ctx.stroke();
     });
   }
   dispose() {
+    this.effects?.dispose();
     if (this.scene.background instanceof T.Texture)
       this.scene.background.dispose();
+    const materials = new Set<T.Material>();
+    const geometries = new Set<T.BufferGeometry>();
     this.scene.traverse((o) => {
       if (o instanceof T.Sprite) {
         o.material.map?.dispose();
-        o.material.dispose();
+        materials.add(o.material);
       }
-      if (o instanceof T.Mesh) {
-        o.material.dispose();
-        if (o.geometry !== block) o.geometry.dispose();
+      if (o instanceof T.Mesh || o instanceof T.Line) {
+        if (Array.isArray(o.material))
+          o.material.forEach((m: T.Material) => materials.add(m));
+        else materials.add(o.material);
+        if (o.geometry !== block) geometries.add(o.geometry);
         if (o instanceof T.InstancedMesh) o.dispose();
       }
     });
+    materials.forEach((m) => m.dispose());
+    geometries.forEach((g) => g.dispose());
     this.renderer.dispose();
   }
 }

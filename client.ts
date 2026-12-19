@@ -3,9 +3,12 @@ import "@fontsource/barlow-condensed/latin-700.css";
 import "@fontsource/archivo-black/latin-400.css";
 import { Network } from "./net.ts";
 import { View } from "./view.ts";
+import { playCue } from "./audio.ts";
+import { raceHud, resetRaceHud } from "./race-hud.ts";
 import {
   clamp,
   colors,
+  courseVersion,
   length,
   point,
   ranking,
@@ -173,7 +176,7 @@ click("gear", () => {
       ? "The game keeps running while settings are open."
       : tank
         ? "Turn, aim and fire. First to 10 hits wins."
-        : "Turn while drifting. Release at gold for a boost or keep charging for a longer boost. Hold brake after stopping to reverse. Cross the mint gates for Boost, Shield or a nearby Pulse attack.",
+        : "Turn while drifting. Release at gold for a boost or keep charging for a longer boost. Hold brake after stopping to reverse. Drive through a floating crate for Boost, Shield or Pulse. Look for rift gates and slingshots on the shoulders. The large map marks both shortcuts.",
   );
   document
     .querySelectorAll<HTMLElement>("#settings .exit")
@@ -182,12 +185,16 @@ click("gear", () => {
 });
 dialog("results").oncancel = (e) => e.preventDefault();
 let sound: AudioContext | undefined;
-document.addEventListener("pointerdown", () => {
+let lastSound = 0;
+function enableAudio() {
+  if (!("AudioContext" in window)) return;
   sound ??= new AudioContext();
-  if (sound.state === "suspended") void sound.resume();
-});
+  if (sound.state === "suspended") void sound.resume().catch(() => {});
+}
+document.addEventListener("pointerdown", enableAudio);
+document.addEventListener("keydown", enableAudio);
 function note(freq: number, kind = "fx", duration = 0.13) {
-  if (!sound || !+$(kind).value) return;
+  if (sound?.state !== "running" || !+$(kind).value) return;
   const o = sound.createOscillator(),
     gain = sound.createGain(),
     now = sound.currentTime;
@@ -235,14 +242,14 @@ window.onkeydown = (e) => {
   if (document.querySelector("dialog[open]") || !state) return;
   keys.add(e.code);
   if (!e.repeat) sendControls();
-  if (e.code === "KeyM") $("map").classList.add("big");
+  if (e.code === "KeyM") expandMap(true);
   if (e.code === "Escape") $("gear").click();
   if (e.code === "Space") e.preventDefault();
 };
 window.onkeyup = (e) => {
   keys.delete(e.code);
   sendControls();
-  if (e.code === "KeyM") $("map").classList.remove("big");
+  if (e.code === "KeyM") expandMap(false);
 };
 const fingers = new Map<number, HTMLButtonElement>();
 const buttons = Array.from(
@@ -259,7 +266,12 @@ window.onblur = () => {
   fingers.clear();
   syncPad();
 };
-click("map", () => $("map").classList.toggle("big"));
+function expandMap(open: boolean) {
+  $("map").classList.toggle("big", open);
+  $("map").setAttribute("aria-expanded", String(open));
+  show("mapKey", open && !tank);
+}
+click("map", () => expandMap(!$("map").classList.contains("big")));
 $("map").onkeydown = (e) => {
   if (e.key === "Enter" || e.key === " ") {
     e.preventDefault();
@@ -532,7 +544,7 @@ function event(m: any) {
         state = view = undefined;
         show("home");
         show("stage", false);
-        $("map").classList.remove("big");
+        expandMap(false);
       }
       if (quick && owner) {
         quick = false;
@@ -549,6 +561,9 @@ function event(m: any) {
       const g = m.state as State;
       if (!g || (state && g.t < state.t)) return;
       if (!state) {
+        resetRaceHud();
+        lastSound = g.cueId ?? 0;
+        text("raceTrack", tank ? "" : tracks[g.cfg.track]);
         show("stage");
         show("home", false);
         player = g.cars.some((c) => c.id === net.id);
@@ -569,7 +584,7 @@ function event(m: any) {
         timer = requestAnimationFrame(frame);
         navigator.wakeLock?.request("screen").catch(() => {});
       }
-      if (g.event !== state?.event || (g.t <= 0 && g.t % 60 === 0))
+      if ((tank && g.event !== state?.event) || (g.t <= 0 && g.t % 60 === 0))
         note(g.t === 0 ? 880 : 440);
       state = g;
       view?.update(g);
@@ -632,10 +647,22 @@ function frame(now: number) {
   if (now - hud > 100) {
     hud = now;
     $("message").classList.toggle("count", state.t < 45);
-    const g = state,
+    const g = view.frameState,
       order = ranking(g),
       c = g.cars[view.focus];
     text("place", `P${order.indexOf(c) + 1}`);
+    raceHud(g, c, player, touch);
+    for (const cue of g.cues ?? []) {
+      if (cue.id <= lastSound) continue;
+      lastSound = cue.id;
+      if (
+        sound &&
+        cue.who === c.id &&
+        g.t - cue.t < 36 &&
+        cue.kind !== "portal"
+      )
+        playCue(sound, cue.kind, +$("fx").value / 100);
+    }
     $("progress").style.setProperty(
       "--progress",
       clamp((c.s / (g.cfg.laps * length)) * 100, 0, 100) + "%",
@@ -652,29 +679,31 @@ function frame(now: number) {
               ? c.v < 0
                 ? "Reverse"
                 : "Braking"
-              : Math.abs(c.x) > 9
-                ? "Off track"
-                : c.boost > 0
-                  ? "Boost"
-                  : c.charge > 32
-                    ? "Release drift"
-                    : c.shield > 0
-                      ? `Shield · ${Math.ceil(c.shield / 60)}s`
-                      : c.item === "Pulse" &&
-                          !g.cars.some(
-                            (b) =>
-                              b !== c &&
-                              !b.finish &&
-                              !b.immunity &&
-                              Math.abs(b.s - c.s) < 35,
-                          )
-                        ? "Pulse · no target"
-                        : "";
+              : c.flight
+                ? "Airborne"
+                : Math.abs(c.x) > 9
+                  ? "Shoulder"
+                  : c.boost > 0
+                    ? "Boost"
+                    : c.charge > 32
+                      ? "Release drift"
+                      : c.shield > 0
+                        ? `Shield · ${Math.ceil(c.shield / 60)}s`
+                        : c.item === "Pulse" &&
+                            !g.cars.some(
+                              (b) =>
+                                b !== c &&
+                                !b.finish &&
+                                !b.immunity &&
+                                Math.abs(b.s - c.s) < 35,
+                            )
+                          ? "Pulse · no target"
+                          : "";
     show("feedback", !!feedback);
     text("feedback", feedback);
     text("driver", c.name);
     $("place").style.color = colors[view.focus];
-    text("item", c.item ? (touch ? "" : "E · ") + c.item : "—");
+    text("item", c.item || "Empty");
     $("item").classList.toggle("loaded", !!c.item);
     text(
       "chargeLabel",
@@ -753,7 +782,10 @@ async function profile() {
     for (const h of p.history)
       row(
         "history",
-        h.game === "kart" ? tracks[h.track] : "Basin Blitz",
+        h.game === "kart"
+          ? tracks[h.track] +
+              (h.course < courseVersion ? " · original layout" : "")
+          : "Basin Blitz",
         `#${h.place}`,
       );
   }

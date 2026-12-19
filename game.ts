@@ -9,16 +9,22 @@ export const colors = [
   "#ffb278",
 ];
 export const tracks = ["Moonlit Quay", "Ember Sound", "Glass Islands"];
+export const courseVersion = 2;
 export const length = 900;
 export const clamp = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(max, n));
+const layouts = [
+  [153, 111, 21, 12, 3],
+  [122, 147, 25, -13, 2],
+  [139, 128, -24, 17, 4],
+];
 function rawPoint(s: number, track: number) {
-  const a = (s / length) * Math.PI * 2,
-    r =
-      135 +
-      [18, 25, 16][track] * Math.sin((track + 3) * a) +
-      9 * Math.cos(2 * a);
-  return { x: r * Math.sin(a), z: r * Math.cos(a) };
+  const a = (s / length) * Math.PI * 2;
+  const [width, depth, bay, sweep, rhythm] = layouts[track];
+  return {
+    x: width * Math.sin(a) + bay * Math.sin(rhythm * a),
+    z: depth * Math.cos(a) + sweep * Math.sin(2 * a) + 10 * Math.cos(3 * a),
+  };
 }
 // Reparameterize by distance so the same speed doesn't surge on the lobes.
 const paths = tracks.map((_, track) => {
@@ -62,6 +68,56 @@ export function bend(s: number, t: number) {
   let d = pose(s + 7, 0, t).a - pose(s, 0, t).a;
   return Math.sin(d);
 }
+export function mapVector(x: number, z: number, heading: number | null) {
+  if (heading === null) return { x, y: z };
+  const cos = Math.cos(heading),
+    sin = Math.sin(heading);
+  return { x: -x * cos + z * sin, y: -x * sin - z * cos };
+}
+export const roadEdge = 9;
+export const shoulder = 14;
+export const pickupReset = 330;
+export const pickups = [46, 183, 339, 496, 644, 793].flatMap((s) =>
+  [-6, 0, 6].map((x) => ({ s, x })),
+);
+export const shortcuts = [
+  [
+    { kind: "portal", s: 225, x: -11.8, distance: 45, exit: -4 },
+    { kind: "cannon", s: 565, x: 12, distance: 56, exit: -2 },
+  ],
+  [
+    { kind: "cannon", s: 153, x: -12, distance: 60, exit: 2 },
+    { kind: "portal", s: 615, x: 11.8, distance: 48, exit: 4 },
+  ],
+  [
+    { kind: "portal", s: 145, x: 11.8, distance: 47, exit: 4 },
+    { kind: "cannon", s: 405, x: -12, distance: 58, exit: 2 },
+    { kind: "portal", s: 723, x: -11.8, distance: 45, exit: -4 },
+  ],
+] as const;
+export const flightTicks = 54;
+export type Item = "Boost" | "Pulse" | "Shield";
+export type CueKind =
+  | Item
+  | "pickup"
+  | "drift"
+  | "hit"
+  | "block"
+  | "portal"
+  | "arrive"
+  | "cannon"
+  | "land"
+  | "emptyPulse"
+  | "lap";
+export type Cue = {
+  id: number;
+  t: number;
+  kind: CueKind;
+  who: string;
+  s: number;
+  x: number;
+  item?: Item;
+};
 export type Mode = "kart" | "tanks";
 export type Settings = {
   game: Mode;
@@ -113,8 +169,7 @@ export type Driver = Member & {
   a: number;
   boost: number;
   charge: number;
-  item: string;
-  pick: number;
+  item: Item | "";
   cool: number;
   finish: number;
   score: number;
@@ -125,6 +180,11 @@ export type Driver = Member & {
   firing: boolean;
   shield: number;
   immunity: number;
+  warp: number;
+  lapStart: number;
+  lastLap: number;
+  bestLap: number;
+  flight?: { t: number; s: number; x: number; distance: number; exit: number };
 };
 export type State = {
   cfg: Settings;
@@ -134,6 +194,9 @@ export type State = {
   done: boolean;
   event: string;
   until: number;
+  boxes: number[];
+  cues: Cue[];
+  cueId: number;
 };
 export function start(cfg: Settings, members: Member[]): State {
   const all = members.filter((m) => m.play);
@@ -145,7 +208,7 @@ export function start(cfg: Settings, members: Member[]): State {
       ready: true,
       play: true,
     });
-  const cars = all.map((m, i) => {
+  const cars = all.map((m, i): Driver => {
     const a = (i * Math.PI * 2) / all.length,
       tank = cfg.game === "tanks";
     return {
@@ -163,14 +226,28 @@ export function start(cfg: Settings, members: Member[]): State {
       boost: 0,
       charge: 0,
       item: "",
-      pick: 0,
       cool: 0,
       finish: 0,
       score: 0,
       stun: 0,
+      warp: 0,
+      lapStart: 0,
+      lastLap: 0,
+      bestLap: 0,
     };
   });
-  return { cfg, t: -180, cars, shots: [], done: false, event: "", until: 0 };
+  return {
+    cfg,
+    t: -180,
+    cars,
+    shots: [],
+    done: false,
+    event: "",
+    until: 0,
+    boxes: cfg.game === "kart" && cfg.chaos ? pickups.map(() => 0) : [],
+    cues: [],
+    cueId: 0,
+  };
 }
 export function ranking(g: State) {
   return [...g.cars].sort((a, b) =>
@@ -185,10 +262,27 @@ function announce(g: State, event: string) {
   g.event = event;
   g.until = g.t + 105;
 }
+function cue(g: State, c: Driver, kind: CueKind, item?: Item) {
+  g.cues.push({ id: ++g.cueId, t: g.t, kind, who: c.id, s: c.s, x: c.x, item });
+}
+function advanceFlight(g: State, c: Driver) {
+  const flight = c.flight!;
+  const age = Math.min(1, (g.t - flight.t) / flightTicks);
+  c.s = flight.s + flight.distance * age;
+  c.x = flight.x + (flight.exit - flight.x) * age * age;
+  c.v = flight.distance * (60 / flightTicks);
+  c.a *= 0.88;
+  if (age === 1) {
+    c.flight = undefined;
+    c.boost = Math.max(c.boost, 34);
+    c.immunity = Math.max(c.immunity, 32);
+    cue(g, c, "land");
+  }
+}
 export function drive(c: Driver, u: Input, cfg: Settings) {
   // 60 Hz simulation. Ease into a turn; unwind faster when counter-steering.
   const curve = bend(c.s, cfg.track),
-    off = Math.abs(c.x) > 9;
+    off = Math.abs(c.x) > roadEdge;
   c.steering += (u.turn - c.steering) * (u.turn * c.steering <= 0 ? 0.32 : 0.2);
   c.braking = u.gas < -0.05;
   const slip = u.drift && c.v > 14 && !c.braking && !off && c.stun <= 0;
@@ -207,7 +301,7 @@ export function drive(c: Driver, u: Input, cfg: Settings) {
     else if (++c.stopped > 22) c.v = Math.max(-8, c.v + u.gas * 0.24);
   } else {
     c.stopped = 0;
-    const top = c.stun > 0 ? 22 : off ? 26 : c.boost > 0 ? 58 : 42;
+    const top = c.stun > 0 ? 22 : c.boost > 0 ? (off ? 37 : 58) : off ? 31 : 42;
     const throttle = c.boost > 0 ? 1 : Math.max(0, u.gas);
     if (c.v < 0) c.v = Math.min(0, c.v + 0.6);
     else if (c.v > top)
@@ -223,7 +317,7 @@ export function drive(c: Driver, u: Input, cfg: Settings) {
   const lateral = c.steering * (slip ? 15 : 11.5) * grip;
   const push =
     clamp((curve * c.v * Math.abs(c.v)) / 42, -10, 10) * (slip ? 0.52 : 0.85);
-  c.x = clamp(c.x + (lateral + push) / 60, -10, 10);
+  c.x = clamp(c.x + (lateral + push) / 60, -shoulder, shoulder);
   c.s = Math.max(-15, c.s + c.v / 60);
   c.a += (c.steering * grip * (slip ? 0.47 : 0.19) - c.a) * 0.24;
 }
@@ -263,6 +357,7 @@ function ai(g: State, c: Driver, i: number): Input {
 export function tick(g: State, inputs: Map<string, Input>) {
   if (g.done || ++g.t < 0) return;
   const { cfg, cars } = g;
+  while (g.cues.length && g.cues[0].t < g.t - 85) g.cues.shift();
   for (const [i, c] of cars.entries()) {
     if (c.finish) continue;
     const u = c.bot ? ai(g, c, i) : (inputs.get(c.id) ?? idle);
@@ -275,20 +370,71 @@ export function tick(g: State, inputs: Map<string, Input>) {
       tank(g, c, u);
       continue;
     }
-    drive(c, u, cfg);
-    if (cfg.chaos && c.s > c.pick * 150 + 65) {
-      if (!c.item) {
-        const behind = cars.some((b) => b.s - c.s > 40);
-        c.item = behind
-          ? "Boost"
-          : ["Boost", "Pulse", "Shield", "Boost"][(c.pick + i) % 4];
+    const previousS = c.s;
+    const airborne = !!c.flight;
+    if (airborne) advanceFlight(g, c);
+    else {
+      const before = c.boost;
+      drive(c, u, cfg);
+      if (c.boost > before) cue(g, c, "drift");
+      const lapStart = Math.floor(c.s / length) * length;
+      for (const feature of shortcuts[cfg.track]) {
+        const entry = lapStart + feature.s;
+        if (
+          c.v < 17 ||
+          previousS > entry + 2.8 ||
+          c.s < entry - 2.8 ||
+          Math.abs(c.x - feature.x) > 2.9
+        )
+          continue;
+        cue(g, c, feature.kind);
+        c.charge = 0;
+        if (feature.kind === "portal") {
+          c.s += feature.distance;
+          c.x = feature.exit;
+          c.a = c.steering = 0;
+          c.warp++;
+          c.boost = Math.max(c.boost, 52);
+          c.immunity = Math.max(c.immunity, 48);
+          cue(g, c, "arrive");
+        } else {
+          c.flight = {
+            t: g.t,
+            s: c.s,
+            x: c.x,
+            distance: feature.distance,
+            exit: feature.exit,
+          };
+        }
+        break;
       }
-      c.pick++;
+      if (cfg.chaos && !c.item && !c.flight && c.s - previousS < 2)
+        for (const [id, pad] of pickups.entries()) {
+          if (g.boxes[id] > g.t || Math.abs(c.x - pad.x) > 2.65) continue;
+          const s = lapStart + pad.s;
+          if (
+            Math.min(previousS, c.s) > s + 1.4 ||
+            Math.max(previousS, c.s) < s - 1.4
+          )
+            continue;
+          const behind = cars.some((b) => b.s - c.s > 40);
+          const loot: Item[] = ["Boost", "Pulse", "Shield"];
+          c.item = behind
+            ? "Boost"
+            : loot[(id + i + Math.floor(s / length)) % loot.length];
+          g.boxes[id] = g.t + pickupReset;
+          cue(g, c, "pickup", c.item);
+          break;
+        }
     }
-    if (c.item && u.fire && !c.firing && !c.braking) {
+    if (c.item && u.fire && !c.firing && !c.braking && !c.flight) {
       const targets = cars.filter(
         (b) =>
-          b !== c && !b.finish && Math.abs(b.s - c.s) < 35 && b.immunity <= 0,
+          b !== c &&
+          !b.finish &&
+          !b.flight &&
+          Math.abs(b.s - c.s) < 35 &&
+          b.immunity <= 0,
       );
       if (c.item !== "Pulse" || targets.length) {
         if (c.item === "Boost") {
@@ -301,24 +447,43 @@ export function tick(g: State, inputs: Map<string, Input>) {
         }
         if (c.item === "Pulse")
           for (const b of targets) {
-            if (b.shield > 0) b.shield = 0;
-            else {
+            if (b.shield > 0) {
+              b.shield = 0;
+              cue(g, b, "block");
+            } else {
               b.stun = 45;
               b.boost = 0;
+              cue(g, b, "hit");
             }
             b.immunity = 120;
           }
         announce(g, `${c.name} · ${c.item}`);
+        cue(g, c, c.item);
         c.item = "";
-      }
+      } else cue(g, c, "emptyPulse");
     }
     c.firing = u.fire;
     for (const b of cars.slice(0, i))
-      if (!b.finish && Math.abs(c.s - b.s) < 3 && Math.abs(c.x - b.x) < 2) {
+      if (
+        !c.flight &&
+        !b.flight &&
+        !b.finish &&
+        Math.abs(c.s - b.s) < 3 &&
+        Math.abs(c.x - b.x) < 2
+      ) {
         const dx = c.x > b.x ? 0.15 : -0.15;
-        c.x = clamp(c.x + dx, -10, 10);
-        b.x = clamp(b.x - dx, -10, 10);
+        c.x = clamp(c.x + dx, -shoulder, shoulder);
+        b.x = clamp(b.x - dx, -shoulder, shoulder);
       }
+    if (
+      previousS >= 0 &&
+      Math.floor(previousS / length) < Math.floor(c.s / length)
+    ) {
+      c.lastLap = g.t - c.lapStart;
+      c.bestLap = Math.min(c.bestLap || Infinity, c.lastLap);
+      c.lapStart = g.t;
+      if (c.s < cfg.laps * length) cue(g, c, "lap");
+    }
     if (c.s >= cfg.laps * length) {
       c.finish = g.t;
       announce(g, `${c.name} finished!`);

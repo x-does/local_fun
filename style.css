@@ -1134,3 +1134,246 @@ header button {
     bottom: calc(var(--bottom) + var(--btn) + 10px);
   }
 }
+
+/* Race instrumentation */
+body:not(.tank) #hud {
+  gap: 12px;
+  min-height: 57px;
+  border: 1px solid #ffc96a65;
+  border-left: 4px solid #ffbc55;
+  padding: 8px 13px;
+  background: linear-gradient(115deg, #21152bf5, #321d3bf0);
+}
+#raceTrack {
+  display: block;
+  margin-bottom: 4px;
+  color: #ffce89;
+  font: 700 11px/1 var(--sign);
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+}
+#raceTrack:empty {
+  display: none;
+}
+body:not(.tank) #driver {
+  display: none;
+}
+body:not(.tank) #stage.tv #driver {
+  display: block;
+}
+body:not(.tank) #map {
+  border-radius: 12px 3px 12px 3px;
+  border: 1px solid #deb8ec65;
+  background:
+    linear-gradient(#d7b4ff12 1px, transparent 1px),
+    linear-gradient(90deg, #d7b4ff12 1px, transparent 1px), #1a142de0;
+  background-size: 15px 15px;
+}
+body:not(.tank) #map.big {
+  width: min(81vw, 69vh);
+  background-color: #1a142dfa;
+  box-shadow: 0 0 0 100vmax #100d2070;
+}
+#mapKey {
+  z-index: 4;
+  top: calc(50% + min(40.5vw, 34.5vh));
+  left: 50%;
+  margin: 0;
+  width: max-content;
+  max-width: 90vw;
+  transform: translateX(-50%);
+  display: flex;
+  gap: clamp(9px, 2vw, 22px);
+  padding: 5px 12px;
+  background: #1a142df5;
+  color: #fff3da;
+  font-size: clamp(12px, 2.4vw, 16px);
+  pointer-events: none;
+}
+#mapKey span:first-child {
+  color: #81ffeb;
+}
+#mapKey span:nth-child(2) {
+  color: #ffce73;
+}
+body:not(.tank) #speed {
+  --accent: #ffb364;
+  min-width: 105px;
+  background:
+    linear-gradient(90deg, #ff8a62, #ffdb83) 0 100% / var(--speed-fill, 0%) 3px
+      no-repeat,
+    linear-gradient(110deg, #20152cef, #35213dee);
+  border: 1px solid #ffb36478;
+  font-size: clamp(18px, 2.3vw, 38px);
+  padding: 7px clamp(10px, 2vw, 27px) 10px;
+}
+#telemetry {
+  width: clamp(137px, 17vw, 238px);
+  padding: 0;
+  border: 1px solid #ffc16a78;
+  overflow: hidden;
+  text-align: left;
+}
+#inventory,
+#driftMeter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+}
+#inventory {
+  --item-color: #8d7a9e;
+  background: #1b142cbb;
+  border-bottom: 1px solid #d5abfc37;
+}
+#inventory[data-item="Boost"] {
+  --item-color: #ffd080;
+}
+#inventory[data-item="Shield"] {
+  --item-color: #8aecff;
+}
+#inventory[data-item="Pulse"] {
+  --item-color: #ff99d3;
+}
+#inventory svg,
+#raceCue svg {
+  width: clamp(23px, 3.2vw, 34px);
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#inventory svg {
+  color: var(--item-color);
+}
+#inventory small,
+#route small,
+#raceCue small {
+  display: block;
+  color: #f0d7dc;
+  font-size: 12px;
+  line-height: 1;
+}
+#inventory small {
+  letter-spacing: 0.13em;
+}
+#item {
+  float: none;
+  color: var(--item-color);
+  font-size: clamp(15px, 2.6vw, 24px);
+  line-height: 1.05;
+}
+#item.loaded {
+  color: var(--item-color);
+}
+#itemKey {
+  margin-left: auto;
+  padding: 0 5px;
+  border: 1px solid #ffebc56b;
+  border-radius: 3px;
+  color: #ffebc5;
+  font-size: 11px;
+}
+#chargeLabel {
+  min-width: 43px;
+  white-space: nowrap;
+}
+#driftMeter {
+  font-size: 13px;
+  color: #ffe7b0;
+}
+#charge {
+  flex: 1;
+  margin: 0;
+  background: #473453;
+}
+#charge.charged i {
+  background: linear-gradient(90deg, #fa8559, #ffdc7f);
+}
+#route,
+#raceCue {
+  left: 50%;
+  translate: -50% 0;
+  min-width: 132px;
+  width: max-content;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 8px;
+  align-items: center;
+  padding: 5px 10px 7px;
+  border-radius: 4px 11px;
+  border: 1px solid var(--cue);
+  background: linear-gradient(105deg, #22182ff5, #33203ce8);
+  line-height: 1.05;
+  pointer-events: none;
+}
+#route {
+  top: 9%;
+  --cue: #7dffe7;
+}
+#route[data-kind="cannon"] {
+  --cue: #ffd278;
+}
+#route i,
+#raceCue svg {
+  grid-row: span 2;
+  color: var(--cue);
+}
+#route i {
+  font: normal 26px/1 var(--sign);
+}
+#raceCue {
+  top: 17%;
+  font-size: clamp(17px, 2.4vw, 27px);
+  color: var(--cue);
+}
+#feedback {
+  background: #ffe0a4;
+}
+#stage[data-effect="hit"] #view {
+  outline: 4px solid #ff657aa6;
+  outline-offset: -4px;
+}
+#stage[data-effect="shield"] #speed {
+  border-color: #89ecff;
+}
+#stage[data-effect="boost"] #speed,
+#stage[data-effect="cannon"] #speed {
+  border-color: #ffd477;
+  color: #fff0b0;
+}
+@media (max-width: 660px) and (orientation: portrait) {
+  body:not(.tank) #hud {
+    gap: 7px;
+    padding: 7px;
+    min-height: 48px;
+  }
+  #route {
+    top: 14%;
+  }
+  #raceCue {
+    top: 30%;
+  }
+  #stage:has(#pad:not([hidden])) #feedback {
+    top: 23%;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #route {
+    top: var(--top);
+  }
+  #raceCue {
+    top: 17%;
+  }
+  #stage:has(#pad:not([hidden])) #feedback {
+    top: 27%;
+  }
+}
+#split:not(:empty) {
+  padding-left: 7px;
+  color: #efd1d5;
+  font-size: 0.82em;
+  font-variant-numeric: tabular-nums;
+}

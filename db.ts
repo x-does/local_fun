@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { randomBytes, createHash, randomUUID } from "node:crypto";
 import argon from "argon2";
 import type { FastifyInstance } from "fastify";
-import { ranking, type State } from "./game.ts";
+import { courseVersion, ranking, type State } from "./game.ts";
 const e = process.env;
 const pool = e.DB_HOST
   ? mysql.createPool({
@@ -32,6 +32,18 @@ if (process.argv[2] === "migrate") {
     `CREATE TABLE IF NOT EXISTS lf_results(race CHAR(36),uid INT NOT NULL,game VARCHAR(8),track INT,laps INT,chaos BOOLEAN,ticks INT,place INT,points INT,created TIMESTAMP DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(race,uid),FOREIGN KEY(uid) REFERENCES lf_users(id) ON DELETE CASCADE)`,
   ])
     await pool!.query(sql);
+  const course = await rows(
+    "SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='lf_results' AND column_name='course'",
+  );
+  if (!course.length) {
+    try {
+      await pool!.query(
+        "ALTER TABLE lf_results ADD COLUMN course SMALLINT NOT NULL DEFAULT 1",
+      );
+    } catch (error) {
+      if ((error as { code?: string }).code !== "ER_DUP_FIELDNAME") throw error;
+    }
+  }
   await pool!.end();
 }
 const digest = (token: string) =>
@@ -56,8 +68,19 @@ export async function save(
     const uid = users.get(c.id);
     if (!uid || (!c.finish && game === "kart")) continue;
     await rows(
-      "INSERT INTO lf_results (race,uid,game,track,laps,chaos,ticks,place,points) VALUES (?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE race=race",
-      [race, uid, game, track, laps, chaos, c.finish, i + 1, c.score],
+      "INSERT INTO lf_results (race,uid,game,track,laps,chaos,ticks,place,points,course) VALUES (?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE race=race",
+      [
+        race,
+        uid,
+        game,
+        track,
+        laps,
+        chaos,
+        c.finish,
+        i + 1,
+        c.score,
+        game === "kart" ? courseVersion : 1,
+      ],
     );
   }
 }
@@ -79,7 +102,8 @@ export function accounts(app: FastifyInstance, base: string) {
   app.get(base + "api/records", async () =>
     pool
       ? rows(
-          `SELECT name,game,track,laps,chaos,ticks,points FROM (SELECT name,game,track,laps,chaos,ticks,points,ROW_NUMBER() OVER (PARTITION BY game,track,laps,chaos ORDER BY ticks,points DESC) AS position_no FROM lf_results JOIN lf_users ON uid=id) ranked WHERE position_no=1`,
+          `SELECT name,game,track,laps,chaos,ticks,points FROM (SELECT name,game,track,laps,chaos,ticks,points,ROW_NUMBER() OVER (PARTITION BY game,track,laps,chaos ORDER BY ticks,points DESC) AS position_no FROM lf_results JOIN lf_users ON uid=id WHERE game <> 'kart' OR course=?) ranked WHERE position_no=1`,
+          [courseVersion],
         )
       : [],
   );

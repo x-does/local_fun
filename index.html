@@ -171,7 +171,10 @@
       <canvas id="view"></canvas>
       <div id="hud">
         <b id="place"></b>
-        <div><strong id="lap"></strong><span id="driver"></span></div>
+        <div>
+          <small id="raceTrack"></small><strong id="lap"></strong
+          ><span id="split"></span><span id="driver"></span>
+        </div>
       </div>
       <span id="fps"></span><button id="cam">Camera</button>
       <canvas
@@ -181,15 +184,32 @@
         role="button"
         tabindex="0"
         aria-label="Toggle track map"
+        aria-expanded="false"
       ></canvas>
+      <p id="mapKey" hidden>
+        <span>○ Rift gate</span><span>△ Slingshot</span
+        ><span>■ Start / finish</span>
+      </p>
       <div id="board"></div>
       <div id="message"></div>
+      <div id="route" hidden><i></i><b></b><small></small></div>
+      <div id="raceCue" hidden aria-live="polite">
+        <svg aria-hidden="true" viewBox="0 0 32 32"><path /></svg><b></b
+        ><small></small>
+      </div>
       <div id="speed"></div>
       <div id="feedback" hidden></div>
       <div id="progress" aria-label="Race progress"><i></i></div>
       <div id="telemetry">
-        <b id="item"></b><span id="chargeLabel"></span>
-        <div id="charge"><i></i></div>
+        <div id="inventory">
+          <svg aria-hidden="true" viewBox="0 0 32 32"><path /></svg>
+          <div><small>POWER-UP</small><b id="item"></b></div>
+          <kbd id="itemKey">E</kbd>
+        </div>
+        <div id="driftMeter">
+          <span id="chargeLabel"></span>
+          <div id="charge"><i></i></div>
+        </div>
       </div>
       <div id="pad">
         <div>
