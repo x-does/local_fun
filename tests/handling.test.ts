@@ -14,6 +14,45 @@ function race() {
   }
   return { g, a, b, run };
 }
+test("rapid untargeted Pulse attempts stay within the LAN snapshot budget", () => {
+  const g = start(
+    settings({ chaos: true }, "kart"),
+    Array.from({ length: 8 }, (_, i) => ({
+      id: String(i).padStart(12, "0"),
+      name: "Player".repeat(2),
+      play: true,
+      ready: true,
+    })),
+  );
+  g.t = 0;
+  const inputs = new Map(
+    g.cars.map((c, i) => {
+      c.item = "Pulse";
+      c.s = 50 + 90 * i;
+      return [c.id, { ...idle }];
+    }),
+  );
+  for (let i = 0; i < 180; i++) {
+    for (const u of inputs.values()) u.fire = i % 2 === 0;
+    tick(g, inputs);
+    assert(
+      Buffer.byteLength(
+        JSON.stringify({
+          type: "broadcast",
+          data: { type: "state", round: 0, state: g },
+        }),
+      ) < 32768,
+    );
+  }
+  assert(
+    g.cars.every(
+      (c) =>
+        c.item === "Pulse" &&
+        g.cues.some((e) => e.who === c.id && e.kind === "emptyPulse"),
+    ),
+  );
+});
+
 test("constant speed covers consistent ground through all turns and lap seams", () => {
   for (let track = 0; track < 3; track++)
     for (let s = -1; s < length; s++) {

@@ -266,6 +266,14 @@ function announce(g: State, event: string) {
   g.until = g.t + 105;
 }
 function cue(g: State, c: Driver, kind: CueKind, item?: Item) {
+  // Repeated failed shots should neither drown out other cues nor grow
+  // a broadcast beyond the 32 KiB transport limit.
+  if (
+    kind === "emptyPulse" &&
+    g.cues.some((e) => e.who === c.id && e.kind === kind && g.t - e.t < 36)
+  )
+    return;
+  if (g.cues.length >= 96) g.cues.shift();
   g.cues.push({ id: ++g.cueId, t: g.t, kind, who: c.id, s: c.s, x: c.x, item });
 }
 function advanceFlight(g: State, c: Driver) {
