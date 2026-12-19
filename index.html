@@ -98,6 +98,7 @@
           <p id="waiting" role="status"></p>
           <button id="role">Spectate</button> <button id="ready">Ready</button
           ><button id="start" class="primary wide">Start race →</button
+          ><button id="pit" hidden>Pit arcade</button
           ><button class="link exit">Leave room</button>
         </article>
       </section>
@@ -177,6 +178,9 @@
         </div>
       </div>
       <span id="fps"></span><button id="cam">Camera</button>
+      <div id="challenge" hidden>
+        <b id="stars"></b><span id="mission"></span><i></i>
+      </div>
       <canvas
         id="map"
         width="300"
@@ -228,6 +232,7 @@
       <small id="finishTitle">Finish line</small>
       <h2 id="winner">Results</h2>
       <div id="podium"></div>
+      <p id="medals" hidden></p>
       <div id="scores"></div>
       <p id="reminder"></p>
       <button id="again" class="primary wide">Rematch · back to grid</button
@@ -251,6 +256,12 @@
       <small>Pit lane</small>
       <h2>Settings</h2>
       <p id="helpText"></p>
+      <p id="starHelp">
+        ★ Drive close for 2 seconds to earn a star together. Then gain more
+        ground than your partner in 6 seconds for another. No partner? Stay on
+        the road at 108+ km/h for 2 seconds, then cover 240 m in 6 seconds.
+        Release a 75% drift for a third star. Stars never affect race position.
+      </p>
       <label
         >Phone controls<select id="control">
           <option>Auto-go</option>

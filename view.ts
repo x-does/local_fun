@@ -36,6 +36,40 @@ function sunset(track: number) {
   texture.colorSpace = T.SRGBColorSpace;
   return texture;
 }
+function kartMarker(role: "partner" | "rival") {
+  const icon = document.createElement("canvas");
+  icon.width = icon.height = 96;
+  const ctx = icon.getContext("2d")!;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  if (role === "partner") {
+    for (const y of [19, 51]) {
+      ctx.moveTo(15, y);
+      ctx.lineTo(48, y + 24);
+      ctx.lineTo(81, y);
+    }
+  } else {
+    ctx.moveTo(48, 12);
+    ctx.lineTo(84, 48);
+    ctx.lineTo(48, 84);
+    ctx.lineTo(12, 48);
+    ctx.closePath();
+  }
+  ctx.strokeStyle = "#201329";
+  ctx.lineWidth = 20;
+  ctx.stroke();
+  ctx.strokeStyle = role === "partner" ? "#3debd4" : "#ff7569";
+  ctx.lineWidth = 11;
+  ctx.stroke();
+  const map = new T.CanvasTexture(icon);
+  map.colorSpace = T.SRGBColorSpace;
+  const marker = new T.Sprite(
+    new T.SpriteMaterial({ map, fog: false, depthWrite: false }),
+  );
+  marker.center.y = 0;
+  marker.visible = false;
+  return marker;
+}
 export class View {
   scene = new T.Scene();
   cam = new T.PerspectiveCamera(62, 1, 0.2, 550);
@@ -60,6 +94,8 @@ export class View {
   private mapPath = new Path2D();
   private mapScale = 1;
   private effects?: RaceEffects;
+  private partner?: T.Sprite;
+  private rival?: T.Sprite;
   canvas: HTMLCanvasElement;
   map: HTMLCanvasElement;
   constructor(
@@ -96,6 +132,9 @@ export class View {
       }
     } else {
       this.effects = new RaceEffects(this.scene, g.cfg.track, g.cfg.chaos);
+      this.partner = kartMarker("partner");
+      this.rival = kartMarker("rival");
+      this.scene.add(this.partner, this.rival);
       this.track();
       let radius = 0;
       for (let s = 0; s < length; s += 3) {
@@ -314,6 +353,17 @@ export class View {
   update(g: State) {
     this.timeline.push(g, performance.now());
   }
+  private placeMarker(marker: T.Sprite, index: number) {
+    marker.visible = false;
+    const target = this.cars[index];
+    if (!target || index === this.focus || this.g.cars[index].finish) return;
+    const distance = target.position.distanceTo(this.cars[this.focus].position);
+    if (distance > 65) return;
+    marker.position.copy(target.position);
+    marker.position.y += 2.55;
+    marker.scale.setScalar(1.05 + distance * 0.025);
+    marker.visible = true;
+  }
   render(now: number, id: string) {
     this.g = this.timeline.sample(now);
     const { renderer: r, cam, g } = this,
@@ -373,6 +423,10 @@ export class View {
         mesh.children[2].visible = c.braking;
         mesh.children[3].visible = c.shield > 0;
         mesh.children[3].rotation.y = g.t * 0.025;
+        const topper = mesh.children[4];
+        topper.visible = c.score >= 3;
+        if (topper.visible)
+          topper.rotation.z = this.motion ? 0 : Math.sin(g.t * 0.09) * 0.1;
         mesh.rotation.x = air > 0 ? -Math.sin(air * Math.PI * 2) * 0.22 : 0;
         mesh.rotation.z = -c.a * 0.11;
       }
@@ -387,6 +441,11 @@ export class View {
       if (p) m.position.set(p.x, 1, p.s);
     }
     const c = g.cars[this.focus];
+    if (this.partner && this.rival) {
+      const side = this.mode === 1 || g.done || c.finish ? undefined : c.side;
+      this.placeMarker(this.partner, side?.partner ?? -1);
+      this.placeMarker(this.rival, side?.rival ?? -1);
+    }
     const fog = this.scene.fog as T.FogExp2;
     fog.density = tank || this.mode === 1 ? 0 : 0.005;
     if (cam.far < 1800) {

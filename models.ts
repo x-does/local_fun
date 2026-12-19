@@ -139,6 +139,39 @@ export function vehicle(i: number, tank: boolean) {
     shield.scale.set(0.83, 0.73, 1.12);
     shield.visible = false;
     car.add(shield);
+    // Three-star antenna. Bake both faces and the mast into one extra
+    // draw only when the driver has earned it.
+    const topper = new T.Group();
+    box(topper, "#28213a", 0.045, 1.16, 0.045, 0, 0.58, 0);
+    // Two shallow triangle fans keep the badge indexed like the mast.
+    const star = new T.BufferGeometry();
+    const points = [0, 0, 0.1, 0, 0, -0.1],
+      faces: number[] = [];
+    for (let n = 0; n < 10; n++) {
+      const a = (n * Math.PI) / 5,
+        r = n % 2 ? 0.16 : 0.34;
+      points.push(r * Math.sin(a), r * Math.cos(a), 0);
+      const next = 2 + ((n + 1) % 10);
+      faces.push(0, next, n + 2, 1, n + 2, next);
+    }
+    star.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+    star.setAttribute(
+      "uv",
+      new T.Float32BufferAttribute(new Float32Array(24), 2),
+    );
+    star.setIndex(faces);
+    star.computeVertexNormals();
+    const badge = new T.Mesh(
+      star,
+      new T.MeshLambertMaterial({ color: "#ffd346" }),
+    );
+    badge.position.y = 1.2;
+    topper.add(badge);
+    bake(topper);
+    topper.name = "star";
+    topper.position.set(0.82, 1.2, -1.2);
+    topper.visible = false;
+    car.add(topper);
   }
   return car;
 }

@@ -1,3 +1,4 @@
+import { challenges, newSide, type Side } from "./challenges.ts";
 export const colors = [
   "#40f7df",
   "#ff7655",
@@ -163,6 +164,7 @@ export type Member = {
   bot?: boolean;
 };
 export type Driver = Member & {
+  side?: Side;
   x: number;
   s: number;
   v: number;
@@ -213,6 +215,7 @@ export function start(cfg: Settings, members: Member[]): State {
       tank = cfg.game === "tanks";
     return {
       ...m,
+      side: tank ? undefined : newSide(),
       x: tank ? Math.sin(a) * 26 : i % 2 ? 3 : -3,
       s: tank ? Math.cos(a) * 26 : -Math.floor(i / 2) * 4,
       v: 0,
@@ -285,14 +288,17 @@ export function drive(c: Driver, u: Input, cfg: Settings) {
     off = Math.abs(c.x) > roadEdge;
   c.steering += (u.turn - c.steering) * (u.turn * c.steering <= 0 ? 0.32 : 0.2);
   c.braking = u.gas < -0.05;
+  let release = 0;
   const slip = u.drift && c.v > 14 && !c.braking && !off && c.stun <= 0;
   if (slip) {
     if (Math.abs(c.steering) > 0.2)
       c.charge = Math.min(100, c.charge + 1.6 * Math.abs(c.steering));
     else c.charge = Math.max(0, c.charge - 0.35);
   } else {
-    if (!u.drift && !c.braking && !off && c.stun <= 0 && c.charge > 32)
+    if (!u.drift && !c.braking && !off && c.stun <= 0 && c.charge > 32) {
+      release = c.charge;
       c.boost = Math.max(c.boost, c.charge >= 75 ? 65 : 38);
+    }
     c.charge = 0;
   }
   if (c.braking) {
@@ -320,6 +326,7 @@ export function drive(c: Driver, u: Input, cfg: Settings) {
   c.x = clamp(c.x + (lateral + push) / 60, -shoulder, shoulder);
   c.s = Math.max(-15, c.s + c.v / 60);
   c.a += (c.steering * grip * (slip ? 0.47 : 0.19) - c.a) * 0.24;
+  return release;
 }
 function tank(g: State, c: Driver, u: Input) {
   if (c.stun > 0) return;
@@ -374,9 +381,14 @@ export function tick(g: State, inputs: Map<string, Input>) {
     const airborne = !!c.flight;
     if (airborne) advanceFlight(g, c);
     else {
-      const before = c.boost;
-      drive(c, u, cfg);
-      if (c.boost > before) cue(g, c, "drift");
+      const release = drive(c, u, cfg);
+      if (release && (c.bot || inputs.has(c.id))) {
+        cue(g, c, "drift");
+        if (release >= 75 && c.side && !c.side.drift) {
+          c.side.drift = true;
+          c.score++;
+        }
+      }
       const lapStart = Math.floor(c.s / length) * length;
       for (const feature of shortcuts[cfg.track]) {
         const entry = lapStart + feature.s;
@@ -489,6 +501,7 @@ export function tick(g: State, inputs: Map<string, Input>) {
       announce(g, `${c.name} finished!`);
     }
   }
+  if (cfg.game === "kart") challenges(g, inputs, cfg.laps * length);
   g.shots = g.shots.filter((p) => {
     p.x += Math.sin(p.a) * 0.7;
     p.s += Math.cos(p.a) * 0.7;

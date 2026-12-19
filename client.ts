@@ -5,6 +5,8 @@ import { Network } from "./net.ts";
 import { View } from "./view.ts";
 import { playCue } from "./audio.ts";
 import { raceHud, resetRaceHud } from "./race-hud.ts";
+import { pitUpdate, pitClose } from "./pit-ui.ts";
+import { duelTicks, linkTicks, paceDistance } from "./challenges.ts";
 import {
   clamp,
   colors,
@@ -112,6 +114,7 @@ function row(id: string, a: string, b: string, color?: string) {
   $(id).append(d);
 }
 if (tank) {
+  show("starHelp", false);
   document.body.classList.add("tank");
   text("create", "Host battle");
   text("joinOpen", "Join battle");
@@ -425,6 +428,17 @@ click("cam", () => {
   if (view && state) view.mode = (view.mode + 1) % (state.cars.length + 2);
 });
 let round = 0;
+function advanceRound(next: number) {
+  if (next <= round) return;
+  round = next;
+  dialog("results").close();
+  cancelAnimationFrame(timer);
+  view?.dispose();
+  state = view = undefined;
+  show("home");
+  show("stage", false);
+  expandMap(false);
+}
 function event(m: any) {
   switch (m.type) {
     case "welcome":
@@ -453,6 +467,7 @@ function event(m: any) {
       );
       break;
     case "request": {
+      pitClose();
       const d = document.createElement("div");
       d.textContent = m.name + " wants to join. ";
       for (const ok of [true, false]) {
@@ -470,10 +485,13 @@ function event(m: any) {
       break;
     }
     case "room": {
-      round = m.round;
+      if (m.round < round || (state && !m.active && m.round === round)) return;
+      advanceRound(m.round);
       owner = m.owner === net.id;
       const people = m.people as Member[],
         me = people.find((p) => p.id === net.id);
+      if (m.arcade && !tank)
+        pitUpdate(m.arcade, people, net.id, (move) => net.send(move));
       text("roster", "");
       const drivers = people.filter((p) => p.play),
         bots = Math.min(8 - drivers.length, m.cfg.bots);
@@ -537,15 +555,6 @@ function event(m: any) {
             "You’re the host. Return to the lobby to play again.",
           );
       }
-      if (state && !m.active) {
-        dialog("results").close();
-        cancelAnimationFrame(timer);
-        view?.dispose();
-        state = view = undefined;
-        show("home");
-        show("stage", false);
-        expandMap(false);
-      }
       if (quick && owner) {
         quick = false;
         queueMicrotask(() => net.send({ type: "start" }));
@@ -557,10 +566,13 @@ function event(m: any) {
       break;
     case "state": {
       if (m.round < round) return;
-      round = m.round;
+      advanceRound(m.round);
       const g = m.state as State;
       if (!g || (state && g.t < state.t)) return;
       if (!state) {
+        pitClose();
+        show("challenge", false);
+        lastStars = g.cars.find((c) => c.id === net.id)?.score ?? 0;
         resetRaceHud();
         lastSound = g.cueId ?? 0;
         text("raceTrack", tank ? "" : tracks[g.cfg.track]);
@@ -612,6 +624,23 @@ function event(m: any) {
             : "Waiting for the host to open the next round.",
         );
         text("scores", "");
+        const self = g.cars.find((c) => c.id === net.id);
+        show("medals", !!self?.side && !!self.finish);
+        if (self?.side && self.finish) {
+          const awards = [
+            self.side.link === linkTicks &&
+              (self.side.solo ? "Clean line" : "Team link"),
+            self.side.outcome === "win" &&
+              (self.side.solo ? "Pace ace" : "Breakaway"),
+            self.side.drift && "Gold drift",
+          ].filter(Boolean);
+          text(
+            "medals",
+            awards.length
+              ? `★ ${self.score} / 3 · ${awards.join(" · ")}${self.score === 3 ? " · Gold topper!" : ""}`
+              : "★ Next run: stay close to another kart for 2s or release a 75% drift.",
+          );
+        }
         ranking(g).forEach((c, i) =>
           row(
             "scores",
@@ -619,7 +648,7 @@ function event(m: any) {
             tank
               ? `${c.score} hits`
               : c.finish
-                ? `${(c.finish / 60).toFixed(2)}s`
+                ? `★ ${c.score} · ${(c.finish / 60).toFixed(2)}s`
                 : "DNF",
             colors[g.cars.indexOf(c)],
           ),
@@ -640,7 +669,71 @@ function event(m: any) {
       break;
   }
 }
-let hud = 0;
+let hud = 0,
+  lastStars = 0;
+function objective(g: State, car: State["cars"][number]) {
+  const s = car.side;
+  show("challenge", !!s && player && g.t >= 0);
+  if (!s || !player || g.t < 0) return;
+  const banner = $("challenge");
+  let mode = "gold",
+    progress = 0;
+  let label = !s.drift ? "Drift to 75%" : "Gold drift ✓";
+  if (s.solo && !s.outcome) {
+    if (s.link < linkTicks) {
+      label = "On road · 108+ km/h";
+      progress = s.link / linkTicks;
+    } else {
+      const left = Math.ceil(paceDistance - (car.s - s.base));
+      label =
+        left > 0
+          ? `${left}m in ${Math.ceil((s.until - g.t) / 60)}s`
+          : "Pace target hit";
+      progress = (s.until - g.t) / duelTicks;
+    }
+  } else if (s.partner >= 0) {
+    mode = "team";
+    label = `Stay close · ${g.cars[s.partner].name}`;
+    progress = s.link / linkTicks;
+  } else if (s.rival >= 0) {
+    mode = "rival";
+    const rival = g.cars[s.rival];
+    const gap = Math.round(car.s - s.base - (rival.s - rival.side!.base));
+    label = `${Math.ceil((s.until - g.t) / 60)}s · ${gap > 0 ? "+" : ""}${gap}m vs ${rival.name}`;
+    if (g.t < s.until - duelTicks + 60) label = "Gain ground! 6s";
+    progress = (s.until - g.t) / duelTicks;
+  } else if (s.outcome && g.t < s.until) {
+    label = s.solo
+      ? s.outcome === "win"
+        ? "Pace ace!"
+        : "Pace missed"
+      : {
+          win: "Breakaway won!",
+          loss: "Rival wins",
+          tie: "Dead heat",
+          void: "Rival left",
+        }[s.outcome];
+  } else if (!s.outcome && g.cars.length > 1 && g.t < 420) {
+    mode = "team";
+    label = "Pair up · 2s close";
+  } else if (s.drift) label = car.score === 3 ? "Gold topper!" : "Gold drift ✓";
+  banner.dataset.mode = mode;
+  banner.style.setProperty("--fill", `${clamp(progress, 0, 1) * 100}%`);
+  text("stars", `★ ${car.score}`);
+  text("mission", label);
+  if (car.score > lastStars) {
+    note(1318, "fx", 0.28);
+    if (
+      !$("motion").checked &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      $("stars").animate(
+        [{ transform: "scale(1.35)" }, { transform: "scale(1)" }],
+        { duration: 380 },
+      );
+  }
+  lastStars = car.score;
+}
 function frame(now: number) {
   if (!view || !state) return;
   view.render(now, net.id);
@@ -652,6 +745,7 @@ function frame(now: number) {
       c = g.cars[view.focus];
     text("place", `P${order.indexOf(c) + 1}`);
     raceHud(g, c, player, touch);
+    objective(g, c);
     for (const cue of g.cues ?? []) {
       if (cue.id <= lastSound) continue;
       lastSound = cue.id;
@@ -685,20 +779,22 @@ function frame(now: number) {
                   ? "Shoulder"
                   : c.boost > 0
                     ? "Boost"
-                    : c.charge > 32
-                      ? "Release drift"
-                      : c.shield > 0
-                        ? `Shield · ${Math.ceil(c.shield / 60)}s`
-                        : c.item === "Pulse" &&
-                            !g.cars.some(
-                              (b) =>
-                                b !== c &&
-                                !b.finish &&
-                                !b.immunity &&
-                                Math.abs(b.s - c.s) < 35,
-                            )
-                          ? "Pulse · no target"
-                          : "";
+                    : c.charge >= 75
+                      ? "Release for gold!"
+                      : c.charge > 32
+                        ? "Boost ready"
+                        : c.shield > 0
+                          ? `Shield · ${Math.ceil(c.shield / 60)}s`
+                          : c.item === "Pulse" &&
+                              !g.cars.some(
+                                (b) =>
+                                  b !== c &&
+                                  !b.finish &&
+                                  !b.immunity &&
+                                  Math.abs(b.s - c.s) < 35,
+                              )
+                            ? "Pulse · no target"
+                            : "";
     show("feedback", !!feedback);
     text("feedback", feedback);
     text("driver", c.name);
@@ -707,9 +803,15 @@ function frame(now: number) {
     $("item").classList.toggle("loaded", !!c.item);
     text(
       "chargeLabel",
-      c.boost > 0 ? "Boost" : c.charge > 32 ? "Release!" : "Drift",
+      c.boost > 0
+        ? "Boost"
+        : c.charge >= 75
+          ? "Release!"
+          : c.charge > 32
+            ? "Boost ready"
+            : "Drift",
     );
-    $("charge").classList.toggle("charged", c.charge > 32 || c.boost > 0);
+    $("charge").classList.toggle("charged", c.charge >= 75 || c.boost > 0);
     $("charge").style.setProperty(
       "--charge",
       Math.max(0, c.boost > 0 ? c.boost : c.charge) + "%",
@@ -741,7 +843,9 @@ function frame(now: number) {
       player
         ? ""
         : order
-            .map((c, i) => `${i + 1} ${c.name} ${tank ? c.score : ""}`)
+            .map(
+              (c, i) => `${i + 1} ${c.name} ${tank ? c.score : `★${c.score}`}`,
+            )
             .join("\n"),
     );
     text(
@@ -769,7 +873,7 @@ async function profile() {
   text(
     "history",
     logged
-      ? `${p.user.name} · ${p.stats.races} finishes · ${p.stats.wins || 0} wins ${p.stats.wins > 0 ? "★ First victory" : ""}`
+      ? `${p.user.name} · ${p.stats.races} finishes · ${p.stats.wins || 0} wins ${p.stats.wins > 0 ? "★ First victory" : ""}${tank ? "" : ` · ★ ${p.stats.stars || 0} race stars`}`
       : p.enabled
         ? "Guest · sign in for verified results."
         : "Guest · accounts offline",
@@ -786,7 +890,7 @@ async function profile() {
           ? tracks[h.track] +
               (h.course < courseVersion ? " · original layout" : "")
           : "Basin Blitz",
-        `#${h.place}`,
+        `${h.game === "kart" ? `★ ${h.points} · ` : ""}#${h.place}`,
       );
   }
 }

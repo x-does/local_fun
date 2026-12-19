@@ -94,7 +94,7 @@ export function accounts(app: FastifyInstance, base: string) {
       [user.id],
     );
     const [stats] = await rows(
-      "SELECT COUNT(*) races, SUM(place=1) wins FROM lf_results WHERE uid=?",
+      "SELECT COUNT(*) races, SUM(place=1) wins, SUM(IF(game='kart',points,0)) stars FROM lf_results WHERE uid=?",
       [user.id],
     );
     return { user, history, stats };
@@ -102,7 +102,7 @@ export function accounts(app: FastifyInstance, base: string) {
   app.get(base + "api/records", async () =>
     pool
       ? rows(
-          `SELECT name,game,track,laps,chaos,ticks,points FROM (SELECT name,game,track,laps,chaos,ticks,points,ROW_NUMBER() OVER (PARTITION BY game,track,laps,chaos ORDER BY ticks,points DESC) AS position_no FROM lf_results JOIN lf_users ON uid=id WHERE game <> 'kart' OR course=?) ranked WHERE position_no=1`,
+          `SELECT name,game,track,laps,chaos,ticks,points FROM (SELECT name,game,track,laps,chaos,ticks,points,ROW_NUMBER() OVER (PARTITION BY game,track,laps,chaos ORDER BY ticks,IF(game='kart',0,points) DESC,created,uid) AS position_no FROM lf_results JOIN lf_users ON uid=id WHERE game <> 'kart' OR course=?) ranked WHERE position_no=1`,
           [courseVersion],
         )
       : [],

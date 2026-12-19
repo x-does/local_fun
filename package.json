@@ -7,7 +7,7 @@
     "start": "tsx server.ts",
     "test": "tsx --test tests/*.test.ts",
     "migrate": "tsx db.ts migrate",
-    "test:browser": "tsx tests/browser.ts"
+    "test:browser": "tsx tests/browser.ts && tsx tests/pit-browser.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11",

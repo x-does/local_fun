@@ -1286,8 +1286,17 @@ body:not(.tank) #speed {
 }
 #charge {
   flex: 1;
+  position: relative;
   margin: 0;
   background: #473453;
+}
+#charge::after {
+  content: "";
+  position: absolute;
+  left: 75%;
+  inset-block: -3px;
+  width: 2px;
+  background: #ffce68;
 }
 #charge.charged i {
   background: linear-gradient(90deg, #fa8559, #ffdc7f);
@@ -1376,4 +1385,67 @@ body:not(.tank) #speed {
   color: #efd1d5;
   font-size: 0.82em;
   font-variant-numeric: tabular-nums;
+}
+#challenge {
+  --tone: #ffd37b;
+  top: calc(var(--top) + clamp(63px, 4vw + 24px, 78px));
+  left: var(--left);
+  width: clamp(150px, 21vw, 264px);
+  max-width: 46vw;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px 7px;
+  background: linear-gradient(110deg, #21152bfa, #311d3bed);
+  border-radius: 3px 9px;
+  font-size: clamp(14px, 1.4vw, 21px);
+  pointer-events: none;
+  white-space: nowrap;
+}
+#challenge[data-mode="team"] {
+  --tone: #78ffe6;
+}
+#challenge[data-mode="rival"] {
+  --tone: #ff998b;
+}
+#stars,
+#medals {
+  color: #ffd37b;
+}
+#mission {
+  color: var(--tone);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#challenge i {
+  position: absolute;
+  inset: auto auto 0 0;
+  background: var(--tone);
+  height: 3px;
+  width: var(--fill);
+}
+#stage:has(#challenge:not([hidden])) #fps {
+  top: calc(var(--top) + clamp(102px, 5.4vw + 45px, 122px));
+}
+@media (max-width: 660px) and (orientation: portrait) {
+  #challenge {
+    top: calc(var(--top) + 52px);
+  }
+  #stage:has(#challenge:not([hidden])) #route {
+    top: max(14%, calc(var(--top) + 86px));
+  }
+}
+@media (max-width: 310px) and (orientation: portrait) {
+  #split,
+  #raceTrack {
+    display: none;
+  }
+  #challenge {
+    max-width: calc(100vw - var(--left) - var(--right) - 128px);
+  }
+}
+@media (max-width: 510px) and (orientation: landscape) {
+  #challenge {
+    max-width: calc(50vw - var(--left) - 92px);
+  }
 }

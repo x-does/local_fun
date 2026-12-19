@@ -69,10 +69,10 @@ try {
       drift.y + drift.height / 2,
     );
     await phone.waitForSelector("[data-key=Space].held");
-    await phone.waitForFunction(
-      () =>
-        document.querySelector("#feedback")?.textContent === "Release drift" ||
-        document.querySelector("#chargeLabel")?.textContent === "Release!",
+    await phone.waitForFunction(() =>
+      ["Boost ready", "Release!"].includes(
+        document.querySelector("#chargeLabel")?.textContent || "",
+      ),
     );
     await phone.mouse.up();
     await phone.keyboard.up(width === 390 ? "ArrowRight" : "ArrowLeft");

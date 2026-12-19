@@ -7,6 +7,7 @@ import {
   type Settings,
   type State,
 } from "./game.ts";
+import { arcadeExpire, arcadeLeave, arcadeMove, newArcade } from "./arcade.ts";
 export const clean = (s: unknown) =>
   String(s ?? "")
     .replace(/[^a-zA-Z0-9 _-]/g, "")
@@ -18,6 +19,7 @@ export class Room {
   last = new Map<string, number>();
   game?: State;
   round = 0;
+  arcade = newArcade();
   constructor(
     public owner: string,
     public cfg: Settings,
@@ -32,6 +34,7 @@ export class Room {
       people: [...this.people.values()],
       owner: this.owner,
       cfg: this.cfg,
+      arcade: !this.game && this.cfg.game === "kart" ? this.arcade : undefined,
     });
   }
   add(id: string, name: string) {
@@ -46,6 +49,7 @@ export class Room {
     return true;
   }
   remove(id: string) {
+    arcadeLeave(this.arcade, id);
     this.people.delete(id);
     this.inputs.delete(id);
     this.last.delete(id);
@@ -64,6 +68,7 @@ export class Room {
     this.info();
   }
   reset() {
+    this.arcade = { ...newArcade(), rev: this.arcade.rev + 1 };
     this.game = undefined;
     this.round++;
     this.inputs.clear();
@@ -90,8 +95,16 @@ export class Room {
       }
       return;
     }
-    if (m?.type === "role" && (p.play || this.drivers() < 8)) p.play = !p.play;
-    else if (m?.type === "ready") p.ready = !p.ready;
+    if (m?.type === "arcade" && this.cfg.game === "kart" && p.play) {
+      const now = Date.now();
+      if (arcadeExpire(this.arcade, now) || arcadeMove(this.arcade, id, m, now))
+        this.info();
+      return;
+    }
+    if (m?.type === "role" && (p.play || this.drivers() < 8)) {
+      p.play = !p.play;
+      if (!p.play) arcadeLeave(this.arcade, id);
+    } else if (m?.type === "ready") p.ready = !p.ready;
     else if (
       m?.type === "start" &&
       id === this.owner &&
@@ -102,6 +115,7 @@ export class Room {
       )
         return;
       this.game = start(this.cfg, [...this.people.values()]);
+      this.arcade = { ...newArcade(), rev: this.arcade.rev + 1 };
       this.snapshot();
       return;
     } else return;
@@ -112,6 +126,8 @@ export class Room {
   }
   step() {
     const g = this.game;
+    if (!g && this.arcade.expires && arcadeExpire(this.arcade, Date.now()))
+      this.info();
     if (!g || g.done) return;
     for (const [id, t] of this.last)
       if (Date.now() - t > 600) this.inputs.delete(id);

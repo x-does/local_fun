@@ -1,0 +1,214 @@
+#pit {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  color: #ffe3b0;
+  border-color: #b36264;
+  background: linear-gradient(110deg, #552c4f, #362344);
+}
+#pit:hover {
+  border-color: var(--gold);
+}
+#pit-dialog {
+  width: min(410px, 94vw);
+  padding: 0;
+  border-top-color: #ff8e52;
+  text-align: center;
+}
+#pit-dialog button {
+  margin: 0;
+  padding-inline: 8px;
+}
+.pit-head {
+  position: relative;
+  isolation: isolate;
+  text-align: left;
+  padding: 16px 58px 14px 20px;
+  background: linear-gradient(160deg, #472454, #9b375d 73%, #f77749);
+  overflow: hidden;
+}
+.pit-head::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 104px;
+  aspect-ratio: 1;
+  right: 46px;
+  bottom: -34px;
+  border-radius: 50%;
+  background: linear-gradient(#ffe281, #ff7148 63%);
+  mask-image: repeating-linear-gradient(#000 0 7px, transparent 7px 10px);
+}
+.pit-head h2 {
+  margin: 2px 0 0;
+  font-size: clamp(29px, 8vw, 36px);
+  text-shadow: 0 2px 5px #581747;
+}
+#pit-dialog .pit-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 46px;
+  border-radius: 50%;
+  font: 28px/1 system-ui;
+  padding: 0;
+  background: #210f29bc;
+  border-color: #ffffff70;
+}
+.pit-body {
+  padding: clamp(12px, 4vw, 20px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.pit-body p {
+  margin: 0;
+  font-size: 14px;
+}
+.pit-pick,
+.pit-actions,
+.pit-players,
+.pit-moves {
+  display: flex;
+  gap: 10px;
+}
+.pit-body button,
+.pit-players div {
+  flex: 1;
+}
+#pit-dialog [aria-pressed="true"] {
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 1px var(--gold);
+  color: var(--gold);
+  background: #412735;
+}
+.pit-pick span {
+  float: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 40px;
+  margin-bottom: 4px;
+  font: 38px/1 var(--display);
+  color: #ff916b;
+}
+#pit-dialog i {
+  display: block;
+  width: clamp(21px, 7vw, 30px);
+  aspect-ratio: 1;
+  border: 2px solid #ffdc72;
+  background: linear-gradient(130deg, #fff5a2, #ffb329 52%, #ff8d21);
+  border-radius: 50%;
+  box-shadow:
+    0 3px #be5524,
+    inset 0 0 0 2px #e88620;
+}
+.pit-pick i + i {
+  margin-left: -10px;
+}
+.pit-pick [data-kind="memory"] span {
+  font-size: 24px;
+  color: #78ffe6;
+}
+@media (max-width: 400px) {
+  .pit-pick {
+    gap: 5px;
+  }
+  #pit-dialog .pit-pick button {
+    padding-inline: 3px;
+    font-size: 16px;
+  }
+  .pit-pick span {
+    font-size: 30px;
+  }
+}
+.pit-players div {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  font: 700 19px/1.6 var(--sign);
+  border-bottom: 2px solid var(--line);
+}
+.pit-players div::before {
+  content: attr(data-mark);
+  display: inline-block;
+  margin-right: 6px;
+  font: 18px var(--display);
+}
+.pit-players div:first-child::before,
+.pit-grid [data-mark="1"] {
+  color: #ff9878;
+}
+.pit-players div:last-child::before,
+.pit-grid [data-mark="2"] {
+  color: #78f3ff;
+}
+.pit-players .active {
+  border-color: var(--gold);
+}
+.pit-status {
+  overflow-wrap: anywhere;
+  color: var(--gold);
+  font: 700 24px/1.1 var(--sign);
+}
+.pit-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 7px;
+  width: min(100%, 290px, max(160px, 34dvh));
+  aspect-ratio: 1;
+  margin-inline: auto;
+}
+#pit-dialog .pit-grid button {
+  padding: 0;
+  font: clamp(32px, 9dvh, 60px)/1 var(--display);
+}
+#pit-dialog [aria-disabled="true"] {
+  cursor: default;
+  transform: none;
+  background: #17152a;
+}
+#pit-dialog [aria-disabled="false"]:hover {
+  border-color: var(--gold);
+}
+.pit-take strong {
+  font: 24px var(--display);
+}
+.pit-coins {
+  display: flex;
+  max-width: 268px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 11px 8px;
+  margin: 18px auto 24px;
+}
+#pit-dialog i.taken {
+  background: #121022;
+  box-shadow: none;
+  border-color: var(--line);
+}
+.pit-moves [aria-disabled="true"] {
+  color: #aaa4bc;
+}
+.pit-body .pit-note {
+  font-size: 13px;
+}
+@media (max-height: 680px) {
+  .pit-body {
+    gap: 9px;
+    padding-block: 10px;
+  }
+  .pit-head {
+    padding-block: 8px;
+  }
+  .pit-head small {
+    display: none;
+  }
+  #pit-dialog .pit-close {
+    top: 3px;
+  }
+}

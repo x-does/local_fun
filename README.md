@@ -6,9 +6,20 @@ Two standalone games share a TypeScript simulation, lobby, browser controls and 
 
 Create a room, choose LAN or online, share the QR/link and approve LAN peers. Switch the host to Spectate for the TV. Non-host drivers press Ready. Use arrows/WASD, Space for drift, E for a pickup or tank fire. Drift for half a second and release to boost. M expands the map. Phone tilt needs HTTPS and permission. In LAN mode keep the host tab foregrounded. A direct host-candidate pair is required but cannot prove physical LAN membership. The online room server accepts reconnects for 30 seconds; local host loss ends play. Restart last race creates a fresh lobby. Rooms expire after four hours. `WATCH=1` enables experimental remote links; leave off until tested on the deployment network.
 
+## Night Circuit party games
+
+Open **Pit arcade** on the starting grid. One table is shared by the room. Race drivers can take seats; everyone else can watch. Close the dialog to ready up without giving up a seat. The table clears when someone leaves their seat, after 60 seconds of inactivity, or as soon as the race starts.
+
+- **Tic-tac-toe**: make a line of three. Play another driver or the CPU.
+- **Last coin**: take 1–3 from 13. Last coin wins. Human players alternate who starts each rematch.
+- **Pit pairs**: two drivers share 12 attempts to uncover six matching pairs. Each driver flips two tiles, then passes the turn. The authority keeps hidden tiles off the wire.
+
+During a race, stay close to the teal-marked kart at speed for two seconds to earn a star each. The marker turns coral for a six-second sprint: whoever gains more ground earns the next star. A gap under one metre is a draw. Unpaired racers get a clean-line challenge (108+ km/h on the road for two seconds) and a 240 m time trial. Release a drift at 75% charge for another star. Three stars add a gold antenna to your kart for the race. Stars never alter handling or standings. Signed-in online finishes bank stars in Profile; LAN and guest stars are for the race only.
+
 ## Checks
 
 - `npm test` runs deterministic simulation and room checks. `npm run build` includes strict TypeScript checks.
+- `node --import tsx tests/pit-browser.ts` exercises all three games, fast taps, rematches, responsive layouts and race preemption over WebRTC and online. Defaults to the Nginx fixture below; override `KART_URL` for guest-only testing.
 - Run a guest Kart instance on `127.0.0.1:13200` and use `node --import tsx tests/touch.ts` to check mobile-sized touch targets. This emulates touch in Chromium; it does not measure phone GPU performance.
 - Integration fixtures: disposable MySQL 8.4 with a dedicated database and test credentials, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`. Use `npm run migrate` before starting. The driver requires TLS, verifies identity by default and supports `DB_CA` as a PEM path. `DB_TLS_REQUIRED_ONLY=1` explicitly requests encrypted transport without identity verification for a self-signed disposable DB or the CLOUD_O REQUIRED configuration when verification is unavailable.
 - Build `docker build -t lf:check .`. Serve Kart on loopback 3100 with that test DB and `WATCH=1`. For Linux Docker host networking use `BIND=127.0.0.1 PORT=3100`. Serve another instance with `GAME=tanks` on loopback 13101. Run Nginx with `tests/nginx.conf` as its default server and `deploy/kart.conf` mounted at `/etc/nginx/kart.conf`, host networking. Run `npm run test:browser` (Chromium, override `CHROMIUM` if needed) and `node --import tsx tests/online.ts`. Use disposable data only. Browser tests register and delete a user.

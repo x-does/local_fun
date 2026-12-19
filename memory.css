@@ -1,0 +1,36 @@
+.memory-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  width: min(100%, 340px, max(220px, 46dvh));
+  margin-inline: auto;
+}
+
+#pit-dialog .memory-board button {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  width: 100%;
+  padding: 0;
+}
+
+.memory-board svg {
+  width: 74%;
+  pointer-events: none;
+}
+
+.memory-board [data-face="0"] svg {
+  width: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .memory-board button:not([data-face="0"]) svg {
+    animation: memory-flip 180ms ease-out;
+  }
+}
+
+@keyframes memory-flip {
+  from {
+    transform: rotateY(90deg);
+  }
+}

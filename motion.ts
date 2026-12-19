@@ -22,7 +22,10 @@ export class Motion {
       this.local
         ? {
             ...state,
-            cars: state.cars.map((c) => ({ ...c })),
+            cars: state.cars.map((c) => ({
+              ...c,
+              side: c.side && { ...c.side },
+            })),
             shots: state.shots.map((p) => ({ ...p })),
             boxes: [...state.boxes],
             cues: [...state.cues],

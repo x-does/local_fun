@@ -65,7 +65,7 @@ try {
     const hit = await p.evaluate(() => {
       const boxes = Array.from(
         document.querySelectorAll(
-          "#map,#hud,#speed,#telemetry,#gear,#pad button:not([hidden])",
+          "#map,#hud,#challenge:not([hidden]),#speed,#telemetry,#gear,#pad button:not([hidden])",
         ),
       ).map((e) => [e.id || e.textContent, e.getBoundingClientRect()] as const);
       return boxes.flatMap(([id, a], i) =>

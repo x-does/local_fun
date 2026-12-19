@@ -69,11 +69,21 @@ try {
   await race.keyboard.down("w");
   await race.keyboard.down("e");
   await race.waitForSelector("#results", { timeout: 70000 });
+  const earned = await race.innerText("#medals");
+  assert.match(earned, /★ [1-3] \/ 3 · Team link/);
   await race.click("#again");
   await race.waitForSelector("#start");
+  await race.click("#pit");
+  await race.waitForSelector(".pit-pick");
+  await race.click(".pit-close");
   await race.click("#account");
   await race.waitForSelector("#profile[open]");
   assert.match(await race.innerText("#history"), /1 finishes/);
+  assert(
+    (await race.innerText("#history")).includes(
+      `${earned.split(" / ")[0]} race stars`,
+    ),
+  );
   race.on("dialog", (d) => d.accept());
   await race.click("#delete");
   await race.waitForSelector('#account:text-is("Profile")');
