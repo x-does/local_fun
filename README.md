@@ -6,6 +6,14 @@ Two standalone games share a TypeScript simulation, lobby, browser controls and 
 
 Create a room, choose LAN or online, share the QR/link and approve LAN peers. Switch the host to Spectate for the TV. Non-host drivers press Ready. Use arrows/WASD, Space for drift, E for a pickup or tank fire. Drift for half a second and release to boost. M expands the map. Phone tilt needs HTTPS and permission. In LAN mode keep the host tab foregrounded. A direct host-candidate pair is required but cannot prove physical LAN membership. The online room server accepts reconnects for 30 seconds; local host loss ends play. Restart last race creates a fresh lobby. Rooms expire after four hours. `WATCH=1` enables experimental remote links; leave off until tested on the deployment network.
 
+## Party Cup
+
+Host a race → Race format → Party Cup (3 or 5 races). Pick host decisions or 25-second driver votes. Optional lap breaks freeze the field as the leader crosses the line and resume with a two-second countdown. Between races, the next grid launches directly with the same drivers. The TV can host, call a poll or make decisions without a driver seat. Only human drivers vote. Choices are public, replaceable until the deadline, and counted separately for circuit and modifier/recipient. A tied track rotates to the next circuit and a tied modifier is skipped. A driver cannot get Heavy start twice in a row.
+
+Steer over the coral, mint or violet road lights to mark one dot per row. Complete a line horizontally, vertically or diagonally for turbo and two points. Missing a row on the shoulder briefly slows an unshielded kart. Unfinished boards carry to the next race. Linking gives both drivers five seconds of shield; winning the sprint gives turbo. Finish with a line or all three stars for an Ace shield at the next start. Finish points are 12/10/8/6/5/4/3/2 plus one per star. Cup progress lives in the room and doesn't enter ranked records or account history.
+
+`node --import tsx tests/cup-browser.ts` runs a three-race series with a TV host and phone driver. Set `LAN=1` for WebRTC, `LAP=1` for lap break coverage, or `KART_URL` to change the fixture.
+
 ## Night Circuit party games
 
 Open **Pit arcade** on the starting grid. One table is shared by the room. Race drivers can take seats; everyone else can watch. Close the dialog to ready up without giving up a seat. The table clears when someone leaves their seat, after 60 seconds of inactivity, or as soon as the race starts.

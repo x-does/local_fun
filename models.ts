@@ -44,34 +44,35 @@ export function box(
 export function vehicle(i: number, tank: boolean) {
   const car = new T.Group(),
     paint = colors[i];
+  // Sculpted shells share the same baked draw call as the chassis.
+  function shell(
+    color: string,
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+  ) {
+    const mesh = new T.Mesh(
+      new T.SphereGeometry(1, 16, 8),
+      new T.MeshLambertMaterial({ color }),
+    );
+    mesh.scale.set(w / 2, h / 2, d / 2);
+    mesh.position.set(x, y, z);
+    car.add(mesh);
+    return mesh;
+  }
   if (tank) box(car, paint, 1.8, 0.55, 2.7, 0, 0.54, 0);
   else {
-    const body = block.clone();
-    const vertices = body.getAttribute("position");
-    for (let i = 0; i < vertices.count; i++) {
-      const front = vertices.getZ(i) > 0;
-      vertices.setXYZ(
-        i,
-        vertices.getX(i) *
-          (front ? 0.65 : 0.98) *
-          (vertices.getY(i) > 0 ? 1.7 : 2),
-        vertices.getY(i) * (front ? 0.35 : 0.58) - (front ? 0.09 : 0),
-        vertices.getZ(i) * 2.95,
-      );
-    }
-    body.computeVertexNormals();
-    const chassis = new T.Mesh(
-      body,
-      new T.MeshLambertMaterial({ color: paint }),
-    );
-    chassis.position.y = 0.53;
-    car.add(chassis);
-    box(car, "#251d34", 1.58, 0.15, 2.7, 0, 0.28, 0);
-    box(car, "#fff5c8", 0.23, 0.09, 1.1, 0, 0.72, 0.84).rotation.x = 0.16;
+    shell(paint, 2.1, 0.93, 3.38, 0, 0.58, 0).rotation.x = 0.075;
+    shell("#251d34", 1.94, 0.39, 3.12, 0, 0.32, 0);
+    shell("#fff5c8", 0.24, 0.17, 1.58, 0, 0.83, 0.8).rotation.x = 0.31;
     for (const x of [-0.5, 0.5])
-      box(car, "#fff3bb", 0.28, 0.11, 0.17, x, 0.5, 1.41);
+      shell("#fff3bb", 0.42, 0.19, 0.38, x, 0.55, 1.35);
   }
-  box(car, "#112433", 1.15, 0.62, 1.3, 0, 1, 0);
+  if (tank) box(car, "#112433", 1.15, 0.62, 1.3, 0, 1, 0);
+  else shell("#231732", 1.32, 0.68, 1.55, 0, 1, 0);
   for (const x of [-0.98, 0.98])
     for (const z of [-0.94, 0.94]) {
       const tire = new T.Mesh(
@@ -105,16 +106,16 @@ export function vehicle(i: number, tank: boolean) {
     );
     band.position.y = 1.55;
     car.add(band);
-    box(car, "#19305a", 0.84, 0.24, 0.25, 0, 1.58, 0.35);
+    shell("#19305a", 0.94, 0.32, 0.49, 0, 1.58, 0.33);
     for (const side of [-1, 1]) {
-      box(car, paint, 0.32, 0.4, 1.17, side * 0.69, 0.92, 0.16);
+      shell(paint, 0.52, 0.52, 1.52, side * 0.69, 0.87, 0.16);
       box(car, "#261630", 0.12, 0.5, 0.13, side * 0.56, 0.9, -1.15);
       box(car, "#ffec9f", 0.1, 0.08, 0.51, side * 0.82, 1.19, -1.2);
     }
-    box(car, "#231834", 1.9, 0.26, 0.27, 0, 0.3, -1.49);
-    box(car, paint, 2.1, 0.15, 0.45, 0, 1.12, -1.2);
+    shell("#231834", 1.93, 0.32, 0.48, 0, 0.32, -1.37);
+    shell(paint, 2.35, 0.2, 0.61, 0, 1.12, -1.2);
     for (const x of [-0.62, 0.62])
-      box(car, "#ff755e", 0.42, 0.16, 0.1, x, 0.62, -1.5);
+      shell("#ff755e", 0.46, 0.21, 0.4, x, 0.62, -1.36);
     box(car, "#8efaff", 0.94, 0.095, 0.15, 0, 0.39, 1.49);
   }
   bake(car);

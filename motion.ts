@@ -24,6 +24,7 @@ export class Motion {
             ...state,
             cars: state.cars.map((c) => ({
               ...c,
+              run: c.run && { ...c.run },
               side: c.side && { ...c.side },
             })),
             shots: state.shots.map((p) => ({ ...p })),

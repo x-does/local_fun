@@ -1,0 +1,350 @@
+/* Soft contours and luminous lane colors mirror the sunset on the course. */
+#config,
+#cupBreak,
+#results,
+#pit-dialog,
+#lobby article {
+  border: 1px solid #ffcba84d;
+  border-radius: 30px;
+  box-shadow:
+    inset 0 1px #fff2,
+    0 20px 70px #08051db0;
+}
+#cupBreak {
+  width: min(94vw, 560px);
+  padding: clamp(18px, 4vw, 34px);
+  background:
+    radial-gradient(ellipse at 86% -10%, #ea6e5870, transparent 40%),
+    radial-gradient(ellipse at -25% 60%, #5b45914a, transparent 55%),
+    linear-gradient(160deg, #321d40fa, #16142dfc 62%);
+  scrollbar-width: none;
+}
+#cupBreak::backdrop {
+  background: linear-gradient(100deg, #120f2e99, #180d274d);
+  backdrop-filter: blur(4px);
+}
+#cupBreak button,
+#cupBreak select,
+#config button,
+#config select,
+#config input[type="number"],
+#config .segments label,
+#lobby button,
+#results button {
+  border-radius: 24px;
+}
+#cupBreak select,
+#config select,
+#config input[type="number"] {
+  background-color: #120f25b5;
+  padding-inline: 16px;
+}
+#cupPhase {
+  color: #ffd39e;
+  font: 700 15px var(--sign);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#cupTitle {
+  font-size: clamp(26px, 5vw, 40px);
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+#cupClock {
+  color: #8bf7e7;
+  font: 700 20px/1.2 var(--sign);
+  margin: 6px 0 16px;
+}
+#choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+#choices label {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+}
+#choices select {
+  font-size: 14px;
+}
+.cupRoutes {
+  display: flex;
+  flex: 1 0 100%;
+  gap: 6px;
+}
+#cupBreak .cupRoutes button {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  padding: 7px 3px;
+  color: #dacdea;
+  font-size: clamp(14px, 3vw, 17px);
+}
+#cupBreak .cupRoutes button[aria-pressed="true"] {
+  color: #ffd58b;
+  background: radial-gradient(ellipse, #ff92542b, transparent 74%);
+  text-shadow: 0 0 10px #ff8e6d80;
+}
+.cupRoutes svg {
+  display: block;
+  margin: auto;
+  width: 100%;
+  height: 50px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 14;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px #f6a68266);
+}
+.cupRoutes button[aria-pressed="true"] svg {
+  filter: drop-shadow(0 0 6px #ff986a);
+}
+#cupTable p {
+  font-size: 14px;
+  color: #efd9ef;
+  overflow-wrap: anywhere;
+}
+#lobby .row,
+#results .row {
+  border-radius: 20px;
+}
+#cupBreak #nextRace:disabled {
+  display: none;
+}
+body:not(.tank)
+  #stage
+  :is(
+    #speed,
+    #telemetry,
+    #route,
+    #raceCue,
+    #feedback,
+    #challenge,
+    #board,
+    #fps,
+    #cam
+  ),
+body:not(.tank) #stage #hud {
+  border-radius: 24px;
+}
+body:not(.tank) #stage #map:not(.big),
+body:not(.tank) #pad button {
+  border-radius: 50%;
+}
+body:not(.tank) #stage #map.big {
+  border-radius: 34px;
+}
+body:not(.tank) #stage #hud {
+  border-left: 1px solid #ffc96a65;
+  box-shadow: inset 0 1px #fff2;
+}
+body:not(.tank) #stage #speed {
+  background: linear-gradient(120deg, #21142fee, #432640dd);
+  transform: translateX(-50%);
+}
+body:not(.tank) #stage #charge {
+  mask-image: none;
+  border-radius: 20px;
+}
+body:not(.tank) #charge i,
+body:not(.tank) #challenge i {
+  border-radius: 20px;
+}
+body:not(.tank) #lineGame {
+  max-width: 42vw;
+}
+body:not(.tank) #stage #lineTiles {
+  flex-shrink: 0;
+}
+body:not(.tank) #stage #feedback {
+  transform: translateX(-50%);
+}
+@media (max-width: 660px) and (orientation: portrait),
+  (max-width: 520px) and (orientation: landscape) {
+  body:not(.tank) #stage:has(#pad:not([hidden])) #speed {
+    transform: none;
+  }
+}
+#cupBreak .primary {
+  background: linear-gradient(108deg, #ff9f70, #ffda7c);
+  color: #28162d;
+  box-shadow: 0 6px 19px #e4783e23;
+  border: 0;
+}
+#cupBreak .primary:hover {
+  filter: brightness(1.09);
+}
+#cupBreak #prediction {
+  margin: 14px 0;
+  color: #ffe1b5;
+  font-size: 15px;
+}
+#cupBreak #endCup,
+#cupBreak .exit {
+  background: transparent;
+  min-height: 40px;
+  font-size: 16px;
+  color: #ded6ef;
+  margin: 6px 0 0;
+}
+#cupTable {
+  margin: 14px 0;
+}
+#cupTable > div {
+  padding: 9px 0;
+  border-bottom: 1px solid #fff2;
+}
+#cupTable > div:first-child strong {
+  color: #ffda8b;
+}
+#cupTable strong {
+  font: 700 20px var(--sign);
+  overflow-wrap: anywhere;
+}
+#cupTable small {
+  display: block;
+  color: #d9cce0;
+  letter-spacing: normal;
+  font: 13px/1.4 system-ui;
+  text-transform: none;
+}
+#cupRules,
+#cupSetup p {
+  font: 13px/1.5 system-ui;
+  color: #cfc4df;
+  margin: 10px 0;
+}
+#cupLaunch {
+  top: calc(var(--top) + 77px);
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 50px;
+  background: #1f1437e8;
+  color: #ffe1a3;
+  font-size: clamp(15px, 2vw, 24px);
+  text-align: center;
+  padding: 8px 18px;
+  pointer-events: none;
+  width: max-content;
+  max-width: 65vw;
+}
+#lineGame {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  top: calc(var(--top) + clamp(105px, 5.4vw + 45px, 125px));
+  left: var(--left);
+  pointer-events: none;
+}
+#lineTiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  padding: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 20%, #44305b, #170f29 80%);
+  box-shadow:
+    inset 0 0 0 1px #ffcf8866,
+    0 3px 14px #18041e70;
+}
+#lineTiles i {
+  width: clamp(7px, 1vw, 12px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #faf3ff55;
+  background: #100e22;
+  --glow: #ff997a;
+}
+#lineTiles i:nth-child(3n + 2) {
+  --glow: #64f6dd;
+}
+#lineTiles i:nth-child(3n) {
+  --glow: #d6a0ff;
+}
+#lineTiles .current {
+  border-color: var(--glow);
+  box-shadow: 0 0 4px var(--glow);
+}
+#lineTiles .marked {
+  background: var(--glow);
+}
+#lineHint {
+  color: #ffe7bd;
+  background: #1c112ed9;
+  border-radius: 20px;
+  padding: 5px 10px;
+  font-size: clamp(14px, 1.35vw, 19px);
+  max-width: 130px;
+  line-height: 1.05;
+}
+#stage:has(#lineGame:not([hidden])) #fps {
+  top: calc(var(--top) + clamp(173px, 13vw, 214px));
+}
+#stage.tv #lineGame {
+  left: auto;
+  right: var(--right);
+  top: calc(var(--top) + clamp(138px, 14vw + 54px, 250px));
+}
+@media (max-width: 660px) and (orientation: portrait) {
+  #lineGame {
+    top: calc(var(--top) + 86px);
+    flex-direction: column;
+    gap: 3px;
+  }
+  #lineHint {
+    max-width: 82px;
+    font-size: 13px;
+    text-align: center;
+    padding: 4px 7px;
+  }
+  #lineTiles {
+    padding: 9px;
+  }
+  #cupLaunch {
+    top: calc(var(--top) + 94px);
+    max-width: 58vw;
+    left: 57%;
+  }
+  #stage:has(#lineGame:not([hidden])) #fps {
+    top: calc(var(--top) + 176px);
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #lineGame {
+    top: calc(var(--top) + 96px);
+  }
+  #lineTiles {
+    padding: 9px;
+  }
+  #lineHint {
+    font-size: 13px;
+    max-width: 100px;
+  }
+  #cupLaunch {
+    top: auto;
+    bottom: 26%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #cupBreak[open],
+  #stage:not([hidden]) #view {
+    animation: cup-arrive 0.32s ease-out;
+  }
+  #lineTiles i {
+    transition:
+      background 0.22s,
+      box-shadow 0.22s;
+  }
+  @keyframes cup-arrive {
+    from {
+      opacity: 0.15;
+      filter: brightness(0.7);
+    }
+    to {
+      opacity: 1;
+      filter: none;
+    }
+  }
+}

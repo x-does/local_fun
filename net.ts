@@ -29,7 +29,13 @@ export class Network {
   }
   transmit(id: string, m: any) {
     if (this.host && !this.verified.has(id)) return;
-    const fast = m.type === "input" || (m.type === "state" && !m.state.done);
+    const fast =
+      m.type === "input" ||
+      (m.type === "state" &&
+        !m.state.done &&
+        !m.state.cup?.pause &&
+        !m.state.cup?.resume &&
+        m.state.t !== -180);
     const ch =
       this.channels.get(id + (fast ? ":fast" : "")) ?? this.channels.get(id);
     if (ch?.readyState === "open" && (!fast || ch.bufferedAmount < 32000))
@@ -72,7 +78,13 @@ export class Network {
             this.room?.step();
             const game = this.room?.game;
             // Fill the two ticks between network snapshots for the host only.
-            if (game && !game.done && game.t % 3 !== 0)
+            if (
+              game &&
+              !game.done &&
+              !game.cup?.pause &&
+              !game.cup?.resume &&
+              game.t % 3 !== 0
+            )
               this.event({ type: "tick", state: game });
           });
           this.lastHostPacket = Date.now();

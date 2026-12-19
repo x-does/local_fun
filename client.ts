@@ -3,10 +3,12 @@ import "@fontsource/barlow-condensed/latin-700.css";
 import "@fontsource/archivo-black/latin-400.css";
 import { Network } from "./net.ts";
 import { View } from "./view.ts";
+import { Motion } from "./motion.ts";
 import { playCue } from "./audio.ts";
 import { raceHud, resetRaceHud } from "./race-hud.ts";
 import { pitUpdate, pitClose } from "./pit-ui.ts";
 import { suns } from "./sun.ts";
+import { closeBreak, cupHud, showBreak } from "./cup-ui.ts";
 import { duelTicks, linkTicks, paceDistance } from "./challenges.ts";
 import {
   clamp,
@@ -338,7 +340,7 @@ function input() {
 let lastInput = "",
   lastSent = 0;
 function sendControls() {
-  if (!state || state.done || !player) return;
+  if (!state || state.done || state.cup?.pause || !player) return;
   const u = input(),
     signature = JSON.stringify(u),
     now = performance.now();
@@ -361,6 +363,7 @@ function connect(m: any) {
   net.connect({ name: $("name").value, ...m });
 }
 click("create", () => dialog("config").showModal());
+$("races").onchange = () => show("cupSetup", +$("races").value > 1);
 click("quick", () => {
   quick = true;
   connect({
@@ -387,6 +390,9 @@ $("setup").onsubmit = (e) => {
           .value,
       ),
       laps: tank ? 1 : +$("laps").value,
+      races: tank ? 1 : +$("races").value,
+      vote: $("decisions").value === "vote",
+      lapBreaks: $("lapBreaks").checked,
       bots: +$("bots").value,
       difficulty: ($("difficulty") as unknown as HTMLSelectElement)
         .selectedIndex,
@@ -429,16 +435,21 @@ click("cam", () => {
   if (view && state) view.mode = (view.mode + 1) % (state.cars.length + 2);
 });
 let round = 0;
-function advanceRound(next: number) {
+let resuming = false;
+function advanceRound(next: number, seamless = false) {
   if (next <= round) return;
+  const renderer = seamless ? view?.renderer : undefined;
   round = next;
+  resuming = false;
   dialog("results").close();
+  closeBreak();
   cancelAnimationFrame(timer);
-  view?.dispose();
+  view?.dispose(seamless);
   state = view = undefined;
-  show("home");
-  show("stage", false);
+  show("home", !seamless);
+  show("stage", seamless);
   expandMap(false);
+  return renderer;
 }
 function event(m: any) {
   switch (m.type) {
@@ -497,7 +508,15 @@ function event(m: any) {
       const drivers = people.filter((p) => p.play),
         bots = Math.min(8 - drivers.length, m.cfg.bots);
       const waiting = drivers.filter((p) => p.id !== m.owner && !p.ready);
-      text("capacity", `${drivers.length}/8 players · ${bots} bots fill gaps`);
+      text(
+        "capacity",
+        `${m.cfg.races > 1 ? `Party Cup · ${m.cfg.races} races · ` : ""}${drivers.length}/8 players · ${bots} bots fill gaps`,
+      );
+      if (m.cfg.races > 1)
+        text(
+          "info",
+          `${tracks[m.cfg.track]} · ${m.cfg.laps} laps each · ${m.cfg.vote ? "Driver votes" : "Host decides"}`,
+        );
       text(
         "status",
         net.viewer
@@ -568,18 +587,30 @@ function event(m: any) {
       break;
     case "state": {
       if (m.round < round) return;
-      advanceRound(m.round);
+      const renderer = advanceRound(m.round, true);
       const g = m.state as State;
       if (!g || (state && g.t < state.t)) return;
+      if ((g.cup?.stage ?? 0) < (state?.cup?.stage ?? 0)) return;
       if (!state) {
         pitClose();
+        dialog("settings").close();
+        show("lineGame", false);
+        show("cupLaunch", false);
+        hud = 0;
         show("challenge", false);
         lastStars = g.cars.find((c) => c.id === net.id)?.score ?? 0;
         lastSun = g.cars.find((c) => c.id === net.id)?.sun ?? 0;
         sunUntil = 0;
         resetRaceHud();
         lastSound = g.cueId ?? 0;
-        text("raceTrack", tank ? "" : tracks[g.cfg.track]);
+        text(
+          "raceTrack",
+          tank
+            ? ""
+            : g.cup
+              ? `Cup ${g.cup.race}/${g.cup.total}`
+              : tracks[g.cfg.track],
+        );
         show("stage");
         show("home", false);
         player = g.cars.some((c) => c.id === net.id);
@@ -594,12 +625,35 @@ function event(m: any) {
           $("map") as unknown as HTMLCanvasElement,
           g,
           !!net.room,
+          renderer,
         );
         state = g;
         apply();
         timer = requestAnimationFrame(frame);
         navigator.wakeLock?.request("screen").catch(() => {});
       }
+      if (g.cup && (g.done || g.cup.pause)) {
+        if (!dialog("cupBreak").open) {
+          view!.update(g);
+          view!.render(performance.now(), net.id);
+          keys.clear();
+          fingers.clear();
+          syncPad();
+          dialog("settings").close();
+          expandMap(false);
+          note(960);
+        }
+        state = g;
+        showBreak(g, net.id, owner, round, (m) => net.send(m));
+        return;
+      }
+      if (dialog("cupBreak").open) {
+        closeBreak();
+        view!.timeline = new Motion(!!net.room);
+        lastInput = "";
+      }
+      if (resuming && !g.cup?.resume) view!.timeline = new Motion(!!net.room);
+      resuming = !!g.cup?.resume;
       if ((tank && g.event !== state?.event) || (g.t <= 0 && g.t % 60 === 0))
         note(g.t === 0 ? 880 : 440);
       state = g;
@@ -759,6 +813,11 @@ function objective(g: State, car: State["cars"][number]) {
 }
 function frame(now: number) {
   if (!view || !state) return;
+  if (state.cup?.pause) {
+    timer = requestAnimationFrame(frame);
+    return;
+  }
+  if (state.cup && state.done) return;
   view.render(now, net.id);
   if (now - hud > 100) {
     hud = now;
@@ -768,6 +827,14 @@ function frame(now: number) {
       c = g.cars[view.focus];
     text("place", `P${order.indexOf(c) + 1}`);
     raceHud(g, c, player, touch);
+    cupHud(g, c);
+    const resume = state.cup?.resume ?? 0;
+    show("cupLaunch", !!state.cup && (state.t < 0 || resume > 0));
+    if (state.cup)
+      text(
+        "cupLaunch",
+        `${tracks[g.cfg.track]} · ${state.cup.launch || "Steer through 3 rows for turbo"}`,
+      );
     objective(g, c);
     for (const cue of g.cues ?? []) {
       if (cue.id <= lastSound) continue;
@@ -791,7 +858,11 @@ function frame(now: number) {
         : g.t < 0
           ? tracks[g.cfg.track]
           : c.stun > 0
-            ? "Pulse hit"
+            ? g.t < (c.run?.slowedUntil ?? 0)
+              ? "Heavy start"
+              : c.run && g.t < c.run.until && c.run.notice.startsWith("Miss")
+                ? "Missed row"
+                : "Pulse hit"
             : c.braking
               ? c.v < 0
                 ? "Reverse"
@@ -873,13 +944,15 @@ function frame(now: number) {
     );
     text(
       "message",
-      g.t < 0
-        ? String(Math.ceil(-g.t / 60))
-        : g.t < 45
-          ? "GO!"
-          : g.until > g.t && (!player || tank || g.event.includes("finished"))
-            ? g.event
-            : "",
+      resume > 0
+        ? `Resume · ${Math.ceil(resume / 60)}`
+        : g.t < 0
+          ? String(Math.ceil(-g.t / 60))
+          : g.t < 45
+            ? "GO!"
+            : g.until > g.t && (!player || tank || g.event.includes("finished"))
+              ? g.event
+              : "",
     );
     text(
       "speed",

@@ -134,6 +134,29 @@
         </fieldset>
         <p id="modeHelp">Same Wi-Fi · approve drivers on this device.</p>
         <div id="racing">
+          <label
+            >Race format<select id="races">
+              <option value="1">Single race</option>
+              <option value="3">Party Cup · 3 races</option>
+              <option value="5">Party Cup · 5 races</option>
+            </select></label
+          >
+          <div id="cupSetup" hidden>
+            <label
+              >Between races<select id="decisions">
+                <option value="host">Host chooses · optional vote</option>
+                <option value="vote">Drivers vote · 25 seconds</option>
+              </select></label
+            >
+            <label
+              ><input id="lapBreaks" type="checkbox" /> Also pause when the
+              leader starts each lap</label
+            >
+            <p>
+              Race for points. Steer through three colored rows to make a line
+              for turbo. Unfinished grids carry over. Cup times are unranked.
+            </p>
+          </div>
           <fieldset>
             <legend>Circuit</legend>
             <div id="track" class="segments"></div>
@@ -181,6 +204,11 @@
       <div id="challenge" hidden>
         <b id="stars"></b><span id="mission"></span><i></i>
       </div>
+      <div id="lineGame" hidden>
+        <div id="lineTiles"></div>
+        <span id="lineHint"></span>
+      </div>
+      <div id="cupLaunch" hidden></div>
       <canvas
         id="map"
         width="300"
@@ -228,6 +256,28 @@
         </div>
       </div>
     </div>
+    <dialog id="cupBreak" aria-labelledby="cupTitle">
+      <small id="cupPhase"></small>
+      <h2 id="cupTitle"></h2>
+      <p id="cupClock" role="status"></p>
+      <div id="choices">
+        <label id="mapChoice"
+          >Next circuit<select id="cupTrack"></select
+        ></label>
+        <label>Opening modifier<select id="cupEffect"></select></label>
+        <label id="targetChoice"
+          >Give it to<select id="cupTarget"></select
+        ></label>
+        <button id="cast" class="primary wide"></button>
+      </div>
+      <p id="prediction"></p>
+      <button id="poll" class="wide">Let drivers vote · 25s</button>
+      <button id="nextRace" class="wide primary"></button>
+      <div id="cupTable"></div>
+      <p id="cupRules"></p>
+      <button id="endCup" class="wide">End cup · back to grid</button>
+      <button class="exit wide">Leave room</button>
+    </dialog>
     <dialog id="results">
       <small id="finishTitle">Finish line</small>
       <h2 id="winner">Results</h2>

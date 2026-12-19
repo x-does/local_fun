@@ -62,7 +62,7 @@ export async function save(
   users: Map<string, number>,
   race = randomUUID(),
 ) {
-  if (!pool) return;
+  if (!pool || g.cup) return;
   const { game, track, laps, chaos } = g.cfg;
   for (const [i, c] of ranking(g).entries()) {
     const uid = users.get(c.id);

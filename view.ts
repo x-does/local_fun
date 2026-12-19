@@ -3,6 +3,7 @@ import { block, bake, box, vehicle, trackFeature, landmark } from "./models.ts";
 import { Motion } from "./motion.ts";
 import { RaceEffects } from "./effects.ts";
 import { SunGates } from "./sun-gates.ts";
+import { Lanes } from "./lanes.ts";
 import { sunGates } from "./sun.ts";
 import {
   colors,
@@ -97,6 +98,7 @@ export class View {
   private mapScale = 1;
   private effects?: RaceEffects;
   private sun?: SunGates;
+  private lanes?: Lanes;
   private partner?: T.Sprite;
   private rival?: T.Sprite;
   canvas: HTMLCanvasElement;
@@ -106,15 +108,20 @@ export class View {
     map: HTMLCanvasElement,
     private g: State,
     local: boolean,
+    renderer?: T.WebGLRenderer,
   ) {
     this.timeline = new Motion(local);
+    this.cam.aspect = innerWidth / innerHeight;
+    this.cam.updateProjectionMatrix();
     this.canvas = canvas;
     this.map = map;
-    this.renderer = new T.WebGLRenderer({
-      canvas,
-      antialias: false,
-      powerPreference: "high-performance",
-    });
+    this.renderer =
+      renderer ??
+      new T.WebGLRenderer({
+        canvas,
+        antialias: false,
+        powerPreference: "high-performance",
+      });
     const tank = g.cfg.game === "tanks";
     this.scene.background = tank ? new T.Color("#17142d") : sunset(g.cfg.track);
     this.scene.fog = new T.FogExp2(palettes[g.cfg.track][2], 0.005);
@@ -136,6 +143,7 @@ export class View {
     } else {
       this.effects = new RaceEffects(this.scene, g.cfg.track, g.cfg.chaos);
       this.sun = new SunGates(this.scene, g.cfg.track);
+      if (g.cup) this.lanes = new Lanes(this.scene, g.cfg.track);
       this.partner = kartMarker("partner");
       this.rival = kartMarker("rival");
       this.scene.add(this.partner, this.rival);
@@ -482,6 +490,7 @@ export class View {
     }
     this.effects?.render(g);
     this.sun?.render(g, this.focus, this.cars);
+    this.lanes?.render(c, g.t);
     r.render(this.scene, cam);
     if (now - this.lastMap >= 38) {
       this.lastMap = now;
@@ -566,7 +575,8 @@ export class View {
       ctx.stroke();
     });
   }
-  dispose() {
+  dispose(keepRenderer = false) {
+    this.lanes?.dispose();
     this.effects?.dispose();
     if (this.scene.background instanceof T.Texture)
       this.scene.background.dispose();
@@ -587,6 +597,7 @@ export class View {
     });
     materials.forEach((m) => m.dispose());
     geometries.forEach((g) => g.dispose());
-    this.renderer.dispose();
+    if (!keepRenderer) this.renderer.dispose();
+    else this.renderer.renderLists.dispose();
   }
 }

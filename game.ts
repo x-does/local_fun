@@ -1,5 +1,12 @@
 import { challenges, newSide, type Side } from "./challenges.ts";
 import { collectSun } from "./sun.ts";
+import {
+  applyEffect,
+  rewards,
+  tileCrossing,
+  type Run,
+  type Cup,
+} from "./cup.ts";
 export const colors = [
   "#40f7df",
   "#ff7655",
@@ -122,6 +129,9 @@ export type Cue = {
 };
 export type Mode = "kart" | "tanks";
 export type Settings = {
+  races?: number;
+  vote?: boolean;
+  lapBreaks?: boolean;
   game: Mode;
   track: number;
   laps: number;
@@ -134,6 +144,9 @@ export function settings(v: any, game: Mode): Settings {
     Number.isInteger(v?.[k]) ? clamp(v[k], min, max) : min;
   return {
     game,
+    races: game === "kart" && [3, 5].includes(v?.races) ? v.races : 1,
+    vote: game === "kart" && v?.vote === true,
+    lapBreaks: game === "kart" && v?.lapBreaks === true,
     track: int("track", 2),
     laps: int("laps", 5, 1),
     bots: int("bots", 7),
@@ -165,6 +178,7 @@ export type Member = {
   bot?: boolean;
 };
 export type Driver = Member & {
+  run?: Run;
   side?: Side;
   sun?: number;
   x: number;
@@ -191,6 +205,7 @@ export type Driver = Member & {
   flight?: { t: number; s: number; x: number; distance: number; exit: number };
 };
 export type State = {
+  cup?: Cup;
   cfg: Settings;
   t: number;
   cars: Driver[];
@@ -388,6 +403,7 @@ export function tick(g: State, inputs: Map<string, Input>) {
       continue;
     }
     const previousS = c.s;
+    if (c.run && g.t === 0) applyEffect(c, c.run.effect);
     const airborne = !!c.flight;
     if (airborne) advanceFlight(g, c);
     else {
@@ -450,6 +466,7 @@ export function tick(g: State, inputs: Map<string, Input>) {
           break;
         }
     }
+    if (c.run) tileCrossing(g, c, previousS, length);
     if (c.item && u.fire && !c.firing && !c.braking && !c.flight) {
       const targets = cars.filter(
         (b) =>
@@ -513,6 +530,7 @@ export function tick(g: State, inputs: Map<string, Input>) {
     }
   }
   if (cfg.game === "kart") challenges(g, inputs, cfg.laps * length);
+  if (g.cup) rewards(g);
   g.shots = g.shots.filter((p) => {
     p.x += Math.sin(p.a) * 0.7;
     p.s += Math.cos(p.a) * 0.7;
