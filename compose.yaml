@@ -1,0 +1,17 @@
+services:
+  backend:
+    image: ${IMAGE:-local-fun:release}
+    build: .
+    restart: unless-stopped
+    environment:
+      PUBLIC_ORIGIN: https://dev.xdoes.space
+      DB_TLS_REQUIRED_ONLY: ${DB_TLS_REQUIRED_ONLY:-0}
+    env_file: /root/.config/cloud-o/apps/local_fun/runtime.env
+    ports: ['127.0.0.1:3100:3000']
+  migrate:
+    image: ${IMAGE:-local-fun:release}
+    profiles: [migration]
+    environment:
+      DB_TLS_REQUIRED_ONLY: ${DB_TLS_REQUIRED_ONLY:-0}
+    env_file: /root/.config/cloud-o/apps/local_fun/migrate.env
+    command: ['npm','run','migrate']

@@ -1,0 +1,115 @@
+import {
+  controls,
+  start,
+  tick,
+  type Input,
+  type Member,
+  type Settings,
+  type State,
+} from "./game.ts";
+export const clean = (s: unknown) =>
+  String(s ?? "")
+    .replace(/[^a-zA-Z0-9 _-]/g, "")
+    .trim()
+    .slice(0, 16) || "Guest";
+export class Room {
+  people = new Map<string, Member>();
+  inputs = new Map<string, Input>();
+  last = new Map<string, number>();
+  game?: State;
+  constructor(
+    public owner: string,
+    public cfg: Settings,
+    public send: (msg: any) => void,
+    public finish?: (g: State) => void,
+  ) {}
+  info() {
+    this.send({
+      type: "room",
+      active: !!this.game,
+      people: [...this.people.values()],
+      owner: this.owner,
+      cfg: this.cfg,
+    });
+  }
+  add(id: string, name: string) {
+    if (this.people.size >= 12) return false;
+    this.people.set(id, {
+      id,
+      name: clean(name),
+      play: !this.game && this.drivers() < 8,
+      ready: false,
+    });
+    this.info();
+    return true;
+  }
+  remove(id: string) {
+    this.people.delete(id);
+    this.inputs.delete(id);
+    this.last.delete(id);
+    if (this.owner === id) this.owner = this.people.keys().next().value ?? "";
+    this.info();
+  }
+  drivers() {
+    return [...this.people.values()].filter((p) => p.play).length;
+  }
+  receive(id: string, m: any) {
+    const p = this.people.get(id);
+    if (!p) return;
+    if (m?.type === "input") {
+      if (this.game && this.game.cars.some((c) => c.id === id)) {
+        this.inputs.set(id, controls(m));
+        this.last.set(id, Date.now());
+      }
+      return;
+    }
+    if (this.game) {
+      if (this.game.done && m?.type === "again" && id === this.owner) {
+        this.game = undefined;
+        this.inputs.clear();
+        this.people.forEach((p) => (p.ready = false));
+        this.info();
+      }
+      return;
+    }
+    if (m?.type === "role" && (p.play || this.drivers() < 8)) p.play = !p.play;
+    else if (m?.type === "ready") p.ready = !p.ready;
+    else if (
+      m?.type === "start" &&
+      id === this.owner &&
+      (this.drivers() || this.cfg.bots)
+    ) {
+      if (
+        [...this.people.values()].some((p) => p.play && p.id !== id && !p.ready)
+      )
+        return;
+      this.game = start(this.cfg, [...this.people.values()]);
+      this.snapshot();
+      return;
+    } else return;
+    this.info();
+  }
+  snapshot() {
+    this.send({ type: "state", state: this.game });
+  }
+  step() {
+    const g = this.game;
+    if (!g || g.done) return;
+    for (const [id, t] of this.last)
+      if (Date.now() - t > 600) this.inputs.delete(id);
+    tick(g, this.inputs);
+    if (g.t % 3 === 0 || g.done) this.snapshot();
+    if (g.done) this.finish?.(g);
+  }
+}
+export function clock(step: () => void) {
+  let prev = performance.now();
+  return setInterval(() => {
+    const now = performance.now();
+    prev = Math.max(prev, now - 200);
+    while (now - prev >= 1000 / 60) {
+      prev += 1000 / 60;
+      step();
+    }
+  }, 8);
+}

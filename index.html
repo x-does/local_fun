@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#071922" />
+    <title>Tideway · Night Circuit</title>
+    <link rel="icon" href="./mark.svg" />
+    <link rel="manifest" href="./app.webmanifest" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="home">
+      <header>
+        <b><img src="./mark.svg" width="34" alt="" /> TIDEWAY</b>
+        <div>
+          <button id="records">Records</button>
+          <button id="account">Profile</button>
+        </div>
+      </header>
+      <section id="intro">
+        <div class="hero">
+          <small id="tag">ARCADE RACING &nbsp; / &nbsp; 01</small>
+          <h1>NIGHT<br /><em>CIRCUIT</em></h1>
+          <p id="desc">Coastal kart racing for 1–8 drivers.</p>
+        </div>
+        <article>
+          <label
+            >Driver name<input id="name" maxlength="16" placeholder="Guest"
+          /></label>
+          <button id="create" class="primary wide">
+            Create room <span>→</span></button
+          ><button id="restart" hidden class="wide">Restart last race</button>
+          <div class="rule">OR JOIN</div>
+          <form id="join">
+            <input
+              id="code"
+              required
+              placeholder="Room code"
+              aria-label="Room code"
+              maxlength="6"
+              pattern="[A-Fa-f0-9]{6}"
+            /><button>Join</button>
+          </form>
+        </article>
+      </section>
+      <section id="lobby" hidden>
+        <article>
+          <small id="kind"></small>
+          <h2 id="invite"></h2>
+          <canvas id="qr"></canvas>
+          <p id="info"></p>
+          <button id="copy">Copy invite</button>
+          <button id="watch" hidden>Copy watch link</button>
+          <button id="revoke" hidden>Revoke</button>
+        </article>
+        <article>
+          <h3 id="status">Connecting…</h3>
+          <div id="roster"></div>
+          <button id="role">Spectate</button> <button id="ready">Ready</button
+          ><button id="start" class="primary wide">Start</button
+          ><button class="wide exit">Leave room</button>
+        </article>
+      </section>
+      <footer>TOUCH &nbsp; / &nbsp; KEYBOARD &nbsp; / &nbsp; GAMEPAD</footer>
+    </main>
+    <dialog id="config">
+      <form id="setup">
+        <h2>New room</h2>
+        <label
+          >Connection<select id="mode">
+            <option value="local">Local party · same Wi-Fi</option>
+            <option value="online">Online · server</option>
+          </select></label
+        >
+        <div id="racing">
+          <label>Track<select id="track"></select></label
+          ><label
+            >Rules<select id="rules">
+              <option>Chaos · power-ups</option>
+              <option>Competitive</option>
+            </select></label
+          ><label
+            >Laps<input type="number" id="laps" min="1" max="5" value="3"
+          /></label>
+        </div>
+        <label
+          >Bot slots<input
+            type="number"
+            id="bots"
+            min="0"
+            max="7"
+            value="3" /></label
+        ><label
+          >Difficulty<select id="difficulty">
+            <option>Easy</option>
+            <option selected>Normal</option>
+            <option>Hard</option>
+          </select></label
+        ><label id="streamLabel" hidden
+          ><input type="checkbox" id="stream" /> Allow remote viewers</label
+        ><button class="primary wide">Open room</button
+        ><button type="button" class="back wide">Cancel</button>
+      </form>
+    </dialog>
+    <div id="stage" hidden>
+      <canvas id="view"></canvas>
+      <div id="hud">
+        <b id="place"></b><span id="lap"></span><span id="fps"></span
+        ><button id="cam">Camera</button>
+      </div>
+      <canvas id="map" width="300" height="300"></canvas>
+      <div id="board"></div>
+      <div id="message"></div>
+      <div id="speed"></div>
+      <div id="pad">
+        <div>
+          <button data-key="ArrowLeft">◀</button
+          ><button data-key="ArrowRight">▶</button>
+        </div>
+        <div>
+          <button data-key="ArrowDown">Brake</button
+          ><button data-key="ArrowUp">Go</button
+          ><button data-key="Space">Drift</button
+          ><button data-key="KeyE">Item</button>
+        </div>
+      </div>
+    </div>
+    <dialog id="results">
+      <h2>Results</h2>
+      <div id="scores"></div>
+      <button id="again" class="primary wide">Rematch</button
+      ><button class="exit wide">Leave</button>
+    </dialog>
+    <button id="gear" aria-label="Settings">⚙</button>
+    <dialog id="settings">
+      <h2>Settings</h2>
+      <label
+        >Phone controls<select id="control">
+          <option>Auto-go</option>
+          <option>Manual</option>
+          <option>Tilt</option>
+        </select></label
+      ><button id="calibrate">Enable & calibrate tilt</button
+      ><label>Sensitivity<input id="sens" type="range" min="1" max="5" /></label
+      ><label
+        >Resolution<select id="scale">
+          <option value="0">Adaptive</option>
+          <option value="1">100%</option>
+          <option value="0.75">75%</option>
+          <option value="0.5">50%</option>
+        </select></label
+      ><label><input id="motion" type="checkbox" /> Reduce camera motion</label
+      ><label><input id="showfps" type="checkbox" /> Show FPS</label
+      ><label>Music<input id="music" type="range" value="20" /></label
+      ><label>Effects<input id="fx" type="range" value="45" /></label>
+      <p id="help">
+        WASD / arrows · Space drift · E item · M map<br />Gamepad: stick ·
+        triggers · A drift · X item
+      </p>
+      <button class="back primary wide">Done</button
+      ><button class="exit wide">Leave room</button>
+    </dialog>
+    <dialog id="profile">
+      <h2>Profile</h2>
+      <div id="history"></div>
+      <form id="login">
+        <label
+          >Username<input id="user" autocomplete="username" required /></label
+        ><label
+          >Password<input
+            type="password"
+            id="password"
+            autocomplete="current-password"
+            required /></label
+        ><button value="login">Sign in</button>
+        <button value="register">Register</button>
+      </form>
+      <div id="signed" hidden>
+        <button id="logout">Sign out</button>
+        <button id="delete">Delete account</button>
+      </div>
+      <p id="error"></p>
+      <button class="back wide">Close</button>
+    </dialog>
+    <dialog id="leaders">
+      <h2>Global records</h2>
+      <div id="list"></div>
+      <button class="back wide">Close</button>
+    </dialog>
+    <div id="requests"></div>
+    <output id="toast" hidden></output>
+    <script type="module" src="./client.ts"></script>
+  </body>
+</html>

@@ -1,5 +1,23 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# local_fun
+# Tideway / local_fun
 
-Created in [T3 Code](https://t3.codes).
+Two standalone games share a TypeScript simulation, lobby, browser controls and networking. Use Node 22.12+ and `npm ci`, `npm run build`, `npm start`. Open `http://127.0.0.1:3000/games/kart/`. Run `GAME=tanks PORT=3001 npm start` for Basin Blitz on `/games/tanks/`. Rebuild after client edits. Guests need no DB. No third-party game servers, CDN or TURN service.
+
+Create a room, choose LAN or online, share the QR/link and approve LAN peers. Switch the host to Spectate for the TV. Non-host drivers press Ready. Use arrows/WASD, Space for drift, E for a pickup or tank fire. Drift for half a second and release to boost. M expands the map. Phone tilt needs HTTPS and permission. In LAN mode keep the host tab foregrounded. A direct host-candidate pair is required but cannot prove physical LAN membership. The online room server accepts reconnects for 30 seconds; local host loss ends play. Restart last race creates a fresh lobby. Rooms expire after four hours. `WATCH=1` enables experimental remote links; leave off until tested on the deployment network.
+
+## Checks
+
+- `npm test` runs deterministic simulation and room checks. `npm run build` includes strict TypeScript checks.
+- Run a guest Kart instance on `127.0.0.1:13200` and use `node --import tsx tests/touch.ts` to check mobile-sized touch targets. This emulates touch in Chromium; it does not measure phone GPU performance.
+- Integration fixtures: disposable MySQL 8.4 with a dedicated database and test credentials, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`. Use `npm run migrate` before starting. The driver requires TLS, verifies identity by default and supports `DB_CA` as a PEM path. `DB_TLS_REQUIRED_ONLY=1` explicitly requests encrypted transport without identity verification for a self-signed disposable DB or the CLOUD_O REQUIRED configuration when verification is unavailable.
+- Build `docker build -t lf:check .`. Serve Kart on loopback 3100 with that test DB and `WATCH=1`. For Linux Docker host networking use `BIND=127.0.0.1 PORT=3100`. Serve another instance with `GAME=tanks` on loopback 13101. Run Nginx with `tests/nginx.conf` as its default server and `deploy/kart.conf` mounted at `/etc/nginx/kart.conf`, host networking. Run `npm run test:browser` (Chromium, override `CHROMIUM` if needed) and `node --import tsx tests/online.ts`. Use disposable data only. Browser tests register and delete a user.
+- For an isolated physical LAN test, `LAN_URL=<test-game-url> node --import tsx tests/lan-host.ts` launches a temporary TV harness with automatic approvals for 15 minutes. Only use it on a trusted test network. Compare selected WebRTC host pairs and byte counts, pause WAN, verify steering continues, try isolated Wi-Fi and off-network rejection. Record sustained FPS/frame times, input response and memory on iOS Safari and Android Chrome with eight players plus laptop TV. Exercise phone host, touch/tilt, controller, audio, PWA update, QR, host loss, invite revocation and rematch.
+
+## Release runbook
+
+Only after the release gates in PLAN.md pass, publish Kart. Keep Tanks local. Use a single backend instance; sessions are in memory except for account data. Check for active rooms before replacing the process.
+
+1. On `oracle_prod`, check loopback 3100, DNS, Nginx and TLS. Preserve the previous image tag and site configuration. Build an immutable release tag using `sudo IMAGE=local-fun:<version> docker compose build backend`. Compose reads separate root-only CLOUD_O runtime and migration files; do not print the rendered environment. Set the same `IMAGE` and TLS configuration for migration and rollout.
+2. Run `sudo IMAGE=local-fun:<version> docker compose run --rm migrate` first. The initial schema is additive and idempotent. If it fails, stop. Then `sudo IMAGE=local-fun:<version> docker compose up -d --no-build backend`. Check `/games/kart/health` and `/games/kart/api/records` at `127.0.0.1:3100`.
+3. Include `deploy/kart.conf` inside the `dev.xdoes.space` TLS server only. Run `sudo nginx -t` before reload. Verify redirect, assets, health, records, auth, QR joins and WebSocket traffic over HTTPS. On failure restore the previous Nginx configuration, validate and reload, redeploy the previous tag (or stop this backend for a first deployment). Preserve tables; never drop shared data for rollback.
