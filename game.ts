@@ -12,7 +12,7 @@ export const tracks = ["Moonlit Quay", "Ember Sound", "Glass Islands"];
 export const length = 900;
 export const clamp = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(max, n));
-export function point(s: number, track: number) {
+function rawPoint(s: number, track: number) {
   const a = (s / length) * Math.PI * 2,
     r =
       135 +
@@ -20,10 +20,42 @@ export function point(s: number, track: number) {
       9 * Math.cos(2 * a);
   return { x: r * Math.sin(a), z: r * Math.cos(a) };
 }
+// Reparameterize by distance so the same speed doesn't surge on the lobes.
+const paths = tracks.map((_, track) => {
+  const steps = length * 4,
+    arc = [0];
+  let prev = rawPoint(0, track);
+  for (let i = 1; i <= steps; i++) {
+    const p = rawPoint(i / 4, track);
+    arc.push(arc[i - 1] + Math.hypot(p.x - prev.x, p.z - prev.z));
+    prev = p;
+  }
+  const scale = length / arc[steps];
+  let i = 1;
+  return Array.from({ length: steps }, (_, j) => {
+    const distance = j / 4 / scale;
+    while (arc[i] < distance) i++;
+    const p = rawPoint(
+      (i - 1 + (distance - arc[i - 1]) / (arc[i] - arc[i - 1])) / 4,
+      track,
+    );
+    return { x: p.x * scale, z: p.z * scale };
+  });
+});
+export function point(s: number, track: number) {
+  const path = paths[track],
+    pos = (((s % length) + length) % length) * 4,
+    i = Math.floor(pos),
+    f = pos - i;
+  const p = path[i],
+    q = path[(i + 1) % path.length];
+  return { x: p.x + (q.x - p.x) * f, z: p.z + (q.z - p.z) * f };
+}
 export function pose(s: number, x: number, track: number) {
   const p = point(s, track),
-    q = point(s + 0.1, track),
-    a = Math.atan2(q.x - p.x, q.z - p.z);
+    q = point(s + 1, track),
+    back = point(s - 1, track),
+    a = Math.atan2(q.x - back.x, q.z - back.z);
   return { x: p.x - x * Math.cos(a), z: p.z + x * Math.sin(a), a };
 }
 export function bend(s: number, t: number) {
@@ -87,6 +119,12 @@ export type Driver = Member & {
   finish: number;
   score: number;
   stun: number;
+  braking: boolean;
+  steering: number;
+  stopped: number;
+  firing: boolean;
+  shield: number;
+  immunity: number;
 };
 export type State = {
   cfg: Settings;
@@ -115,7 +153,13 @@ export function start(cfg: Settings, members: Member[]): State {
       x: tank ? Math.sin(a) * 26 : i % 2 ? 3 : -3,
       s: tank ? Math.cos(a) * 26 : -Math.floor(i / 2) * 4,
       v: 0,
-      a: a + Math.PI,
+      a: tank ? a + Math.PI : 0,
+      braking: false,
+      steering: 0,
+      stopped: 0,
+      firing: false,
+      shield: 0,
+      immunity: 0,
       boost: 0,
       charge: 0,
       item: "",
@@ -142,26 +186,46 @@ function announce(g: State, event: string) {
   g.until = g.t + 105;
 }
 export function drive(c: Driver, u: Input, cfg: Settings) {
+  // 60 Hz simulation. Ease into a turn; unwind faster when counter-steering.
   const curve = bend(c.s, cfg.track),
-    slip = u.drift && c.v > 17;
-  if (slip) c.charge = Math.min(100, c.charge + 1);
-  else {
-    if (c.charge > 32) c.boost = Math.max(c.boost, c.charge * 0.7);
+    off = Math.abs(c.x) > 9;
+  c.steering += (u.turn - c.steering) * (u.turn * c.steering <= 0 ? 0.32 : 0.2);
+  c.braking = u.gas < -0.05;
+  const slip = u.drift && c.v > 14 && !c.braking && !off && c.stun <= 0;
+  if (slip) {
+    if (Math.abs(c.steering) > 0.2)
+      c.charge = Math.min(100, c.charge + 1.6 * Math.abs(c.steering));
+    else c.charge = Math.max(0, c.charge - 0.35);
+  } else {
+    if (!u.drift && !c.braking && !off && c.stun <= 0 && c.charge > 32)
+      c.boost = Math.max(c.boost, c.charge >= 75 ? 65 : 38);
     c.charge = 0;
   }
-  const max = c.stun > 0 ? 9 : Math.abs(c.x) > 9 ? 18 : c.boost > 0 ? 62 : 42;
-  c.v += (u.gas * max - c.v) * (u.gas < 0 ? 0.12 : 0.035);
-  c.v = Math.max(-10, c.v);
-  c.x = clamp(
-    c.x +
-      (u.turn * (slip ? 18 : 13) * Math.min(1, Math.abs(c.v) / 10) +
-        curve * c.v * 0.86) /
-        60,
-    -10,
-    10,
-  );
+  if (c.braking) {
+    c.boost = 0;
+    if (c.v > 0) c.v = Math.max(0, c.v + u.gas * 0.88);
+    else if (++c.stopped > 22) c.v = Math.max(-8, c.v + u.gas * 0.24);
+  } else {
+    c.stopped = 0;
+    const top = c.stun > 0 ? 22 : off ? 26 : c.boost > 0 ? 58 : 42;
+    const throttle = c.boost > 0 ? 1 : Math.max(0, u.gas);
+    if (c.v < 0) c.v = Math.min(0, c.v + 0.6);
+    else if (c.v > top)
+      c.v = Math.max(top, c.v - (off || c.stun > 0 ? 0.66 : 0.43));
+    else if (c.v > top * throttle) c.v = Math.max(top * throttle, c.v - 0.14);
+    else
+      c.v = Math.min(
+        top * throttle,
+        c.v + throttle * (c.boost > 0 ? 1.12 : 0.45 - (0.23 * c.v) / top),
+      );
+  }
+  const grip = clamp(c.v / 9, -1, 1);
+  const lateral = c.steering * (slip ? 15 : 11.5) * grip;
+  const push =
+    clamp((curve * c.v * Math.abs(c.v)) / 42, -10, 10) * (slip ? 0.52 : 0.85);
+  c.x = clamp(c.x + (lateral + push) / 60, -10, 10);
   c.s = Math.max(-15, c.s + c.v / 60);
-  c.a = u.turn * 0.23;
+  c.a += (c.steering * grip * (slip ? 0.47 : 0.19) - c.a) * 0.24;
 }
 function tank(g: State, c: Driver, u: Input) {
   if (c.stun > 0) return;
@@ -193,7 +257,7 @@ function ai(g: State, c: Driver, i: number): Input {
       -1,
       1,
     ),
-    fire: true,
+    fire: !!c.item && g.t % 23 === i,
   };
 }
 export function tick(g: State, inputs: Map<string, Input>) {
@@ -202,26 +266,53 @@ export function tick(g: State, inputs: Map<string, Input>) {
   for (const [i, c] of cars.entries()) {
     if (c.finish) continue;
     const u = c.bot ? ai(g, c, i) : (inputs.get(c.id) ?? idle);
-    c.cool--;
-    c.stun--;
-    c.boost--;
+    if (c.cool > 0) c.cool--;
+    if (c.stun > 0) c.stun--;
+    if (c.boost > 0) c.boost--;
+    if (c.shield > 0) c.shield--;
+    if (c.immunity > 0) c.immunity--;
     if (cfg.game === "tanks") {
       tank(g, c, u);
       continue;
     }
     drive(c, u, cfg);
     if (cfg.chaos && c.s > c.pick * 150 + 65) {
-      if (!c.item) c.item = (c.pick + i) % 3 ? "Boost" : "Pulse";
+      if (!c.item) {
+        const behind = cars.some((b) => b.s - c.s > 40);
+        c.item = behind
+          ? "Boost"
+          : ["Boost", "Pulse", "Shield", "Boost"][(c.pick + i) % 4];
+      }
       c.pick++;
     }
-    if (c.item && u.fire) {
-      if (c.item === "Boost") c.boost = 100;
-      else
-        for (const b of cars)
-          if (b !== c && Math.abs(b.s - c.s) < 40) b.stun = 65;
-      announce(g, `${c.name} · ${c.item}`);
-      c.item = "";
+    if (c.item && u.fire && !c.firing && !c.braking) {
+      const targets = cars.filter(
+        (b) =>
+          b !== c && !b.finish && Math.abs(b.s - c.s) < 35 && b.immunity <= 0,
+      );
+      if (c.item !== "Pulse" || targets.length) {
+        if (c.item === "Boost") {
+          c.boost = 95;
+          c.stun = 0;
+        }
+        if (c.item === "Shield") {
+          c.shield = 300;
+          c.stun = 0;
+        }
+        if (c.item === "Pulse")
+          for (const b of targets) {
+            if (b.shield > 0) b.shield = 0;
+            else {
+              b.stun = 45;
+              b.boost = 0;
+            }
+            b.immunity = 120;
+          }
+        announce(g, `${c.name} · ${c.item}`);
+        c.item = "";
+      }
     }
+    c.firing = u.fire;
     for (const b of cars.slice(0, i))
       if (!b.finish && Math.abs(c.s - b.s) < 3 && Math.abs(c.x - b.x) < 2) {
         const dx = c.x > b.x ? 0.15 : -0.15;

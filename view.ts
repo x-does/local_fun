@@ -1,4 +1,5 @@
 import * as T from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Motion } from "./motion.ts";
 import {
   colors,
@@ -9,8 +10,52 @@ import {
   clamp,
   type State,
 } from "./game.ts";
-const block = new T.BoxGeometry(),
-  up = new T.Vector3(0, 1, 0);
+const block = new T.BoxGeometry();
+const palettes = [
+  ["#190f3b", "#874598", "#ff7968", "#ffcb71", "#ffe5a0"],
+  ["#320f36", "#bb3459", "#ff8746", "#ffce71", "#fff7cc"],
+  ["#10133c", "#4947a6", "#be79cb", "#ffad9a", "#7affef"],
+];
+function sunset(track: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 2;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d")!,
+    gradient = ctx.createLinearGradient(0, 0, 0, 512);
+  palettes[track]
+    .slice(0, 4)
+    .forEach((color, i) =>
+      gradient.addColorStop([0, 0.16, 0.29, 0.4][i], color),
+    );
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 2, 512);
+  const texture = new T.CanvasTexture(canvas);
+  texture.colorSpace = T.SRGBColorSpace;
+  return texture;
+}
+// Bake the little painted parts into one draw call per driver.
+function bake(group: T.Group) {
+  const parts = group.children.map((child) => {
+    const mesh = child as T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>;
+    mesh.updateMatrix();
+    const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrix);
+    const count = geometry.getAttribute("position").count,
+      colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) mesh.material.color.toArray(colors, 3 * i);
+    geometry.setAttribute("color", new T.BufferAttribute(colors, 3));
+    mesh.material.dispose();
+    if (mesh.geometry !== block) mesh.geometry.dispose();
+    return geometry;
+  });
+  group.clear();
+  group.add(
+    new T.Mesh(
+      mergeGeometries(parts),
+      new T.MeshLambertMaterial({ vertexColors: true }),
+    ),
+  );
+  parts.forEach((p) => p.dispose());
+}
 function box(
   parent: T.Object3D,
   color: string,
@@ -32,16 +77,58 @@ function vehicle(i: number, tank: boolean) {
     paint = colors[i];
   box(car, paint, 1.8, 0.55, 2.7, 0, 0.54, 0);
   box(car, "#112433", 1.15, 0.62, 1.3, 0, 1, 0);
-  for (const x of [-0.9, 0.9])
-    for (const z of [-0.94, 0.94])
-      box(car, "#0a111d", 0.48, 0.76, 0.82, x, 0.41, z);
+  for (const x of [-0.98, 0.98])
+    for (const z of [-0.94, 0.94]) {
+      const tire = new T.Mesh(
+        new T.CylinderGeometry(0.44, 0.44, 0.53, 12),
+        new T.MeshLambertMaterial({ color: "#171325" }),
+      );
+      tire.rotation.z = Math.PI / 2;
+      tire.position.set(x, 0.44, z);
+      car.add(tire);
+      const hub = new T.Mesh(
+        new T.CylinderGeometry(0.24, 0.24, 0.55, 10),
+        new T.MeshLambertMaterial({ color: "#ffba42" }),
+      );
+      hub.rotation.z = Math.PI / 2;
+      hub.position.copy(tire.position);
+      car.add(hub);
+    }
   if (tank) {
     box(car, paint, 1.4, 0.4, 1.4, 0, 1.34, 0);
     box(car, "#bedddc", 0.35, 0.35, 2.3, 0, 1.34, 1.4);
   } else {
+    const helmet = new T.Mesh(
+      new T.SphereGeometry(0.52, 16, 10),
+      new T.MeshLambertMaterial({ color: "#fff1d2" }),
+    );
+    helmet.position.y = 1.56;
+    car.add(helmet);
+    const band = new T.Mesh(
+      new T.CylinderGeometry(0.509, 0.52, 0.2, 16),
+      new T.MeshLambertMaterial({ color: paint }),
+    );
+    band.position.y = 1.55;
+    car.add(band);
+    box(car, "#19305a", 0.84, 0.24, 0.25, 0, 1.58, 0.35);
+    for (const side of [-1, 1]) {
+      box(car, paint, 0.32, 0.4, 1.17, side * 0.69, 0.92, 0.16);
+      box(car, "#261630", 0.12, 0.5, 0.13, side * 0.56, 0.9, -1.15);
+      box(car, "#ffec9f", 0.1, 0.08, 0.51, side * 0.82, 1.19, -1.2);
+    }
+    box(car, "#231834", 1.8, 0.22, 0.21, 0, 0.26, -1.36);
     box(car, paint, 2.1, 0.15, 0.45, 0, 1.12, -1.2);
     box(car, "#ff5533", 1.6, 0.15, 0.12, 0, 0.61, -1.4);
     box(car, "#8efaff", 1.4, 0.19, 0.15, 0, 0.66, 1.34);
+  }
+  bake(car);
+  if (!tank) {
+    const exhaust = box(car, "#ffbe31", 0.65, 0.21, 1.7, 0, 0.45, -2.14);
+    exhaust.name = "jet";
+    exhaust.visible = false;
+    const light = box(car, "#ff2424", 1.66, 0.19, 0.09, 0, 0.61, -1.49);
+    light.name = "brake";
+    light.visible = false;
   }
   return car;
 }
@@ -81,8 +168,8 @@ export class View {
       powerPreference: "high-performance",
     });
     const tank = g.cfg.game === "tanks";
-    this.scene.background = new T.Color("#246178");
-    this.scene.fog = new T.FogExp2("#266276", 0.005);
+    this.scene.background = tank ? new T.Color("#17142d") : sunset(g.cfg.track);
+    this.scene.fog = new T.FogExp2("#aa527c", 0.005);
     this.scene.add(new T.HemisphereLight(0xfffaff, 0x699ec4, 1.9));
     const light = new T.DirectionalLight(0xffddaa, 1.65);
     light.position.set(-80, 120, 40);
@@ -102,26 +189,38 @@ export class View {
   }
   track() {
     const t = this.g.cfg.track;
-    box(this.scene, "#0a3443", 1100, 0.1, 1100, 0, -2, 0);
-    const sun = new T.Mesh(
-      new T.SphereGeometry(30, 24, 16),
-      new T.MeshBasicMaterial({ color: 0xffbb85, fog: false }),
+    box(this.scene, "#382151", 1100, 0.1, 1100, 0, -2, 0);
+    const disc = document.createElement("canvas");
+    disc.width = disc.height = 256;
+    const ctx = disc.getContext("2d")!;
+    ctx.fillStyle = palettes[t][4];
+    ctx.beginPath();
+    ctx.arc(128, 128, 127, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 7; i++) ctx.clearRect(0, 132 + i * 17, 256, 2 + i);
+    const texture = new T.CanvasTexture(disc);
+    texture.colorSpace = T.SRGBColorSpace;
+    const sun = new T.Sprite(
+      new T.SpriteMaterial({ map: texture, fog: false, depthWrite: false }),
     );
-    sun.position.set(260, 62, 18);
+    sun.scale.setScalar(116);
+    sun.position.set(342, 65, 112);
     this.scene.add(sun);
     const road: number[] = [],
       tints: number[] = [];
     for (let s = 0; s < length; s += 3) {
       for (const [l, r, color] of [
-        [-12, 12, "#132631"],
+        [-12, 12, "#241d39"],
         [-11, -10, s % 12 < 6 ? "#ff7850" : "#fff0ce"],
         [10, 11, s % 12 < 6 ? "#ff7850" : "#fff0ce"],
-        [-0.1, 0.1, s % 12 < 6 ? "#618291" : "#132631"],
+        [-0.1, 0.1, s % 12 < 6 ? "#9683ad" : ""],
+        [-9.6, -9.4, "#ffe294"],
+        [9.4, 9.6, "#ffe294"],
         [
           -10,
           10,
           s === 0
-            ? "#ffffff"
+            ? "#fff3d4"
             : this.g.cfg.chaos && (s + 1) % 150 === 64
               ? "#52ffcf"
               : "",
@@ -177,14 +276,74 @@ export class View {
         h = 10 + ((i * 17) % 65),
         x = r * Math.sin(a),
         z = r * Math.cos(a);
-      add(x, h / 2 - 2, z, 15, h, 15, "#092335");
+      add(x, h / 2 - 2, z, 15, h, 15, "#211736");
       for (let j = 0; j < 4; j++)
-        add(x, h - 5 * j, z, 15.2, 0.36, 15.2, j % 2 ? "#ff975f" : "#52c3cb");
+        add(
+          x,
+          h - 5 * j,
+          z,
+          15.2,
+          0.36,
+          15.2,
+          j % 2 ? "#ff975f" : palettes[t][4],
+        );
     }
     for (let i = 0; i < length; i += 9)
       for (const x of [-11.6, 11.6]) {
         const p = pose(i, x, t);
-        add(p.x, 0.6, p.z, 0.4, 1.3, 0.4, x < 0 ? "#55ffe5" : "#ff7745");
+        add(p.x, 0.6, p.z, 0.4, 1.3, 0.4, x < 0 ? palettes[t][4] : "#ff7745");
+      }
+    const gate = new T.Group();
+    for (const x of [-11, 11]) {
+      box(gate, "#251636", 0.7, 7, 0.8, x, 3.5, 0);
+      box(gate, "#ffb22b", 0.76, 5, 0.85, x, 3, 0);
+    }
+    box(gate, "#18112d", 23, 2, 0.75, 0, 7, 0);
+    for (let i = 0; i < 28; i++)
+      for (let row = 0; row < 2; row++)
+        if ((i + row) % 2)
+          box(
+            gate,
+            "#fff0c8",
+            0.8,
+            0.8,
+            0.8,
+            i * 0.8 - 10.8,
+            6.6 + row * 0.8,
+            0,
+          );
+    bake(gate);
+    const start = pose(0, 0, t);
+    gate.position.set(start.x, 0, start.z);
+    gate.rotation.y = start.a;
+    this.scene.add(gate);
+    for (let i = 0; i < length; i += 36) {
+      const p = pose(i, -21, t);
+      const height = 9 + 3 * Math.sin(i);
+      add(p.x, height / 2 - 1, p.z, 0.52, height + 2, 0.52, "#1c1232");
+      for (let j = 0; j < 7; j++) {
+        const angle = (j * 2 * Math.PI) / 7;
+        o.rotation.set(0, angle, 0);
+        o.rotateX(0.34);
+        add(
+          p.x + 2 * Math.sin(angle),
+          height - 0.5,
+          p.z + 2 * Math.cos(angle),
+          1.25,
+          0.25,
+          4.7,
+          "#23133c",
+        );
+      }
+      o.rotation.set(0, 0, 0);
+    }
+    if (this.g.cfg.chaos)
+      for (let s = 65; s < length; s += 150) {
+        for (const x of [-7, 0, 7]) {
+          const p = pose(s, x, t);
+          o.rotation.set(0.7, p.a, 0.7);
+          add(p.x, 1.4, p.z, 1.15, 1.15, 1.15, "#55ffe0");
+        }
       }
     blocks.count = n;
     this.scene.add(blocks);
@@ -243,7 +402,12 @@ export class View {
       const p = tank ? { x: c.x, z: c.s, a: 0 } : pose(c.s, c.x, t);
       mesh.position.set(p.x, tank ? 0.25 : 0, p.z);
       mesh.rotation.y = p.a + (tank ? c.a : -c.a);
-      mesh.visible = c.stun <= 0 || Math.floor(g.t / 6) % 2 === 0;
+      if (!tank) {
+        mesh.children[1].visible = c.boost > 0;
+        mesh.children[2].visible = c.braking;
+        mesh.rotation.z = -c.a * 0.11;
+      }
+      mesh.visible = !tank || c.stun <= 0 || Math.floor(g.t / 6) % 2 === 0;
     });
     for (let i = 0; i < Math.max(this.shots.length, g.shots.length); i++) {
       const p = g.shots[i],
@@ -290,7 +454,7 @@ export class View {
       tank = g.cfg.game === "tanks";
     ctx.clearRect(0, 0, 300, 300);
     ctx.lineWidth = 15;
-    ctx.strokeStyle = "#739baa";
+    ctx.strokeStyle = "#a493be";
     ctx.beginPath();
     if (!tank)
       for (let i = 0; i <= length; i += 5) {
@@ -310,10 +474,19 @@ export class View {
         7,
       );
       ctx.fill();
+      ctx.strokeStyle = this.focus === i ? "#fff" : "#201329";
+      ctx.lineWidth = this.focus === i ? 4 : 2;
+      ctx.stroke();
     });
   }
   dispose() {
+    if (this.scene.background instanceof T.Texture)
+      this.scene.background.dispose();
     this.scene.traverse((o) => {
+      if (o instanceof T.Sprite) {
+        o.material.map?.dispose();
+        o.material.dispose();
+      }
       if (o instanceof T.Mesh) {
         o.material.dispose();
         if (o.geometry !== block) o.geometry.dispose();

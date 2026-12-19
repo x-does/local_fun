@@ -173,7 +173,7 @@ click("gear", () => {
       ? "The game keeps running while settings are open."
       : tank
         ? "Turn, aim and fire. First to 10 hits wins."
-        : "Hold drift through a turn, then release when the meter lights up for a boost.",
+        : "Turn while drifting. Release at gold for a boost or keep charging for a longer boost. Hold brake after stopping to reverse. Cross the mint gates for Boost, Shield or a nearby Pulse attack.",
   );
   document
     .querySelectorAll<HTMLElement>("#settings .exit")
@@ -234,12 +234,14 @@ click("calibrate", async () => {
 window.onkeydown = (e) => {
   if (document.querySelector("dialog[open]") || !state) return;
   keys.add(e.code);
+  if (!e.repeat) sendControls();
   if (e.code === "KeyM") $("map").classList.add("big");
   if (e.code === "Escape") $("gear").click();
   if (e.code === "Space") e.preventDefault();
 };
 window.onkeyup = (e) => {
   keys.delete(e.code);
+  sendControls();
   if (e.code === "KeyM") $("map").classList.remove("big");
 };
 const fingers = new Map<number, HTMLButtonElement>();
@@ -247,6 +249,7 @@ const buttons = Array.from(
   document.querySelectorAll<HTMLButtonElement>("[data-key]"),
 );
 function syncPad() {
+  sendControls();
   const held = new Set(fingers.values());
   for (const button of buttons)
     button.classList.toggle("held", held.has(button));
@@ -316,9 +319,19 @@ function input() {
     fire: pressed.has("KeyE") || keys.has("KeyE") || !!btn(2),
   };
 }
-setInterval(() => {
-  if (state && !state.done && player) net.send(input());
-}, 33);
+let lastInput = "",
+  lastSent = 0;
+function sendControls() {
+  if (!state || state.done || !player) return;
+  const u = input(),
+    signature = JSON.stringify(u),
+    now = performance.now();
+  if (signature === lastInput && now - lastSent < 100) return;
+  net.send(u);
+  lastInput = signature;
+  lastSent = now;
+}
+setInterval(sendControls, 33);
 let quick = false;
 function connect(m: any) {
   net?.stop();
@@ -542,6 +555,7 @@ function event(m: any) {
         $("stage").classList.toggle("tv", !player);
         show("cam", !player);
         show("telemetry", player && !tank);
+        show("progress", !tank);
         show("item", g.cfg.chaos);
         show("pad", touch && player);
         view = new View(
@@ -622,9 +636,46 @@ function frame(now: number) {
       order = ranking(g),
       c = g.cars[view.focus];
     text("place", `P${order.indexOf(c) + 1}`);
+    $("progress").style.setProperty(
+      "--progress",
+      clamp((c.s / (g.cfg.laps * length)) * 100, 0, 100) + "%",
+    );
+    const feedback = tank
+      ? ""
+      : c.finish
+        ? "Finished · " + (c.finish / 60).toFixed(2) + "s"
+        : g.t < 0
+          ? tracks[g.cfg.track]
+          : c.stun > 0
+            ? "Pulse hit"
+            : c.braking
+              ? c.v < 0
+                ? "Reverse"
+                : "Braking"
+              : Math.abs(c.x) > 9
+                ? "Off track"
+                : c.boost > 0
+                  ? "Boost"
+                  : c.charge > 32
+                    ? "Release drift"
+                    : c.shield > 0
+                      ? `Shield · ${Math.ceil(c.shield / 60)}s`
+                      : c.item === "Pulse" &&
+                          !g.cars.some(
+                            (b) =>
+                              b !== c &&
+                              !b.finish &&
+                              !b.immunity &&
+                              Math.abs(b.s - c.s) < 35,
+                          )
+                        ? "Pulse · no target"
+                        : "";
+    show("feedback", !!feedback);
+    text("feedback", feedback);
     text("driver", c.name);
     $("place").style.color = colors[view.focus];
-    text("item", c.item || "No item");
+    text("item", c.item ? (touch ? "" : "E · ") + c.item : "—");
+    $("item").classList.toggle("loaded", !!c.item);
     text(
       "chargeLabel",
       c.boost > 0 ? "Boost" : c.charge > 32 ? "Release!" : "Drift",
@@ -670,11 +721,14 @@ function frame(now: number) {
         ? String(Math.ceil(-g.t / 60))
         : g.t < 45
           ? "GO!"
-          : g.until > g.t
+          : g.until > g.t && (!player || tank || g.event.includes("finished"))
             ? g.event
             : "",
     );
-    text("speed", tank ? `${c.score} hits` : `${Math.round(c.v * 3.6)} km/h`);
+    text(
+      "speed",
+      tank ? `${c.score} hits` : `${Math.round(Math.abs(c.v) * 3.6)} km/h`,
+    );
   }
   if (!state.done) timer = requestAnimationFrame(frame);
 }

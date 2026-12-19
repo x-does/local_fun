@@ -60,15 +60,22 @@ try {
     assert(go && drift);
     await phone.mouse.move(go.x + go.width / 2, go.y + go.height / 2);
     await phone.mouse.down();
+    await phone.waitForFunction(
+      () => parseInt(document.querySelector("#speed")!.textContent!) > 70,
+    );
+    await phone.keyboard.down(width === 390 ? "ArrowRight" : "ArrowLeft");
     await phone.mouse.move(
       drift.x + drift.width / 2,
       drift.y + drift.height / 2,
     );
     await phone.waitForSelector("[data-key=Space].held");
     await phone.waitForFunction(
-      () => document.querySelector("#chargeLabel")?.textContent === "Release!",
+      () =>
+        document.querySelector("#feedback")?.textContent === "Release drift" ||
+        document.querySelector("#chargeLabel")?.textContent === "Release!",
     );
     await phone.mouse.up();
+    await phone.keyboard.up(width === 390 ? "ArrowRight" : "ArrowLeft");
     await phone.waitForSelector("[data-key=Space].held", { state: "hidden" });
     await phone.tap('[data-key="ArrowLeft"]');
   }

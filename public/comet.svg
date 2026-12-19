@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 470">
+<defs>
+ <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff5a1"/><stop offset=".13" stop-color="#ffc532"/><stop offset=".62" stop-color="#ff801b"/><stop offset="1" stop-color="#e6342b"/></linearGradient>
+ <linearGradient id="visor" x2=".36" y2="1"><stop stop-color="#cefffa"/><stop offset=".25" stop-color="#38cfe8"/><stop offset=".51" stop-color="#4279d1"/><stop offset=".52" stop-color="#2e2f79"/><stop offset="1" stop-color="#191732"/></linearGradient>
+ <g id="tire" stroke="#110e25" stroke-width="8">
+ <circle r="85" fill="#211b39"/><path fill="none" stroke="#605476" stroke-width="6" d="M-75-18A77 77 0 0 1 69-34"/>
+ <circle r="53" fill="#0c0c1a" stroke="#ffac2d" stroke-width="5"/><path fill="none" stroke="#7a6696" stroke-width="13" d="M0-42v84m-36-63 72 42m-72 0 72-42"/><circle r="17" fill="#ff7b32"/>
+ </g>
+</defs>
+<g transform="rotate(-6 410 265)">
+ <ellipse cx="414" cy="391" rx="377" ry="25" fill="#0a081d"/>
+ <path fill="#ff7941" d="M567 278l246-22-80 22 91 5-200 22z"/><path fill="#fff6aa" d="M607 283l151-13-93 21z"/>
+ <g stroke="#120e26" stroke-width="9" stroke-linejoin="round" stroke-linecap="round">
+ <path fill="#4d3e6e" d="M586 253l38-118 42-4-25 122z"/><path fill="url(#gold)" d="M570 123l145-18-9 47-120 6z"/>
+ <path fill="#241c42" d="M174 261l128-19 200-13 51-65 41 4-28 109 122-27 21 70-526 35z"/>
+ <path stroke="#9483b4" stroke-width="13" d="M222 271l83-93"/><path stroke-width="20" d="M267 160l64 55"/>
+ <path fill="url(#gold)" d="M358 265l34-109 95-1q63 24 48 110z"/>
+ <path fill="#ffeed4" d="M337 86q27-73 115-60 93 13 80 114l-41 56-153-20-19-54z"/>
+ <path stroke="none" fill="#ff6030" d="M387 37q82-27 127 43l-60-23 23 23zM385 159l136-45-10 46-33 25z"/>
+ <path fill="url(#visor)" d="M323 94l146-9q13 48-47 60l-95 4q-12-24-4-55z"/>
+ <path stroke="#c2ffff" stroke-width="5" d="M345 106l62-3"/><circle cx="489" cy="104" r="13" fill="#84709e"/>
+ <path fill="#f65e23" d="M450 197q20 13 1 42l-96 4-62-44 20-30 56 33z"/><path fill="#292242" d="M313 202q-38 4-38-31l24-16 34 27z"/>
+ <path fill="url(#gold)" d="M63 291l85-56 114-24 47 64 244-38 77 55-69 45-404 18-100-12z"/>
+ <path fill="#211934" d="M43 325h209l50 6 246-26 20 38-318 25-210-11z"/>
+ <path fill="#281e47" d="M328 280l209-31-40 56-155 15z"/>
+ <path fill="#fff4bc" d="M74 289l51-30 19 24-39 17z"/>
+ </g>
+ <path fill="#fff7de" d="M381 281l31-5-13 30-16 2 8-18-14 3zm39-6 55-8-4 9-35 25-22 3 35-24-33 5z"/>
+ <path fill="#fff4a8" d="M10 296l113-21-19 15zM508 264l43-10 20 16-45-5z"/>
+ <use href="#tire" transform="translate(202 319) scale(.83)"/><use href="#tire" transform="translate(616 306) scale(1.02)"/>
+</g></svg>
