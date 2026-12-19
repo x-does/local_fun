@@ -78,6 +78,8 @@ function apply() {
     view.motion = $("motion").checked;
   }
   show("fps", $("showfps").checked);
+  document.querySelector("[data-key=Space]")!.textContent =
+    $("control").value === "Manual" ? "Go + drift" : "Drift";
   text(
     "how",
     touch
@@ -240,7 +242,20 @@ window.onkeyup = (e) => {
   keys.delete(e.code);
   if (e.code === "KeyM") $("map").classList.remove("big");
 };
-window.onblur = () => keys.clear();
+const fingers = new Map<number, HTMLButtonElement>();
+const buttons = Array.from(
+  document.querySelectorAll<HTMLButtonElement>("[data-key]"),
+);
+function syncPad() {
+  const held = new Set(fingers.values());
+  for (const button of buttons)
+    button.classList.toggle("held", held.has(button));
+}
+window.onblur = () => {
+  keys.clear();
+  fingers.clear();
+  syncPad();
+};
 click("map", () => $("map").classList.toggle("big"));
 $("map").onkeydown = (e) => {
   if (e.key === "Enter" || e.key === " ") {
@@ -248,21 +263,42 @@ $("map").onkeydown = (e) => {
     $("map").click();
   }
 };
-document.querySelectorAll<HTMLButtonElement>("[data-key]").forEach((b) => {
+buttons.forEach((b) => {
   b.onpointerdown = (e) => {
     b.setPointerCapture(e.pointerId);
-    keys.add(b.dataset.key!);
-    b.classList.add("held");
+    fingers.set(e.pointerId, b);
+    syncPad();
   };
-  b.onlostpointercapture = () => {
-    keys.delete(b.dataset.key!);
-    b.classList.remove("held");
+  b.onpointermove = (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    const target = document.elementFromPoint(e.clientX, e.clientY);
+    if (
+      target instanceof HTMLButtonElement &&
+      target.parentElement === b.parentElement &&
+      target.dataset.key
+    ) {
+      fingers.set(e.pointerId, target);
+      syncPad();
+    }
   };
+  b.onlostpointercapture =
+    b.onpointercancel =
+    b.onpointerup =
+      (e: PointerEvent) => {
+        fingers.delete(e.pointerId);
+        syncPad();
+      };
 });
 function input() {
+  const pressed = new Set(
+    Array.from(fingers.values(), (button) => button.dataset.key),
+  );
+  if (pressed.has("Space") && !tank && $("control").value === "Manual")
+    pressed.add("ArrowUp");
   const pad = navigator.getGamepads?.()[0],
     axis = pad?.axes[0] || 0,
-    press = (a: string, b: string) => Number(keys.has(a) || keys.has(b)),
+    press = (a: string, b: string) =>
+      Number(pressed.has(a) || keys.has(a) || keys.has(b)),
     btn = (i: number) => pad?.buttons[i]?.value || 0;
   const turn =
     press("ArrowRight", "KeyD") - press("ArrowLeft", "KeyA") ||
@@ -276,8 +312,8 @@ function input() {
     type: "input",
     turn,
     gas,
-    drift: keys.has("Space") || !!btn(0),
-    fire: keys.has("KeyE") || !!btn(2),
+    drift: pressed.has("Space") || keys.has("Space") || !!btn(0),
+    fire: pressed.has("KeyE") || keys.has("KeyE") || !!btn(2),
   };
 }
 setInterval(() => {

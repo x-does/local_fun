@@ -817,8 +817,28 @@ output {
     flex-direction: column-reverse;
     padding: 16px 0;
   }
-  #lobby:has(#start:not([hidden])) {
+  #lobby .grid {
+    display: flex;
     flex-direction: column;
+    align-items: stretch;
+  }
+  #lobby #roster {
+    order: 1;
+    max-height: 28dvh;
+    overflow: auto;
+    margin-top: 12px;
+  }
+  #lobby .exit {
+    order: 2;
+  }
+  #lobby #ready {
+    margin-top: 10px;
+  }
+  #lobby #waiting {
+    margin: 0 0 12px;
+  }
+  #lobby #status {
+    margin-top: 5px;
   }
   #qr {
     width: min(45vw, 185px) !important;

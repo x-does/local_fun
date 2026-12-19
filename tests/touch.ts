@@ -15,6 +15,21 @@ try {
   await phone.tap("#create");
   await phone.fill("#bots", "7");
   await phone.tap("#setup .primary");
+  await phone.waitForSelector("#start");
+  await phone.evaluate(() => {
+    const roster = document.querySelector("#roster")!;
+    for (let i = 0; i < 7; i++)
+      roster.append(roster.firstElementChild!.cloneNode(true));
+  });
+  assert(
+    await phone.evaluate(() =>
+      ["#waiting", "#start"].every(
+        (s) =>
+          document.querySelector(s)!.getBoundingClientRect().bottom <=
+          innerHeight,
+      ),
+    ),
+  );
   await phone.tap("#start");
   await phone.waitForSelector("#pad");
   await phone.waitForFunction(() =>
@@ -40,6 +55,21 @@ try {
         .map((b) => b.textContent),
     );
     assert.deepEqual(misses, []);
+    const go = await phone.locator("[data-key=ArrowUp]").boundingBox(),
+      drift = await phone.locator("[data-key=Space]").boundingBox();
+    assert(go && drift);
+    await phone.mouse.move(go.x + go.width / 2, go.y + go.height / 2);
+    await phone.mouse.down();
+    await phone.mouse.move(
+      drift.x + drift.width / 2,
+      drift.y + drift.height / 2,
+    );
+    await phone.waitForSelector("[data-key=Space].held");
+    await phone.waitForFunction(
+      () => document.querySelector("#chargeLabel")?.textContent === "Release!",
+    );
+    await phone.mouse.up();
+    await phone.waitForSelector("[data-key=Space].held", { state: "hidden" });
     await phone.tap('[data-key="ArrowLeft"]');
   }
   console.log(
