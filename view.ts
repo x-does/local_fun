@@ -2,6 +2,8 @@ import * as T from "three";
 import { block, bake, box, vehicle, trackFeature, landmark } from "./models.ts";
 import { Motion } from "./motion.ts";
 import { RaceEffects } from "./effects.ts";
+import { SunGates } from "./sun-gates.ts";
+import { sunGates } from "./sun.ts";
 import {
   colors,
   pose,
@@ -94,6 +96,7 @@ export class View {
   private mapPath = new Path2D();
   private mapScale = 1;
   private effects?: RaceEffects;
+  private sun?: SunGates;
   private partner?: T.Sprite;
   private rival?: T.Sprite;
   canvas: HTMLCanvasElement;
@@ -132,6 +135,7 @@ export class View {
       }
     } else {
       this.effects = new RaceEffects(this.scene, g.cfg.track, g.cfg.chaos);
+      this.sun = new SunGates(this.scene, g.cfg.track);
       this.partner = kartMarker("partner");
       this.rival = kartMarker("rival");
       this.scene.add(this.partner, this.rival);
@@ -477,6 +481,7 @@ export class View {
       cam.lookAt(front.x, 1.15 + airborne, front.z);
     }
     this.effects?.render(g);
+    this.sun?.render(g, this.focus, this.cars);
     r.render(this.scene, cam);
     if (now - this.lastMap >= 38) {
       this.lastMap = now;
@@ -510,6 +515,15 @@ export class View {
         flag = project(p.x, p.z);
       ctx.fillStyle = "#fff4d8";
       ctx.fillRect(flag.x - 4, flag.y - 4, 8, 8);
+      for (const [i, gate] of sunGates[g.cfg.track].entries()) {
+        if ((g.cars[this.focus].sun ?? 0) & (1 << i)) continue;
+        const p = pose(gate.s, gate.x, g.cfg.track),
+          m = project(p.x, p.z);
+        ctx.fillStyle = "#ffd04c";
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
       for (const feature of shortcuts[g.cfg.track]) {
         const p = pose(feature.s, feature.x, g.cfg.track);
         const marker = project(p.x, p.z);

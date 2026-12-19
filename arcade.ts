@@ -1,13 +1,19 @@
 import { flip, newMemory, settle, type Memory } from "./memory.ts";
+import { drop, dropCPU } from "./drop.ts";
+import { dice, diceCPU } from "./dice.ts";
+import { neon, neonStart } from "./neon.ts";
+
+const kinds = ["grid", "take", "memory", "drop", "dice", "neon"] as const;
 
 export type Arcade = {
-  kind: "grid" | "take" | "memory";
+  kind: (typeof kinds)[number];
   seats: string[];
   turn: number; // Index into seats. Marks and winning players are one-based.
   cells: number[];
   left: number;
   winner: number; // -1 ongoing, 0 draw/team loss, 1 or 2 won, 3 team win
   paused?: boolean;
+  recap?: string;
   rev: number;
   expires: number;
 };
@@ -27,6 +33,18 @@ function board() {
   return { turn: 0, cells: Array<number>(9).fill(0), left: 13, winner: -1 };
 }
 
+function prepare(a: Arcade) {
+  delete a.recap;
+  Object.assign(a, board());
+  if (a.kind === "memory") shuffle(a);
+  if (a.kind === "drop") a.cells = Array(30).fill(0);
+  if (a.kind === "dice") a.cells = [0, 0, 0, 0];
+  if (a.kind === "neon") {
+    a.cells = neonStart();
+    a.left = 10;
+  }
+}
+
 export function newArcade(): Arcade {
   return { kind: "grid", seats: [], ...board(), rev: 0, expires: 0 };
 }
@@ -34,6 +52,7 @@ export function newArcade(): Arcade {
 function clearTable(a: Arcade) {
   decks.delete(a);
   delete a.paused;
+  delete a.recap;
   Object.assign(a, newArcade(), { rev: a.rev + 1 });
   return true;
 }
@@ -69,6 +88,9 @@ function wins(cells: number[], mark: number) {
 
 function play(a: Arcade, value: number) {
   if (!Number.isInteger(value)) return false;
+  if (a.kind === "drop") return drop(a, value);
+  if (a.kind === "dice") return dice(a, value);
+  if (a.kind === "neon") return neon(a, value);
   const mark = a.turn + 1;
   if (a.kind === "grid") {
     if (a.cells[value] !== 0) return false;
@@ -85,6 +107,8 @@ function play(a: Arcade, value: number) {
 }
 
 function cpuChoice(a: Arcade) {
+  if (a.kind === "drop") return dropCPU(a);
+  if (a.kind === "dice") return diceCPU(a);
   if (a.kind === "take") return a.left % 4 || 1;
   // Win or block an immediate threat, but leave forks for the player to find.
   const cells = a.cells.slice();
@@ -111,10 +135,7 @@ export function arcadeMove(
     m?.type !== "arcade" ||
     m.rev !== a.rev ||
     (a.expires && now >= a.expires) ||
-    (m.kind !== undefined &&
-      m.kind !== "grid" &&
-      m.kind !== "take" &&
-      m.kind !== "memory") ||
+    (m.kind !== undefined && !kinds.includes(m.kind)) ||
     (a.seats.length && m.kind !== undefined && m.kind !== a.kind)
   )
     return false;
@@ -122,10 +143,11 @@ export function arcadeMove(
   switch (m.action) {
     case "join":
     case "cpu":
-      if (m.action === "cpu" && (m.kind ?? a.kind) === "memory") return false;
+      if (m.action === "cpu" && ["memory", "neon"].includes(m.kind ?? a.kind))
+        return false;
       if (!a.seats.length) {
         a.kind = m.kind ?? "grid";
-        if (a.kind === "memory") shuffle(a);
+        prepare(a);
         a.seats.push(id);
       } else {
         if (a.seats.length !== 1) return false;
@@ -139,9 +161,9 @@ export function arcadeMove(
       return arcadeLeave(a, id);
     case "again":
       if (a.winner === -1 || !a.seats.includes(id)) return false;
-      if (a.kind === "take" && a.seats[1] !== "cpu") a.seats.reverse();
-      Object.assign(a, board());
-      if (a.kind === "memory") shuffle(a);
+      if (["take", "drop", "dice"].includes(a.kind) && a.seats[1] !== "cpu")
+        a.seats.reverse();
+      prepare(a);
       break;
     case "move":
       if (a.seats.length !== 2 || a.winner !== -1 || a.seats[a.turn] !== id)
@@ -157,8 +179,29 @@ export function arcadeMove(
         else if (result !== "first") a.turn = 1 - a.turn;
         break;
       }
+      const bank = a.cells[1],
+        pot = a.cells[2],
+        player = a.turn;
       if (!play(a, m.value)) return false;
-      if (a.winner === -1 && a.seats[a.turn] === "cpu") play(a, cpuChoice(a));
+      const cpuTurn = a.seats[a.turn] === "cpu";
+      // Dice can roll repeatedly; every successful roll adds at least two.
+      for (
+        let i = 0;
+        i < 12 && a.winner === -1 && a.seats[a.turn] === "cpu";
+        i++
+      )
+        if (!play(a, cpuChoice(a))) break;
+      if (a.kind === "dice") {
+        const gained = a.cells[1] - bank;
+        a.recap =
+          m.value === 1
+            ? `P${player + 1} banked ${pot}`
+            : a.cells[2]
+              ? `P${player + 1} rolled ${a.cells[3]}`
+              : `P${player + 1} bust · lost ${pot}`;
+        if (cpuTurn)
+          a.recap += gained ? ` · CPU banked ${gained}` : " · CPU bust";
+      }
       break;
     default:
       return false;

@@ -6,6 +6,7 @@ import { View } from "./view.ts";
 import { playCue } from "./audio.ts";
 import { raceHud, resetRaceHud } from "./race-hud.ts";
 import { pitUpdate, pitClose } from "./pit-ui.ts";
+import { suns } from "./sun.ts";
 import { duelTicks, linkTicks, paceDistance } from "./challenges.ts";
 import {
   clamp,
@@ -533,7 +534,8 @@ function event(m: any) {
             ? String(drivers.indexOf(p) + 1).padStart(2, "0") + "  "
             : "") +
             p.name +
-            (p.id === net.id ? " · You" : ""),
+            (p.id === net.id ? " · You" : "") +
+            (m.trophies?.[p.id] ? ` · 🏆 ${m.trophies[p.id]}` : ""),
           (!p.play ? "TV · " : "") +
             (p.id === m.owner ? "Host" : p.ready ? "Ready" : "Waiting"),
           colors[drivers.indexOf(p)],
@@ -573,6 +575,8 @@ function event(m: any) {
         pitClose();
         show("challenge", false);
         lastStars = g.cars.find((c) => c.id === net.id)?.score ?? 0;
+        lastSun = g.cars.find((c) => c.id === net.id)?.sun ?? 0;
+        sunUntil = 0;
         resetRaceHud();
         lastSound = g.cueId ?? 0;
         text("raceTrack", tank ? "" : tracks[g.cfg.track]);
@@ -627,6 +631,12 @@ function event(m: any) {
         const self = g.cars.find((c) => c.id === net.id);
         show("medals", !!self?.side && !!self.finish);
         if (self?.side && self.finish) {
+          text(
+            "sunResult",
+            self.sun === 7
+              ? "☀ Sun Run complete · Gold trail"
+              : `☀ Sun Run · ${suns(self.sun)}/3 arches`,
+          );
           const awards = [
             self.side.link === linkTicks &&
               (self.side.solo ? "Clean line" : "Team link"),
@@ -641,6 +651,7 @@ function event(m: any) {
               : "★ Next run: stay close to another kart for 2s or release a 75% drift.",
           );
         }
+        show("sunResult", !!self?.side && !!self.finish);
         ranking(g).forEach((c, i) =>
           row(
             "scores",
@@ -670,9 +681,13 @@ function event(m: any) {
   }
 }
 let hud = 0,
+  lastSun = 0,
+  sunUntil = 0,
   lastStars = 0;
 function objective(g: State, car: State["cars"][number]) {
   const s = car.side;
+  if (s)
+    text("sunCount", car.sun === 7 ? "☀ Gold trail" : `☀ ${suns(car.sun)}/3`);
   show("challenge", !!s && player && g.t >= 0);
   if (!s || !player || g.t < 0) return;
   const banner = $("challenge");
@@ -720,6 +735,14 @@ function objective(g: State, car: State["cars"][number]) {
   banner.dataset.mode = mode;
   banner.style.setProperty("--fill", `${clamp(progress, 0, 1) * 100}%`);
   text("stars", `★ ${car.score}`);
+  if ((car.sun ?? 0) !== lastSun) {
+    lastSun = car.sun ?? 0;
+    sunUntil = g.t + 85;
+    note(lastSun === 7 ? 1568 : 988, "fx", 0.32);
+  }
+  if (g.t < sunUntil && s.rival < 0 && s.partner < 0) {
+    label = lastSun === 7 ? "☀ Gold trail!" : `☀ Sun Run · ${suns(lastSun)}/3`;
+  }
   text("mission", label);
   if (car.score > lastStars) {
     note(1318, "fx", 0.28);

@@ -1322,8 +1322,13 @@ body:not(.tank) #speed {
   top: 9%;
   --cue: #7dffe7;
 }
+#route[data-kind="sun"],
 #route[data-kind="cannon"] {
   --cue: #ffd278;
+}
+#sunResult,
+#sunCount {
+  color: #ffd278;
 }
 #route i,
 #raceCue svg {

@@ -17,7 +17,11 @@ function arcade(
   room: Room,
   id: string,
   action: "join" | "cpu" | "leave" | "move" | "again",
-  options: { kind?: "grid" | "take"; value?: number; rev?: number } = {},
+  options: {
+    kind?: "grid" | "take" | "neon";
+    value?: number;
+    rev?: number;
+  } = {},
 ) {
   room.receive(id, {
     type: "arcade",
@@ -71,6 +75,8 @@ test("grid rematch resets the board and rejects moves from the previous game", (
   for (const cell of [0, 3, 1, 4, 2]) playCell(room, cell);
   assert.ok([1, 2].includes(room.arcade.winner));
   const finished = structuredClone(room.arcade);
+  assert.equal(room.trophies.get("host"), 1);
+  assert.equal(room.trophies.has("guest"), false);
   arcade(room, "host", "again");
   assert.ok(room.arcade.rev > finished.rev);
   assert.equal(room.arcade.winner, -1);
@@ -79,6 +85,7 @@ test("grid rematch resets the board and rejects moves from the previous game", (
   for (const id of fresh.seats)
     arcade(room, id, "move", { value: 0, rev: finished.rev });
   assert.deepEqual(room.arcade, fresh);
+  assert.equal(room.trophies.get("host"), 1);
   playCell(room, 0);
 });
 
@@ -133,6 +140,21 @@ test("step expires an idle seat and broadcasts the new revision", (t) => {
   assert.deepEqual(room.arcade.seats, []);
   assert.ok(room.arcade.rev > rev);
   assert.deepEqual(events.at(-1).arcade, room.arcade);
+});
+
+test("a co-op solve rewards both seats exactly once and persists through race reset", (t) => {
+  const { room, events } = lobby();
+  t.mock.method(Math, "random", () => 0);
+  arcade(room, "host", "join", { kind: "neon" });
+  arcade(room, "guest", "join");
+  for (const value of [0, 1, 2, 3])
+    arcade(room, room.arcade.seats[room.arcade.turn], "move", { value });
+  assert.equal(room.arcade.winner, 3);
+  arcade(room, "host", "move", { value: 4 });
+  room.reset();
+  assert.deepEqual(events.at(-1).trophies, { host: 1, guest: 1 });
+  room.remove("guest");
+  assert.deepEqual(events.at(-1).trophies, { host: 1 });
 });
 
 test("tanks never advertises or accepts arcade games", () => {

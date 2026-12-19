@@ -93,7 +93,24 @@
   font: 38px/1 var(--display);
   color: #ff916b;
 }
-#pit-dialog i {
+.pit-pick {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pit-pick [data-kind="drop"] span {
+  font-size: 15px;
+  color: #ff886d;
+  letter-spacing: 1px;
+}
+.pit-pick [data-kind="dice"] span {
+  color: #ffd26b;
+}
+.pit-pick [data-kind="neon"] span {
+  color: #98f6ff;
+  text-shadow: 0 0 14px #33e3ea;
+}
+#pit-dialog .pit-pick i,
+#pit-dialog .pit-coins i {
   display: block;
   width: clamp(21px, 7vw, 30px);
   aspect-ratio: 1;
@@ -153,6 +170,22 @@
   overflow-wrap: anywhere;
   color: var(--gold);
   font: 700 24px/1.1 var(--sign);
+}
+.pit-win::before {
+  content: "🏆 ";
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pit-win {
+    animation: pit-pop 0.36s ease-out;
+  }
+  @keyframes pit-pop {
+    0% {
+      transform: scale(0.8);
+    }
+    55% {
+      transform: scale(1.09);
+    }
+  }
 }
 .pit-grid {
   display: grid;

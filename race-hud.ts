@@ -8,6 +8,7 @@ import {
   type State,
 } from "./game.ts";
 import { cueColors } from "./effects.ts";
+import { sunGates, suns } from "./sun.ts";
 
 const glyphs = {
   Boost: "M18 2 5 18h10l-2 12 14-17H17z",
@@ -118,8 +119,24 @@ export function raceHud(
     !car.flight &&
     g.t >= 45 &&
     shortcuts[g.cfg.track].find(({ s }) => s > lapS && s - lapS <= 47);
-  route.hidden = !upcoming;
-  if (upcoming) {
+  const gate =
+    player &&
+    !car.finish &&
+    !car.flight &&
+    g.t >= 45 &&
+    sunGates[g.cfg.track].find(
+      ({ s }, i) => !((car.sun ?? 0) & (1 << i)) && s > lapS && s - lapS <= 62,
+    );
+  route.hidden = !upcoming && !gate;
+  if (gate && !upcoming) {
+    route.dataset.kind = "sun";
+    setText(routeIcon, "☀");
+    setText(routeTitle, `Sun Run · ${suns(car.sun)}/3`);
+    setText(
+      routeDetail,
+      `${gate.x < 0 ? "Left" : gate.x > 0 ? "Right" : "Center"} · ${Math.ceil(gate.s - lapS)} m`,
+    );
+  } else if (upcoming) {
     const portal = upcoming.kind === "portal";
     route.dataset.kind = upcoming.kind;
     setText(routeIcon, portal ? "○" : "△");

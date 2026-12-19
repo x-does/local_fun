@@ -191,8 +191,8 @@
         aria-expanded="false"
       ></canvas>
       <p id="mapKey" hidden>
-        <span>○ Rift gate</span><span>△ Slingshot</span
-        ><span>■ Start / finish</span>
+        <span>○ Rift gate</span><span>△ Slingshot</span><span>■ Finish</span
+        ><span id="sunCount">☀ 0/3</span>
       </p>
       <div id="board"></div>
       <div id="message"></div>
@@ -233,6 +233,7 @@
       <h2 id="winner">Results</h2>
       <div id="podium"></div>
       <p id="medals" hidden></p>
+      <p id="sunResult" hidden></p>
       <div id="scores"></div>
       <p id="reminder"></p>
       <button id="again" class="primary wide">Rematch · back to grid</button
@@ -261,6 +262,7 @@
         ground than your partner in 6 seconds for another. No partner? Stay on
         the road at 108+ km/h for 2 seconds, then cover 240 m in 6 seconds.
         Release a 75% drift for a third star. Stars never affect race position.
+        Drive through all three gold arches across any laps for a gold trail.
       </p>
       <label
         >Phone controls<select id="control">

@@ -2,8 +2,23 @@ import type { Arcade } from "./arcade.ts";
 import type { Member } from "./game.ts";
 import "./pit.css";
 import { renderMemory } from "./memory-ui.ts";
+import { renderNeon } from "./neon-ui.ts";
+import { renderDrop } from "./drop-ui.ts";
+import { renderDice } from "./dice-ui.ts";
 
 const games = {
+  drop: [
+    "Drop Four",
+    "Drop a disc into a column. Connect four across, down or diagonally.",
+  ],
+  dice: [
+    "Turbo Dice",
+    "Roll or bank. A 1 wipes your unbanked points and ends your turn. Bank 20 to win.",
+  ],
+  neon: [
+    "Neon Relay",
+    "Co-op · Light all nine panels in 10 moves. Each tap flips its panel and the neighbors beside, above and below it.",
+  ],
   grid: ["Tic-tac-toe", "Line up three marks across, down or diagonally."],
   take: ["Last coin", "Take 1–3 coins per turn. Take the last coin to win."],
   memory: [
@@ -26,12 +41,18 @@ pit.innerHTML = `
       <button data-kind="grid"><span aria-hidden="true">×○</span>Tic-tac-toe</button>
       <button data-kind="take"><span aria-hidden="true"><i></i><i></i><i></i></span>Last coin</button>
       <button data-kind="memory"><span aria-hidden="true">◆◆</span>Pit pairs</button>
+      <button data-kind="drop"><span aria-hidden="true">●●●●</span>Drop Four</button>
+      <button data-kind="dice"><span aria-hidden="true">⚄</span>Turbo Dice</button>
+      <button data-kind="neon"><span aria-hidden="true">✦</span>Neon Relay</button>
     </div>
     <div class="pit-players"><div></div><div></div></div>
     <p class="pit-rule"></p>
     <div class="pit-status" role="status"></div>
     <div class="pit-grid" role="group" aria-label="Tic-tac-toe board"></div>
     <div class="pit-memory" role="group" aria-label="Pit pairs board"></div>
+    <div class="pit-neon" role="group" aria-label="Neon Relay"></div>
+    <div class="pit-drop" role="group" aria-label="Drop Four"></div>
+    <div class="pit-dice" role="group" aria-label="Turbo Dice"></div>
     <div class="pit-take">
       <strong></strong>
       <div class="pit-coins" aria-hidden="true"></div>
@@ -50,6 +71,7 @@ const pick = get(".pit-pick");
 const players = get(".pit-players");
 const grid = get(".pit-grid");
 const memory = get(".pit-memory");
+const extra = { neon: renderNeon, drop: renderDrop, dice: renderDice };
 const take = get(".pit-take");
 const status = get(".pit-status");
 const coins = get(".pit-coins");
@@ -82,6 +104,7 @@ function render(a: Arcade, people: Member[], id: string) {
   const waiting = a.seats.length === 1;
   const playing = a.seats.length === 2;
   const kind = empty ? choice : a.kind;
+  const coop = kind === "memory" || kind === "neon";
   const done = a.winner !== -1;
   const canMove =
     playing && !done && !a.paused && seat > 0 && seat === a.turn + 1;
@@ -112,8 +135,13 @@ function render(a: Arcade, people: Member[], id: string) {
   let message = "";
   if (waiting) message = seat ? "Waiting for another player…" : "One seat open";
   else if (done) {
-    if (kind === "memory")
-      message = a.winner === 3 ? "Team win!" : "Out of tries";
+    if (coop)
+      message =
+        a.winner === 3
+          ? "Team win!"
+          : kind === "neon"
+            ? "Out of moves"
+            : "Out of tries";
     else if (!a.winner) message = "Draw!";
     else message = a.winner === seat ? "You win!" : `${name(a.winner)} wins!`;
   } else if (playing) {
@@ -122,11 +150,22 @@ function render(a: Arcade, people: Member[], id: string) {
       : `${seat ? "" : "Watching · "}${name(a.turn + 1)}’s turn`;
     if (kind === "memory")
       message = `${a.paused ? "No match" : message} · ${a.left} ${a.left === 1 ? "try" : "tries"}`;
+    if (kind === "neon")
+      message += ` · ${a.left} ${a.left === 1 ? "move" : "moves"}`;
   }
   if (status.textContent !== message) status.textContent = message;
+  status.classList.toggle(
+    "pit-win",
+    done && (a.winner === 3 || (seat > 0 && a.winner === seat)),
+  );
   grid.hidden = !playing || kind !== "grid";
   memory.hidden = !playing || kind !== "memory";
   if (!memory.hidden) renderMemory(memory, a.cells, canMove);
+  for (const [key, draw] of Object.entries(extra)) {
+    const node = get(`.pit-${key}`);
+    node.hidden = !playing || kind !== key;
+    if (!node.hidden) draw(node, a, canMove);
+  }
   take.hidden = !playing || kind !== "take";
   if (!grid.hidden) {
     squares.forEach((button, i) => {
@@ -150,10 +189,10 @@ function render(a: Arcade, people: Member[], id: string) {
       button.setAttribute("aria-disabled", String(!canMove || i >= a.left)),
     );
   }
-  cpu.hidden = kind === "memory" || (!empty && !(waiting && seat));
+  cpu.hidden = coop || (!empty && !(waiting && seat));
   join.hidden = !empty && !(waiting && !seat);
   join.textContent = empty
-    ? kind === "memory"
+    ? coop
       ? "Invite a teammate"
       : "Play a friend"
     : "Join game";
@@ -167,7 +206,7 @@ function render(a: Arcade, people: Member[], id: string) {
 
   if (focused && !focused.getClientRects().length) {
     const next = pit.querySelector<HTMLElement>(
-      '.pit-pick:not([hidden]) [aria-pressed="true"], .pit-grid:not([hidden]) [aria-disabled="false"], .pit-memory:not([hidden]) [aria-disabled="false"], .pit-take:not([hidden]) [aria-disabled="false"], .pit-actions button:not([hidden])',
+      '.pit-pick:not([hidden]) [aria-pressed="true"], .pit-body > :not([hidden]) [aria-disabled="false"], .pit-actions button:not([hidden])',
     );
     (next ?? get(".pit-close")).focus();
   }
@@ -208,8 +247,8 @@ export function pitUpdate(
     if (!target || target.getAttribute("aria-disabled") === "true") return;
     if (target.matches(".pit-close")) return pitClose();
     const { kind, value, action } = target.dataset;
-    if (kind === "grid" || kind === "take" || kind === "memory") {
-      choice = kind;
+    if (kind && Object.hasOwn(games, kind)) {
+      choice = kind as Arcade["kind"];
       refresh();
     } else if (value !== undefined) {
       if (a.kind === "memory") {

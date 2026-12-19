@@ -20,6 +20,8 @@ export class Room {
   game?: State;
   round = 0;
   arcade = newArcade();
+  // Session-only: no impact on the race or persistent leaderboard.
+  trophies = new Map<string, number>();
   constructor(
     public owner: string,
     public cfg: Settings,
@@ -35,6 +37,9 @@ export class Room {
       owner: this.owner,
       cfg: this.cfg,
       arcade: !this.game && this.cfg.game === "kart" ? this.arcade : undefined,
+      trophies: this.trophies.size
+        ? Object.fromEntries(this.trophies)
+        : undefined,
     });
   }
   add(id: string, name: string) {
@@ -50,6 +55,7 @@ export class Room {
   }
   remove(id: string) {
     arcadeLeave(this.arcade, id);
+    this.trophies.delete(id);
     this.people.delete(id);
     this.inputs.delete(id);
     this.last.delete(id);
@@ -97,8 +103,19 @@ export class Room {
     }
     if (m?.type === "arcade" && this.cfg.game === "kart" && p.play) {
       const now = Date.now();
-      if (arcadeExpire(this.arcade, now) || arcadeMove(this.arcade, id, m, now))
+      if (
+        arcadeExpire(this.arcade, now) ||
+        arcadeMove(this.arcade, id, m, now)
+      ) {
+        const { winner, seats } = this.arcade;
+        if (m.action === "move" && winner > 0) {
+          for (const [i, who] of seats.entries()) {
+            if (who !== "cpu" && (winner === 3 || winner === i + 1))
+              this.trophies.set(who, (this.trophies.get(who) ?? 0) + 1);
+          }
+        }
         this.info();
+      }
       return;
     }
     if (m?.type === "role" && (p.play || this.drivers() < 8)) {

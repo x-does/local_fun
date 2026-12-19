@@ -1,4 +1,5 @@
 import { challenges, newSide, type Side } from "./challenges.ts";
+import { collectSun } from "./sun.ts";
 export const colors = [
   "#40f7df",
   "#ff7655",
@@ -165,6 +166,7 @@ export type Member = {
 };
 export type Driver = Member & {
   side?: Side;
+  sun?: number;
   x: number;
   s: number;
   v: number;
@@ -428,6 +430,7 @@ export function tick(g: State, inputs: Map<string, Input>) {
         }
         break;
       }
+      collectSun(c, previousS, cfg.track, length);
       if (cfg.chaos && !c.item && !c.flight && c.s - previousS < 2)
         for (const [id, pad] of pickups.entries()) {
           if (g.boxes[id] > g.t || Math.abs(c.x - pad.x) > 2.65) continue;
