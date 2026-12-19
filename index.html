@@ -15,27 +15,57 @@
   <body>
     <main id="home">
       <header>
-        <b><img src="./mark.svg" width="34" alt="" /> TIDEWAY</b>
+        <b
+          ><svg width="37" height="28" viewBox="0 0 37 28" aria-hidden="true">
+            <path
+              fill="#ffb632"
+              d="M8 1h29l-4 7H4zM3 11h24l-4 7H0zm7 10h10l-4 7H6z"
+            /></svg
+          >TIDEWAY</b
+        >
         <div>
-          <button id="records">Records</button>
-          <button id="account">Profile</button>
+          <button id="records">Records</button
+          ><button id="account">Profile</button>
         </div>
       </header>
       <section id="intro">
         <div class="hero">
-          <small id="tag">ARCADE RACING &nbsp; / &nbsp; 01</small>
+          <small id="tag">Coastal kart series</small>
           <h1>NIGHT<br /><em>CIRCUIT</em></h1>
-          <p id="desc">Coastal kart racing for 1–8 drivers.</p>
+          <p id="desc">
+            1–8 drivers &nbsp; / &nbsp; 3 circuits &nbsp; / &nbsp; LAN + online
+          </p>
         </div>
-        <article>
-          <label
-            >Driver name<input id="name" maxlength="16" placeholder="Guest"
+        <article class="menu">
+          <label class="identity"
+            >Nickname<input
+              id="name"
+              maxlength="16"
+              placeholder="Guest"
+              autocomplete="off"
           /></label>
-          <button id="create" class="primary wide">
-            Create room <span>→</span></button
-          ><button id="restart" hidden class="wide">Restart last race</button>
-          <div class="rule">OR JOIN</div>
-          <form id="join">
+          <div class="choices">
+            <button id="create" class="primary">
+              Host a race <span>↗</span></button
+            ><button id="joinOpen">Join race <span>→</span></button>
+          </div>
+          <button id="quick" class="wide">
+            Quick play <small>vs bots</small> <span>»</span>
+          </button>
+          <button id="restart" hidden class="link">Restore last setup</button>
+        </article>
+      </section>
+      <dialog id="joinPanel">
+        <form id="join">
+          <small>Party invite</small>
+          <h2>Join race</h2>
+          <label
+            >Nickname<input
+              id="joinName"
+              maxlength="16"
+              placeholder="Guest" /></label
+          ><label
+            >Room code
             <input
               id="code"
               required
@@ -43,58 +73,88 @@
               aria-label="Room code"
               maxlength="6"
               pattern="[A-Fa-f0-9]{6}"
-            /><button>Join</button>
-          </form>
-        </article>
-      </section>
+          /></label>
+          <p>For a local party, connect to the host’s Wi-Fi first.</p>
+          <button class="primary wide">Join room →</button
+          ><button class="back wide" type="button">Cancel</button>
+        </form>
+      </dialog>
       <section id="lobby" hidden>
-        <article>
+        <article class="ticket">
           <small id="kind"></small>
           <h2 id="invite"></h2>
           <canvas id="qr"></canvas>
+          <p id="scan">Scan to join or enter the code</p>
           <p id="info"></p>
           <button id="copy">Copy invite</button>
           <button id="watch" hidden>Copy watch link</button>
           <button id="revoke" hidden>Revoke</button>
         </article>
-        <article>
+        <article class="grid">
+          <small id="capacity">Starting grid</small>
           <h3 id="status">Connecting…</h3>
           <div id="roster"></div>
+          <p id="waiting" role="status"></p>
           <button id="role">Spectate</button> <button id="ready">Ready</button
-          ><button id="start" class="primary wide">Start</button
-          ><button class="wide exit">Leave room</button>
+          ><button id="start" class="primary wide">Start race →</button
+          ><button class="link exit">Leave room</button>
         </article>
       </section>
-      <footer>TOUCH &nbsp; / &nbsp; KEYBOARD &nbsp; / &nbsp; GAMEPAD</footer>
+      <footer>
+        <button id="how" class="link">Controls &amp; settings</button
+        ><span>TOUCH &nbsp; / &nbsp; KEYBOARD &nbsp; / &nbsp; GAMEPAD</span>
+      </footer>
     </main>
     <dialog id="config">
       <form id="setup">
-        <h2>New room</h2>
-        <label
-          >Connection<select id="mode">
-            <option value="local">Local party · same Wi-Fi</option>
-            <option value="online">Online · server</option>
-          </select></label
-        >
+        <small>Host setup</small>
+        <h2 id="configTitle">Race weekend</h2>
+        <fieldset>
+          <legend>Connection</legend>
+          <div class="segments">
+            <label
+              ><input
+                type="radio"
+                name="mode"
+                id="mode"
+                value="local"
+                checked
+              />Local party</label
+            ><label
+              ><input
+                type="radio"
+                name="mode"
+                id="online"
+                value="online"
+              />Online</label
+            >
+          </div>
+        </fieldset>
+        <p id="modeHelp">Same Wi-Fi · approve drivers on this device.</p>
         <div id="racing">
-          <label>Track<select id="track"></select></label
-          ><label
-            >Rules<select id="rules">
-              <option>Chaos · power-ups</option>
-              <option>Competitive</option>
-            </select></label
-          ><label
+          <fieldset>
+            <legend>Circuit</legend>
+            <div id="track" class="segments"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Rules</legend>
+            <div class="segments">
+              <label
+                ><input type="radio" name="rules" id="rules" checked />Chaos ·
+                items</label
+              ><label><input type="radio" name="rules" />Competitive</label>
+            </div>
+          </fieldset>
+        </div>
+        <div class="pair">
+          <label id="lapField"
             >Laps<input type="number" id="laps" min="1" max="5" value="3"
+          /></label>
+          <label
+            >Bot slots<input type="number" id="bots" min="0" max="7" value="3"
           /></label>
         </div>
         <label
-          >Bot slots<input
-            type="number"
-            id="bots"
-            min="0"
-            max="7"
-            value="3" /></label
-        ><label
           >Difficulty<select id="difficulty">
             <option>Easy</option>
             <option selected>Normal</option>
@@ -109,17 +169,29 @@
     <div id="stage" hidden>
       <canvas id="view"></canvas>
       <div id="hud">
-        <b id="place"></b><span id="lap"></span><span id="fps"></span
-        ><button id="cam">Camera</button>
+        <b id="place"></b>
+        <div><strong id="lap"></strong><span id="driver"></span></div>
       </div>
-      <canvas id="map" width="300" height="300"></canvas>
+      <span id="fps"></span><button id="cam">Camera</button>
+      <canvas
+        id="map"
+        width="300"
+        height="300"
+        role="button"
+        tabindex="0"
+        aria-label="Toggle track map"
+      ></canvas>
       <div id="board"></div>
       <div id="message"></div>
       <div id="speed"></div>
+      <div id="telemetry">
+        <b id="item"></b><span id="chargeLabel"></span>
+        <div id="charge"><i></i></div>
+      </div>
       <div id="pad">
         <div>
-          <button data-key="ArrowLeft">◀</button
-          ><button data-key="ArrowRight">▶</button>
+          <button aria-label="Steer left" data-key="ArrowLeft">❮</button
+          ><button aria-label="Steer right" data-key="ArrowRight">❯</button>
         </div>
         <div>
           <button data-key="ArrowDown">Brake</button
@@ -130,14 +202,32 @@
       </div>
     </div>
     <dialog id="results">
-      <h2>Results</h2>
+      <small id="finishTitle">Finish line</small>
+      <h2 id="winner">Results</h2>
+      <div id="podium"></div>
       <div id="scores"></div>
-      <button id="again" class="primary wide">Rematch</button
+      <p id="reminder"></p>
+      <button id="again" class="primary wide">Rematch · back to grid</button
       ><button class="exit wide">Leave</button>
     </dialog>
-    <button id="gear" aria-label="Settings">⚙</button>
+    <button id="gear" aria-label="Settings">
+      <svg
+        viewBox="0 0 24 24"
+        width="23"
+        height="23"
+        stroke="currentColor"
+        fill="none"
+        stroke-width="2"
+      >
+        <path d="M2 7h5m5 0h10M2 17h10m5 0h5" />
+        <circle cx="9" cy="7" r="3" />
+        <circle cx="15" cy="17" r="3" />
+      </svg>
+    </button>
     <dialog id="settings">
+      <small>Pit lane</small>
       <h2>Settings</h2>
+      <p id="helpText"></p>
       <label
         >Phone controls<select id="control">
           <option>Auto-go</option>
@@ -145,8 +235,11 @@
           <option>Tilt</option>
         </select></label
       ><button id="calibrate">Enable & calibrate tilt</button
-      ><label>Sensitivity<input id="sens" type="range" min="1" max="5" /></label
       ><label
+        >Sensitivity<input id="sens" type="range" min="1" max="5"
+      /></label>
+      <h3>Display</h3>
+      <label
         >Resolution<select id="scale">
           <option value="0">Adaptive</option>
           <option value="1">100%</option>

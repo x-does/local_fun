@@ -25,7 +25,7 @@ async function open(url = root) {
 }
 async function create(p: Page, mode: string) {
   await p.click("#create");
-  await p.selectOption("#mode", mode);
+  if (mode === "online") await p.check("#online");
   if (p.url() === root) await p.fill("#laps", "1");
   await p.click("#setup .primary");
   await p.waitForSelector("#role");
@@ -35,6 +35,7 @@ try {
   const host = await open(),
     guest = await open();
   const code = await create(host, "local");
+  await guest.click("#joinOpen");
   await guest.fill("#code", code);
   await guest.click("#join button");
   await host.click("#requests button");

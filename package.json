@@ -13,6 +13,8 @@
     "@fastify/cookie": "^11",
     "@fastify/rate-limit": "^10",
     "@fastify/static": "^11.0.0",
+    "@fontsource/archivo-black": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "argon2": "^0.44",
     "fastify": "^5",
     "mysql2": "^3",

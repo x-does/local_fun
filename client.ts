@@ -1,10 +1,13 @@
 import QR from "qrcode";
+import "@fontsource/barlow-condensed/latin-700.css";
+import "@fontsource/archivo-black/latin-400.css";
 import { Network } from "./net.ts";
 import { View } from "./view.ts";
 import {
   clamp,
   colors,
   length,
+  point,
   ranking,
   tracks,
   type Member,
@@ -14,7 +17,10 @@ const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
 const dialog = (id: string) => document.getElementById(id) as HTMLDialogElement;
 const click = (id: string, fn: () => void) => ($(id).onclick = fn);
 const show = (id: string, yes = true) => ($(id).hidden = !yes);
-const text = (id: string, t: string) => ($(id).textContent = t);
+const text = (id: string, t: string) => {
+  const node = $(id);
+  if (node.textContent !== t) node.textContent = t;
+};
 const tank = location.pathname.includes("/tanks/"),
   key = location.pathname,
   local = localStorage;
@@ -72,12 +78,22 @@ function apply() {
     view.motion = $("motion").checked;
   }
   show("fps", $("showfps").checked);
+  text(
+    "how",
+    touch
+      ? `${tank ? "Touch" : $("control").value} · Settings`
+      : "Controls & settings",
+  );
+  show("sens", $("control").value === "Tilt");
+  $("sens").parentElement!.hidden = $("control").value !== "Tilt";
+  show("calibrate", $("control").value === "Tilt");
   for (const b of document.querySelectorAll<HTMLElement>("[data-key]"))
     b.hidden =
       (b.dataset.key === "ArrowUp" &&
         $("control").value !== "Manual" &&
         !tank) ||
-      (tank && b.dataset.key === "Space");
+      (tank && b.dataset.key === "Space") ||
+      (!tank && !!state && !state.cfg.chaos && b.dataset.key === "KeyE");
 }
 function row(id: string, a: string, b: string, color?: string) {
   const d = document.createElement("div");
@@ -91,6 +107,13 @@ function row(id: string, a: string, b: string, color?: string) {
   $(id).append(d);
 }
 if (tank) {
+  document.body.classList.add("tank");
+  text("create", "Host battle");
+  text("joinOpen", "Join battle");
+  text("start", "Start battle");
+  text("configTitle", "Battle setup");
+  show("lapField", false);
+  document.querySelector("#join h2")!.textContent = "Join battle";
   document.title = "Tideway · Basin Blitz";
   text("tag", "ARENA BATTLE / 02");
   document.querySelector("h1")!.innerHTML = "BASIN<br><em>BLITZ</em>";
@@ -99,7 +122,37 @@ if (tank) {
   text("help", "WASD / arrows to drive · E / gamepad X to fire");
   document.querySelector("[data-key=KeyE]")!.textContent = "Fire";
 }
-tracks.forEach((v, i) => $("track").append(new Option(v, String(i))));
+tracks.forEach((v, i) => {
+  const label = document.createElement("label"),
+    radio = document.createElement("input");
+  radio.type = "radio";
+  radio.name = "circuit";
+  radio.value = String(i);
+  radio.checked = i === 0;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "-185 -185 370 370");
+  const path = document.createElementNS(svg.namespaceURI, "polygon");
+  path.setAttribute(
+    "points",
+    Array.from({ length: 100 }, (_, j) => {
+      const p = point((j * length) / 100, i);
+      return `${p.x},${p.z}`;
+    }).join(" "),
+  );
+  svg.append(path);
+  label.append(radio, svg, v);
+  $("track").append(label);
+});
+apply();
+click("how", () => $("gear").click());
+for (const id of ["mode", "online"])
+  $(id).onchange = () =>
+    text(
+      "modeHelp",
+      $("mode").checked
+        ? "Same Wi-Fi · approve drivers on this device."
+        : "Play from anywhere · share your room code.",
+    );
 document
   .querySelectorAll<HTMLButtonElement>(".back")
   .forEach((b) => (b.onclick = () => b.closest("dialog")!.close()));
@@ -111,11 +164,21 @@ document.querySelectorAll<HTMLButtonElement>(".exit").forEach(
     }),
 );
 click("gear", () => {
+  keys.clear();
+  text(
+    "helpText",
+    state
+      ? "The game keeps running while settings are open."
+      : tank
+        ? "Turn, aim and fire. First to 10 hits wins."
+        : "Hold drift through a turn, then release when the meter lights up for a boost.",
+  );
   document
     .querySelectorAll<HTMLElement>("#settings .exit")
     .forEach((b) => (b.hidden = !net));
   dialog("settings").showModal();
 });
+dialog("results").oncancel = (e) => e.preventDefault();
 let sound: AudioContext | undefined;
 document.addEventListener("pointerdown", () => {
   sound ??= new AudioContext();
@@ -179,12 +242,22 @@ window.onkeyup = (e) => {
 };
 window.onblur = () => keys.clear();
 click("map", () => $("map").classList.toggle("big"));
+$("map").onkeydown = (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    $("map").click();
+  }
+};
 document.querySelectorAll<HTMLButtonElement>("[data-key]").forEach((b) => {
   b.onpointerdown = (e) => {
     b.setPointerCapture(e.pointerId);
     keys.add(b.dataset.key!);
+    b.classList.add("held");
   };
-  b.onlostpointercapture = () => keys.delete(b.dataset.key!);
+  b.onlostpointercapture = () => {
+    keys.delete(b.dataset.key!);
+    b.classList.remove("held");
+  };
 });
 function input() {
   const pad = navigator.getGamepads?.()[0],
@@ -210,31 +283,49 @@ function input() {
 setInterval(() => {
   if (state && !state.done && player) net.send(input());
 }, 33);
+let quick = false;
 function connect(m: any) {
   net?.stop();
   net = new Network(event);
   show("intro", false);
   show("lobby");
+  show("scan", false);
   for (const id of ["role", "ready", "start", "copy", "watch", "revoke", "qr"])
     show(id, false);
   text("status", "Connecting…");
   net.connect({ name: $("name").value, ...m });
 }
 click("create", () => dialog("config").showModal());
+click("quick", () => {
+  quick = true;
+  connect({
+    type: "create",
+    local: true,
+    cfg: { track: 0, laps: 1, bots: 5, difficulty: 1, chaos: true },
+  });
+});
+click("joinOpen", () => {
+  $("joinName").value = $("name").value;
+  dialog("joinPanel").showModal();
+  $("code").focus();
+});
 $("setup").onsubmit = (e) => {
   e.preventDefault();
   dialog("config").close();
   const hello = {
     type: "create",
-    local: $("mode").value === "local",
+    local: $("mode").checked,
     stream: $("stream").checked,
     cfg: {
-      track: +$("track").value,
-      laps: +$("laps").value,
+      track: Number(
+        document.querySelector<HTMLInputElement>("input[name=circuit]:checked")!
+          .value,
+      ),
+      laps: tank ? 1 : +$("laps").value,
       bots: +$("bots").value,
       difficulty: ($("difficulty") as unknown as HTMLSelectElement)
         .selectedIndex,
-      chaos: ($("rules") as unknown as HTMLSelectElement).selectedIndex === 0,
+      chaos: !tank && $("rules").checked,
     },
   };
   if (hello.local) local.setItem(key + "last", JSON.stringify(hello));
@@ -244,6 +335,9 @@ show("restart", !!local.getItem(key + "last"));
 click("restart", () => connect(JSON.parse(local.getItem(key + "last")!)));
 $("join").onsubmit = (e) => {
   e.preventDefault();
+  dialog("joinPanel").close();
+  $("name").value = $("joinName").value;
+  $("name").dispatchEvent(new Event("change"));
   connect({ type: "join", code: $("code").value.trim().toUpperCase() });
 };
 for (const type of ["role", "ready", "start", "again"])
@@ -283,9 +377,14 @@ function event(m: any) {
         `${tank ? "Basin Blitz" : tracks[m.cfg.track] + " · " + m.cfg.laps + " laps · " + (m.cfg.chaos ? "Chaos" : "Competitive")} · ${m.cfg.bots} bot slots`,
       );
       if (!m.viewer) {
+        show("scan");
+        text(
+          "scan",
+          m.local ? "Same Wi-Fi · scan to join" : "Scan to join from anywhere",
+        );
         show("copy");
         show("qr");
-        void QR.toCanvas($("qr"), link(), { width: 160, margin: 2 });
+        void QR.toCanvas($("qr"), link(), { width: 336, margin: 4 });
       }
       text(
         "status",
@@ -315,15 +414,53 @@ function event(m: any) {
       const people = m.people as Member[],
         me = people.find((p) => p.id === net.id);
       text("roster", "");
-      text("status", "Lobby");
+      const drivers = people.filter((p) => p.play),
+        bots = Math.min(8 - drivers.length, m.cfg.bots);
+      const waiting = drivers.filter((p) => p.id !== m.owner && !p.ready);
+      text("capacity", `${drivers.length}/8 players · ${bots} bots fill gaps`);
+      text(
+        "status",
+        net.viewer
+          ? "Live broadcast"
+          : tank
+            ? "Battle lineup"
+            : "Starting grid",
+      );
+      const full = drivers.length === 8 && !me?.play;
+      text(
+        "waiting",
+        net.viewer
+          ? "Waiting for the host to start."
+          : owner
+            ? waiting.length
+              ? `Waiting for ${waiting.map((p) => p.name).join(", ")} to ready up.`
+              : !drivers.length && !bots
+                ? "Add a player or switch to Play."
+                : me?.play
+                  ? "Ready to start. Choose Spectate for TV mode."
+                  : "TV mode · You control the start."
+            : !me?.play
+              ? full
+                ? "Grid full · spectating"
+                : "Watching · select Play to join the grid."
+              : me.ready
+                ? "Ready · waiting for the host."
+                : "Press Ready when you’re set.",
+      );
       for (const p of people)
         row(
           "roster",
-          p.name + (p.id === net.id ? " · You" : ""),
+          (p.play
+            ? String(drivers.indexOf(p) + 1).padStart(2, "0") + "  "
+            : "") +
+            p.name +
+            (p.id === net.id ? " · You" : ""),
           (!p.play ? "TV · " : "") +
             (p.id === m.owner ? "Host" : p.ready ? "Ready" : "Waiting"),
+          colors[drivers.indexOf(p)],
         );
       show("role", !!me);
+      $("role").disabled = full;
       text("role", me?.play ? "Spectate" : "Play");
       show("ready", !!me && !owner && !!me.play);
       text("ready", me?.ready ? "Unready" : "Ready");
@@ -331,7 +468,14 @@ function event(m: any) {
       $("start").disabled =
         people.some((p) => p.play && p.id !== m.owner && !p.ready) ||
         (!m.cfg.bots && !people.some((p) => p.play));
-      if (state?.done) show("again", owner);
+      if (state?.done) {
+        show("again", owner);
+        if (owner)
+          text(
+            "reminder",
+            "You’re the host. Return to the lobby to play again.",
+          );
+      }
       if (state && !m.active) {
         dialog("results").close();
         cancelAnimationFrame(timer);
@@ -339,6 +483,11 @@ function event(m: any) {
         state = view = undefined;
         show("home");
         show("stage", false);
+        $("map").classList.remove("big");
+      }
+      if (quick && owner) {
+        quick = false;
+        queueMicrotask(() => net.send({ type: "start" }));
       }
       break;
     }
@@ -354,6 +503,10 @@ function event(m: any) {
         show("stage");
         show("home", false);
         player = g.cars.some((c) => c.id === net.id);
+        $("stage").classList.toggle("tv", !player);
+        show("cam", !player);
+        show("telemetry", player && !tank);
+        show("item", g.cfg.chaos);
         show("pad", touch && player);
         view = new View(
           $("view") as unknown as HTMLCanvasElement,
@@ -361,6 +514,7 @@ function event(m: any) {
           g,
           !!net.room,
         );
+        state = g;
         apply();
         timer = requestAnimationFrame(frame);
         navigator.wakeLock?.request("screen").catch(() => {});
@@ -370,6 +524,28 @@ function event(m: any) {
       state = g;
       view?.update(g);
       if (g.done) {
+        const order = ranking(g),
+          best = order[0];
+        text("finishTitle", tank ? "Battle results" : "Finish line");
+        text(
+          "winner",
+          tank && best.score === order[1]?.score
+            ? "Draw"
+            : tank || best.finish
+              ? `${best.name} wins`
+              : "Time up",
+        );
+        text("podium", "");
+        order.slice(0, 3).forEach((c, i) => {
+          if (tank || c.finish)
+            row("podium", c.name, `#${i + 1}`, colors[g.cars.indexOf(c)]);
+        });
+        text(
+          "reminder",
+          owner
+            ? "Return to the lobby to race again."
+            : "Waiting for the host to open the next round.",
+        );
         text("scores", "");
         ranking(g).forEach((c, i) =>
           row(
@@ -384,6 +560,7 @@ function event(m: any) {
           ),
         );
         show("again", owner);
+        dialog("settings").close();
         if (!dialog("results").open) dialog("results").showModal();
         note(960);
       }
@@ -404,10 +581,25 @@ function frame(now: number) {
   view.render(now, net.id);
   if (now - hud > 100) {
     hud = now;
+    $("message").classList.toggle("count", state.t < 45);
     const g = state,
       order = ranking(g),
       c = g.cars[view.focus];
-    text("place", `#${order.indexOf(c) + 1} ${c.name}`);
+    text("place", `P${order.indexOf(c) + 1}`);
+    text("driver", c.name);
+    $("place").style.color = colors[view.focus];
+    text("item", c.item || "No item");
+    text(
+      "chargeLabel",
+      c.boost > 0 ? "Boost" : c.charge > 32 ? "Release!" : "Drift",
+    );
+    $("charge").classList.toggle("charged", c.charge > 32 || c.boost > 0);
+    $("charge").style.setProperty(
+      "--charge",
+      Math.max(0, c.boost > 0 ? c.boost : c.charge) + "%",
+    );
+    if (!tank)
+      document.querySelector("[data-key=KeyE]")!.textContent = c.item || "Item";
     text(
       "lap",
       tank
@@ -446,12 +638,7 @@ function frame(now: number) {
             ? g.event
             : "",
     );
-    text(
-      "speed",
-      tank
-        ? `${c.score} hits`
-        : `${Math.round(c.v * 3.6)} km/h  ${c.item} ${c.boost > 0 ? "BOOST" : c.charge > 32 ? "DRIFT" : ""}`,
-    );
+    text("speed", tank ? `${c.score} hits` : `${Math.round(c.v * 3.6)} km/h`);
   }
   if (!state.done) timer = requestAnimationFrame(frame);
 }
@@ -469,6 +656,8 @@ async function profile() {
         : "Guest · accounts offline",
   );
   if (logged) {
+    $("name").readOnly = $("joinName").readOnly = true;
+    $("joinName").value = p.user.name;
     text("account", p.user.name);
     $("name").value = p.user.name;
     for (const h of p.history)
@@ -532,6 +721,7 @@ if (code) {
   $("code").value = code;
   history.replaceState(null, "", key);
   if (watchToken) connect({ code, watch: watchToken });
+  else $("joinOpen").click();
 } else if (resume) connect(JSON.parse(resume));
 if (sessionStorage.notice) {
   notice(sessionStorage.notice);
