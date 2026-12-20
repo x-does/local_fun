@@ -63,19 +63,27 @@ try {
     await phone.waitForFunction(
       () => parseInt(document.querySelector("#speed")!.textContent!) > 70,
     );
-    await phone.keyboard.down(width === 390 ? "ArrowRight" : "ArrowLeft");
+    let turn = width === 390 ? "ArrowRight" : "ArrowLeft";
     await phone.mouse.move(
       drift.x + drift.width / 2,
       drift.y + drift.height / 2,
     );
     await phone.waitForSelector("[data-key=Space].held");
-    await phone.waitForFunction(() =>
-      ["Boost ready", "Release!"].includes(
-        document.querySelector("#chargeLabel")?.textContent || "",
-      ),
-    );
+    // The race keeps moving during settings and rotation. If we start on
+    // the outside shoulder, steer back across the road to charge the drift.
+    const ready = '#driftMeter[data-tier="ready"], #driftMeter[data-tier="gold"]';
+    await phone.keyboard.down(turn);
+    try {
+      await phone.waitForSelector(ready, { timeout: 1800 });
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== "TimeoutError") throw error;
+      await phone.keyboard.up(turn);
+      turn = turn === "ArrowRight" ? "ArrowLeft" : "ArrowRight";
+      await phone.keyboard.down(turn);
+      await phone.waitForSelector(ready);
+    }
     await phone.mouse.up();
-    await phone.keyboard.up(width === 390 ? "ArrowRight" : "ArrowLeft");
+    await phone.keyboard.up(turn);
     await phone.waitForSelector("[data-key=Space].held", { state: "hidden" });
     await phone.tap('[data-key="ArrowLeft"]');
   }

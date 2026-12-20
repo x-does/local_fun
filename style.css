@@ -713,9 +713,6 @@ output {
   height: 100%;
   background: #fff;
 }
-#charge.charged i {
-  background: var(--gold);
-}
 #pad {
   bottom: var(--bottom);
   left: var(--left);
@@ -1066,11 +1063,6 @@ header button {
 }
 #charge {
   height: 8px;
-  mask-image: repeating-linear-gradient(
-    105deg,
-    black 0 8px,
-    transparent 8px 10px
-  );
 }
 #board:not(:empty) {
   border-left: 3px solid #ffbf38;
@@ -1283,6 +1275,7 @@ body:not(.tank) #speed {
 #driftMeter {
   font-size: 13px;
   color: #ffe7b0;
+  background: linear-gradient(90deg, #ff7148, #ffb364) left bottom / var(--boost) 3px no-repeat;
 }
 #charge {
   flex: 1;
@@ -1290,16 +1283,26 @@ body:not(.tank) #speed {
   margin: 0;
   background: #473453;
 }
+#charge::before,
 #charge::after {
   content: "";
   position: absolute;
-  left: 75%;
+  left: var(--gold-mark);
   inset-block: -3px;
   width: 2px;
   background: #ffce68;
+  box-shadow: 0 0 0 1px #20152c;
 }
-#charge.charged i {
+#charge::before {
+  left: var(--ready);
+  background: #61ffdd;
+}
+#driftMeter[data-tier="ready"] #charge i {
+  background: #61ffdd;
+}
+#driftMeter[data-tier="gold"] #charge i {
   background: linear-gradient(90deg, #fa8559, #ffdc7f);
+  box-shadow: 0 0 8px #ffae5677;
 }
 #route,
 #raceCue {

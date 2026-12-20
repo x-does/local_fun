@@ -1,6 +1,34 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { colors } from "./game.ts";
+import workshop from "./assets/workshop.json";
+
+// Flatten Blender's material batches to one flat-shaded mesh, tinting the
+// livery in linear space. Positions in the export are integer millimetres.
+export function model(name: keyof typeof workshop, paint = colors[0]) {
+  const positions: number[] = [],
+    tints: number[] = [];
+  for (const [material, [points, indices]] of Object.entries(workshop[name])) {
+    const color = new T.Color(material === "paint" ? paint : `#${material}`);
+    for (const index of indices) {
+      const i = index * 3;
+      positions.push(
+        points[i] / 1000,
+        points[i + 1] / 1000,
+        points[i + 2] / 1000,
+      );
+      tints.push(color.r, color.g, color.b);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new T.Float32BufferAttribute(tints, 3));
+  geometry.computeVertexNormals();
+  return new T.Mesh(
+    geometry,
+    new T.MeshLambertMaterial({ vertexColors: true }),
+  );
+}
 export const block = new T.BoxGeometry();
 // Bake the little painted parts into one draw call per driver.
 export function bake(group: T.Group) {
@@ -42,88 +70,37 @@ export function box(
   return mesh;
 }
 export function vehicle(i: number, tank: boolean) {
-  const car = new T.Group(),
-    paint = colors[i];
-  // Sculpted shells share the same baked draw call as the chassis.
-  function shell(
-    color: string,
-    w: number,
-    h: number,
-    d: number,
-    x: number,
-    y: number,
-    z: number,
-  ) {
-    const mesh = new T.Mesh(
-      new T.SphereGeometry(1, 16, 8),
-      new T.MeshLambertMaterial({ color }),
-    );
-    mesh.scale.set(w / 2, h / 2, d / 2);
-    mesh.position.set(x, y, z);
-    car.add(mesh);
-    return mesh;
-  }
-  if (tank) box(car, paint, 1.8, 0.55, 2.7, 0, 0.54, 0);
-  else {
-    shell(paint, 2.1, 0.93, 3.38, 0, 0.58, 0).rotation.x = 0.075;
-    shell("#251d34", 1.94, 0.39, 3.12, 0, 0.32, 0);
-    shell("#fff5c8", 0.24, 0.17, 1.58, 0, 0.83, 0.8).rotation.x = 0.31;
-    for (const x of [-0.5, 0.5])
-      shell("#fff3bb", 0.42, 0.19, 0.38, x, 0.55, 1.35);
-  }
-  if (tank) box(car, "#112433", 1.15, 0.62, 1.3, 0, 1, 0);
-  else shell("#231732", 1.32, 0.68, 1.55, 0, 1, 0);
-  for (const x of [-0.98, 0.98])
-    for (const z of [-0.94, 0.94]) {
-      const tire = new T.Mesh(
-        new T.CylinderGeometry(0.44, 0.44, 0.53, 12),
-        new T.MeshLambertMaterial({ color: "#171325" }),
-      );
-      tire.rotation.z = Math.PI / 2;
-      tire.position.set(x, 0.44, z);
-      car.add(tire);
-      const hub = new T.Mesh(
-        new T.CylinderGeometry(0.24, 0.24, 0.55, 10),
-        new T.MeshLambertMaterial({ color: "#ffba42" }),
-      );
-      hub.rotation.z = Math.PI / 2;
-      hub.position.copy(tire.position);
-      car.add(hub);
-    }
-  if (tank) {
-    box(car, paint, 1.4, 0.4, 1.4, 0, 1.34, 0);
-    box(car, "#bedddc", 0.35, 0.35, 2.3, 0, 1.34, 1.4);
-  } else {
-    const helmet = new T.Mesh(
-      new T.SphereGeometry(0.52, 16, 10),
-      new T.MeshLambertMaterial({ color: "#fff1d2" }),
-    );
-    helmet.position.y = 1.56;
-    car.add(helmet);
-    const band = new T.Mesh(
-      new T.CylinderGeometry(0.509, 0.52, 0.2, 16),
-      new T.MeshLambertMaterial({ color: paint }),
-    );
-    band.position.y = 1.55;
-    car.add(band);
-    shell("#19305a", 0.94, 0.32, 0.49, 0, 1.58, 0.33);
-    for (const side of [-1, 1]) {
-      shell(paint, 0.52, 0.52, 1.52, side * 0.69, 0.87, 0.16);
-      box(car, "#261630", 0.12, 0.5, 0.13, side * 0.56, 0.9, -1.15);
-      box(car, "#ffec9f", 0.1, 0.08, 0.51, side * 0.82, 1.19, -1.2);
-    }
-    shell("#231834", 1.93, 0.32, 0.48, 0, 0.32, -1.37);
-    shell(paint, 2.35, 0.2, 0.61, 0, 1.12, -1.2);
-    for (const x of [-0.62, 0.62])
-      shell("#ff755e", 0.46, 0.21, 0.4, x, 0.62, -1.36);
-    box(car, "#8efaff", 0.94, 0.095, 0.15, 0, 0.39, 1.49);
-  }
-  bake(car);
+  const car = new T.Group();
+  car.add(model(tank ? "tank" : "kart", colors[i]));
   if (!tank) {
-    const exhaust = box(car, "#ffbe31", 0.65, 0.21, 1.7, 0, 0.45, -2.14);
+    const exhaust = new T.Group();
+    exhaust.position.set(0, 0.39, -1.74);
+    for (const x of [-0.51, 0.51])
+      for (const core of [true, false]) {
+        const size = core ? 0.68 : 1.25;
+        const flame = new T.Mesh(
+          new T.ConeGeometry(core ? 0.135 : 0.21, size, 10),
+          new T.MeshBasicMaterial({
+            color: core ? "#ffface" : "#ff6523",
+            transparent: true,
+            opacity: core ? 1 : 0.65,
+            blending: T.AdditiveBlending,
+            depthWrite: false,
+          }),
+        );
+        flame.rotation.x = -Math.PI / 2;
+        flame.position.set(x, 0, -size / 2);
+        exhaust.add(flame);
+      }
+    car.add(exhaust);
     exhaust.name = "jet";
     exhaust.visible = false;
-    const light = box(car, "#ff3838", 1.64, 0.15, 0.09, 0, 0.61, -1.57);
+    const light = new T.Mesh(
+      new T.BoxGeometry(1.61, 0.12, 0.08),
+      new T.MeshBasicMaterial({ color: "#ff3925" }),
+    );
+    light.position.set(0, 0.71, -1.64);
+    car.add(light);
     light.name = "brake";
     light.visible = false;
     const shield = new T.Mesh(
@@ -227,28 +204,22 @@ export function trackFeature(kind: "portal" | "cannon" | "exit") {
 export function landmark(track: number) {
   const prop = new T.Group();
   if (track === 0) {
-    // Breakwater lighthouse.
-    box(prop, "#43324d", 14, 2, 14, 0, -0.7, 0);
-    for (let i = 0; i < 7; i++)
-      box(
-        prop,
-        i % 2 ? "#fd875f" : "#ffe7b0",
-        5 - i * 0.34,
-        3.35,
-        5 - i * 0.34,
-        0,
-        1.62 + i * 3.3,
-        0,
-      );
-    box(prop, "#4e354e", 4.6, 0.55, 4.6, 0, 23.2, 0);
-    box(prop, "#fff798", 2.65, 2.5, 2.65, 0, 24.5, 0);
-    box(prop, "#873855", 4.25, 0.55, 4.25, 0, 26, 0);
+    prop.add(model("beacon"));
+    return prop;
   } else if (track === 1) {
     // Dock cranes, cargo and warning lamps.
     box(prop, "#46324e", 24, 2, 15, 0, -0.7, 0);
     for (const x of [-6, 6]) {
       for (const z of [-4, 4]) box(prop, "#eb7552", 1, 15, 1, x, 7.5, z);
       box(prop, "#ffa857", 1.4, 1.5, 22, x, 15, 4);
+      for (const sign of [-1, 1]) {
+        box(prop, "#ffb248", 0.51, 15, 0.55, x, 7.5, 0).rotation.x =
+          sign * 0.49;
+        box(prop, "#ffe49a", 0.25, 5, 0.25, x, 16.9, sign * 2).rotation.x =
+          sign * 1.04;
+      }
+      box(prop, "#322343", 2.3, 2.1, 3, x, 13.4, 4);
+      box(prop, "#64e6ff", 2.4, 0.85, 3.1, x, 13.6, 4);
       box(prop, "#342336", 0.2, 7, 0.2, x, 11.6, 13);
       box(prop, "#ffe393", 1.8, 0.55, 1.2, x, 8, 13);
     }
@@ -280,6 +251,13 @@ export function landmark(track: number) {
       );
       crystal.rotation.set(Math.sin(a) * 0.17, a, Math.cos(a) * 0.23);
       prop.add(crystal);
+      const halo = new T.Mesh(
+        new T.TorusGeometry(2.6, 0.085, 5, 16),
+        new T.MeshLambertMaterial({ color: "#fff4b1" }),
+      );
+      halo.position.copy(crystal.position);
+      halo.rotation.set(1.25, a, 0.3);
+      prop.add(halo);
     }
   }
   bake(prop);

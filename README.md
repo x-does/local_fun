@@ -4,6 +4,17 @@
 
 Two standalone games share a TypeScript simulation, lobby, browser controls and networking. Use Node 22.12+ and `npm ci`, `npm run build`, `npm start`. Open `http://127.0.0.1:3000/games/kart/`. Run `GAME=tanks PORT=3001 npm start` for Basin Blitz on `/games/tanks/`. Rebuild after client edits. Guests need no DB. No third-party game servers, CDN or TURN service.
 
+### Vehicle and scenery workshop
+
+Edit `assets/workshop.blend` in Blender 5.2. Keep the four collection names and their `origin_x` offsets. Use one material per mesh, named `paint` for player colors or six hexadecimal digits for fixed colors. From the repository root, export the saved scene and rebuild:
+
+```sh
+blender -b assets/workshop.blend --python-exit-code 1 -P assets/workshop.py -- --export-only
+npm run build
+```
+
+The client uses `assets/workshop.json`. Running `blender -b --factory-startup --python-exit-code 1 -P assets/workshop.py` **regenerates both files**, replacing manual Blender edits. Music and effects are synthesized locally in `audio.ts`.
+
 Create a room, choose LAN or online, share the QR/link and approve LAN peers. Switch the host to Spectate for the TV. Non-host drivers press Ready. Use arrows/WASD, Space for drift, E for a pickup or tank fire. Drift for half a second and release to boost. M expands the map. Phone tilt needs HTTPS and permission. In LAN mode keep the host tab foregrounded. A direct host-candidate pair is required but cannot prove physical LAN membership. The online room server accepts reconnects for 30 seconds; local host loss ends play. Restart last race creates a fresh lobby. Rooms expire after four hours. `WATCH=1` enables experimental remote links; leave off until tested on the deployment network.
 
 ## Party Cup

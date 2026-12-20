@@ -4,7 +4,7 @@ import "@fontsource/archivo-black/latin-400.css";
 import { Network } from "./net.ts";
 import { View } from "./view.ts";
 import { Motion } from "./motion.ts";
-import { playCue } from "./audio.ts";
+import { Soundtrack } from "./audio.ts";
 import { raceHud, resetRaceHud } from "./race-hud.ts";
 import { pitUpdate, pitClose } from "./pit-ui.ts";
 import { suns } from "./sun.ts";
@@ -14,6 +14,7 @@ import {
   clamp,
   colors,
   courseVersion,
+  driftTier,
   length,
   point,
   ranking,
@@ -182,7 +183,7 @@ click("gear", () => {
       ? "The game keeps running while settings are open."
       : tank
         ? "Turn, aim and fire. First to 10 hits wins."
-        : "Turn while drifting. Release at gold for a boost or keep charging for a longer boost. Hold brake after stopping to reverse. Drive through a floating crate for Boost, Shield or Pulse. Look for rift gates and slingshots on the shoulders. The large map marks both shortcuts.",
+        : "Turn while drifting. Release at Ready for a short boost or at Gold for a longer one. Your first gold release earns a star. The orange strip shows boost time left. Hold brake after stopping to reverse. Drive through a floating crate for Boost, Shield or Pulse. Look for rift gates and slingshots on the shoulders. The large map marks both shortcuts.",
   );
   document
     .querySelectorAll<HTMLElement>("#settings .exit")
@@ -190,37 +191,30 @@ click("gear", () => {
   dialog("settings").showModal();
 });
 dialog("results").oncancel = (e) => e.preventDefault();
-let sound: AudioContext | undefined;
+let sound: Soundtrack | undefined;
 let lastSound = 0;
 function enableAudio() {
   if (!("AudioContext" in window)) return;
-  sound ??= new AudioContext();
-  if (sound.state === "suspended") void sound.resume().catch(() => {});
+  sound ??= new Soundtrack(new AudioContext());
+  if (sound.audio.state === "suspended")
+    void sound.audio.resume().catch(() => {});
 }
 document.addEventListener("pointerdown", enableAudio);
 document.addEventListener("keydown", enableAudio);
-function note(freq: number, kind = "fx", duration = 0.13) {
-  if (sound?.state !== "running" || !+$(kind).value) return;
-  const o = sound.createOscillator(),
-    gain = sound.createGain(),
-    now = sound.currentTime;
-  o.type = kind === "fx" ? "sine" : "triangle";
-  o.frequency.value = freq;
-  gain.gain.setValueAtTime(+$(kind).value * 0.001, now);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-  o.connect(gain).connect(sound.destination);
-  o.start();
-  o.stop(now + duration);
+function note(freq: number, duration = 0.13) {
+  if (sound?.audio.state === "running" && +$("fx").value)
+    sound.chime(freq, duration);
 }
-let beat = 0;
-setInterval(() => {
-  if (state && !state.done)
-    note(
-      [110, 165, 220, 277, 146.8, 220, 329.6, 246.9][beat++ % 8],
-      "music",
-      0.39,
-    );
-}, 300);
+function mix() {
+  sound?.update(
+    state,
+    view?.focus ?? 0,
+    +$("music").value / 100,
+    +$("fx").value / 100,
+  );
+}
+setInterval(mix, 50);
+document.addEventListener("visibilitychange", mix);
 click("calibrate", async () => {
   try {
     const request = (DeviceOrientationEvent as any).requestPermission;
@@ -632,6 +626,7 @@ function event(m: any) {
         timer = requestAnimationFrame(frame);
         navigator.wakeLock?.request("screen").catch(() => {});
       }
+      if (g.done) show("telemetry", false);
       if (g.cup && (g.done || g.cup.pause)) {
         if (!dialog("cupBreak").open) {
           view!.update(g);
@@ -792,14 +787,14 @@ function objective(g: State, car: State["cars"][number]) {
   if ((car.sun ?? 0) !== lastSun) {
     lastSun = car.sun ?? 0;
     sunUntil = g.t + 85;
-    note(lastSun === 7 ? 1568 : 988, "fx", 0.32);
+    note(lastSun === 7 ? 1568 : 988, 0.32);
   }
   if (g.t < sunUntil && s.rival < 0 && s.partner < 0) {
     label = lastSun === 7 ? "☀ Gold trail!" : `☀ Sun Run · ${suns(lastSun)}/3`;
   }
   text("mission", label);
   if (car.score > lastStars) {
-    note(1318, "fx", 0.28);
+    note(1318, 0.28);
     if (
       !$("motion").checked &&
       !matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -839,18 +834,14 @@ function frame(now: number) {
     for (const cue of g.cues ?? []) {
       if (cue.id <= lastSound) continue;
       lastSound = cue.id;
-      if (
-        sound &&
-        cue.who === c.id &&
-        g.t - cue.t < 36 &&
-        cue.kind !== "portal"
-      )
-        playCue(sound, cue.kind, +$("fx").value / 100);
+      if (sound && cue.who === c.id && g.t - cue.t < 36 && +$("fx").value)
+        sound.cue(cue.kind);
     }
     $("progress").style.setProperty(
       "--progress",
       clamp((c.s / (g.cfg.laps * length)) * 100, 0, 100) + "%",
     );
+    const tier = driftTier(c);
     const feedback = tank
       ? ""
       : c.finish
@@ -871,12 +862,12 @@ function frame(now: number) {
                 ? "Airborne"
                 : Math.abs(c.x) > 9
                   ? "Shoulder"
-                  : c.boost > 0
-                    ? "Boost"
-                    : c.charge >= 75
-                      ? "Release for gold!"
-                      : c.charge > 32
-                        ? "Boost ready"
+                  : tier === "gold"
+                    ? "Release for gold!"
+                    : tier === "ready"
+                      ? "Boost ready"
+                      : c.boost > 0
+                        ? "Boost"
                         : c.shield > 0
                           ? `Shield · ${Math.ceil(c.shield / 60)}s`
                           : c.item === "Pulse" &&
@@ -895,21 +886,6 @@ function frame(now: number) {
     $("place").style.color = colors[view.focus];
     text("item", c.item || "Empty");
     $("item").classList.toggle("loaded", !!c.item);
-    text(
-      "chargeLabel",
-      c.boost > 0
-        ? "Boost"
-        : c.charge >= 75
-          ? "Release!"
-          : c.charge > 32
-            ? "Boost ready"
-            : "Drift",
-    );
-    $("charge").classList.toggle("charged", c.charge >= 75 || c.boost > 0);
-    $("charge").style.setProperty(
-      "--charge",
-      Math.max(0, c.boost > 0 ? c.boost : c.charge) + "%",
-    );
     if (!tank)
       document.querySelector("[data-key=KeyE]")!.textContent = c.item || "Item";
     text(

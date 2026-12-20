@@ -1,5 +1,8 @@
 import {
   clamp,
+  driftGold,
+  driftReady,
+  driftTier,
   length,
   shortcuts,
   type Cue,
@@ -48,6 +51,10 @@ const itemPath = inventory.querySelector("path")!;
 const itemKey = document.querySelector<HTMLElement>("#itemKey")!;
 const stage = document.querySelector<HTMLElement>("#stage")!;
 const split = document.querySelector<HTMLElement>("#split")!;
+const meter = document.querySelector<HTMLElement>("#driftMeter")!;
+const label = document.querySelector<HTMLElement>("#chargeLabel")!;
+meter.style.setProperty("--ready", driftReady + "%");
+meter.style.setProperty("--gold-mark", driftGold + "%");
 let shown = 0;
 let equipped = "";
 
@@ -69,6 +76,11 @@ export function raceHud(
   touch: boolean,
 ) {
   if (g.cfg.game === "tanks") return;
+  const tier = driftTier(car);
+  setText(label, tier === "gold" ? "Gold!" : tier === "ready" ? "Ready" : "Drift");
+  if (meter.dataset.tier !== tier) meter.dataset.tier = tier;
+  meter.style.setProperty("--charge", car.finish ? "0%" : car.charge + "%");
+  meter.style.setProperty("--boost", car.finish ? "0%" : clamp(car.boost, 0, 100) + "%");
   inventory.hidden = !g.cfg.chaos;
   itemKey.hidden = touch || !car.item;
   if (equipped !== car.item || !itemPath.hasAttribute("d")) {

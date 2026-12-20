@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { start, settings, tick, idle, point, length } from "../game.ts";
+import { start, settings, tick, idle, point, length, driftTier } from "../game.ts";
 function race() {
   const g = start(
     settings({ laps: 3, chaos: true }, "kart"),
@@ -89,6 +89,18 @@ test("drift requires steering, charges on turn and boosts only on release", () =
   assert(a.boost > 0 && a.v > 42);
   run(1, { gas: -1 });
   assert.equal(a.boost, 0);
+});
+test("drift prompts predict release even during a stronger boost", () => {
+  for (const [charge, tier] of [[31.9, "idle"], [32, "ready"], [74.9, "ready"], [75, "gold"]] as const) {
+    const { a, g, run } = race();
+    Object.assign(a, { charge, boost: 90, v: 40 });
+    assert.equal(driftTier(a), tier);
+    run(1, { gas: 1 });
+    assert.equal(g.cues.some(e => e.kind === "drift"), tier !== "idle");
+    assert.equal(a.score, tier === "gold" ? 1 : 0);
+    assert.equal(a.boost, 89);
+    assert.equal(driftTier(a), "idle");
+  }
 });
 test("Pulse waits for a target, shield absorbs one hit, held fire does not waste another item", () => {
   const { a, b, run } = race();

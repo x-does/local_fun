@@ -1,5 +1,13 @@
 import * as T from "three";
-import { block, bake, box, vehicle, trackFeature, landmark } from "./models.ts";
+import {
+  block,
+  bake,
+  box,
+  vehicle,
+  trackFeature,
+  landmark,
+  model,
+} from "./models.ts";
 import { Motion } from "./motion.ts";
 import { RaceEffects } from "./effects.ts";
 import { SunGates } from "./sun-gates.ts";
@@ -24,7 +32,7 @@ const palettes = [
 ];
 function sunset(track: number) {
   const canvas = document.createElement("canvas");
-  canvas.width = 2;
+  canvas.width = 1024;
   canvas.height = 512;
   const ctx = canvas.getContext("2d")!,
     gradient = ctx.createLinearGradient(0, 0, 0, 512);
@@ -34,7 +42,14 @@ function sunset(track: number) {
       gradient.addColorStop([0, 0.16, 0.29, 0.4][i], color),
     );
   ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 2, 512);
+  ctx.fillRect(0, 0, canvas.width, 512);
+  for (let i = 1; i <= 180; i++) {
+    const x = (i * 719) % 1024,
+      y = (i * i * 31) % 121;
+    ctx.fillStyle = `rgba(255,244,215,${0.85 - y / 165})`;
+    ctx.fillRect(x, y, i % 9 ? 1 : 2, 1);
+    if (!(i % 9)) ctx.fillRect(x + 0.5, y - 1, 1, 3);
+  }
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
   return texture;
@@ -79,6 +94,8 @@ export class View {
   renderer: T.WebGLRenderer;
   cars: T.Group[] = [];
   shots: T.Mesh[] = [];
+  private shadows: T.InstancedMesh;
+  private shadow = new T.Object3D();
   scale = 0;
   adaptive = 1;
   motion = false;
@@ -131,6 +148,26 @@ export class View {
     this.scene.add(light);
     this.cars = g.cars.map((_, i) => vehicle(i, tank));
     this.scene.add(...this.cars);
+    const disc = new T.RingGeometry(0, 1, 24, 4);
+    const shade = [],
+      points = disc.getAttribute("position");
+    for (let i = 0; i < points.count; i++) {
+      const r = Math.hypot(points.getX(i), points.getY(i));
+      shade.push(0.007, 0.002, 0.018, Math.max(0, 1 - r * r) * 0.81);
+    }
+    disc.setAttribute("color", new T.Float32BufferAttribute(shade, 4));
+    disc.rotateX(-Math.PI / 2);
+    this.shadows = new T.InstancedMesh(
+      disc,
+      new T.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+      }),
+      this.cars.length,
+    );
+    this.shadows.frustumCulled = false;
+    this.scene.add(this.shadows);
     if (tank) {
       box(this.scene, "#173246", 74, 0.5, 74, 0, 0, 0);
       const grid = new T.GridHelper(72, 18, 0x61dccc, 0x326074);
@@ -140,6 +177,27 @@ export class View {
         box(this.scene, "#3debd4", 0.4, 1, 72, n, 0.5, 0);
         box(this.scene, "#ff8451", 72, 1, 0.4, 0, 0.5, n);
       }
+      const arena = new T.Group();
+      for (let side = 0; side < 4; side++) {
+        const a = (side * Math.PI) / 2;
+        for (let i = -8; i <= 8; i++) {
+          const x = 37 * Math.sin(a) + i * 4 * Math.cos(a),
+            z = 37 * Math.cos(a) - i * 4 * Math.sin(a);
+          box(arena, "#33254a", 3.9, 1.3, 1.5, x, 0.55, z).rotation.y = a;
+          box(
+            arena,
+            side % 2 ? "#44ffda" : "#ff8849",
+            i % 3 ? 2.9 : 1,
+            0.12,
+            0.43,
+            x,
+            1.25,
+            z,
+          ).rotation.y = a;
+        }
+      }
+      bake(arena);
+      this.scene.add(arena);
     } else {
       this.effects = new RaceEffects(this.scene, g.cfg.track, g.cfg.chaos);
       this.sun = new SunGates(this.scene, g.cfg.track);
@@ -172,9 +230,19 @@ export class View {
       0,
     );
     const disc = document.createElement("canvas");
-    disc.width = disc.height = 256;
+    disc.width = disc.height = 512;
     const ctx = disc.getContext("2d")!;
-    ctx.fillStyle = palettes[t][4];
+    const halo = ctx.createRadialGradient(256, 256, 110, 256, 256, 256);
+    halo.addColorStop(0, palettes[t][4] + "aa");
+    halo.addColorStop(1, palettes[t][4] + "00");
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.translate(128, 128);
+    const glow = ctx.createLinearGradient(0, 0, 0, 256);
+    glow.addColorStop(0, "#fffada");
+    glow.addColorStop(0.52, palettes[t][4]);
+    glow.addColorStop(1, palettes[t][2]);
+    ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(128, 128, 127, 0, Math.PI * 2);
     ctx.fill();
@@ -184,7 +252,7 @@ export class View {
     const sun = new T.Sprite(
       new T.SpriteMaterial({ map: texture, fog: false, depthWrite: false }),
     );
-    sun.scale.setScalar(162);
+    sun.scale.setScalar(324);
     sun.position.set(317, 50, 212);
     this.scene.add(sun);
     const road: number[] = [],
@@ -200,7 +268,7 @@ export class View {
         [-0.1, 0.1, s % 12 < 6 ? "#9683ad" : ""],
         [-9.6, -9.4, "#ffe294"],
         [9.4, 9.6, "#ffe294"],
-        [-10, 10, s === 0 ? "#fff3d4" : ""],
+        [-10, 10, s === 0 ? "#18142e" : ""],
       ] as const) {
         if (!color) continue;
         const c = new T.Color(color);
@@ -277,6 +345,10 @@ export class View {
         add(p.x, 0.6, p.z, 0.4, 1.3, 0.4, x < 0 ? palettes[t][4] : "#ff7745");
       }
     const gate = new T.Group();
+    for (let row = 0; row < 3; row++)
+      for (let i = 0; i < 20; i++)
+        if ((row + i) % 2)
+          box(gate, "#ffefcc", 1, 0.025, 1, i - 9.5, 0.09, row + 0.5);
     for (const x of [-11, 11]) {
       box(gate, "#251636", 0.7, 7, 0.8, x, 3.5, 0);
       box(gate, "#ffb22b", 0.76, 5, 0.85, x, 3, 0);
@@ -300,26 +372,23 @@ export class View {
     gate.position.set(start.x, 0, start.z);
     gate.rotation.y = start.a;
     this.scene.add(gate);
+    const palm = model("palm");
+    const palms = new T.InstancedMesh(
+      palm.geometry,
+      palm.material,
+      Math.ceil(length / 36),
+    );
     for (let i = 0; i < length; i += 36) {
       const p = pose(i, -21, t);
       const height = 9 + 3 * Math.sin(i);
-      add(p.x, height / 2 - 1, p.z, 0.52, height + 2, 0.52, "#1c1232");
-      for (let j = 0; j < 7; j++) {
-        const angle = (j * 2 * Math.PI) / 7;
-        o.rotation.set(0, angle, 0);
-        o.rotateX(0.34);
-        add(
-          p.x + 2 * Math.sin(angle),
-          height - 0.5,
-          p.z + 2 * Math.cos(angle),
-          1.25,
-          0.25,
-          4.7,
-          "#23133c",
-        );
-      }
-      o.rotation.set(0, 0, 0);
+      o.position.set(p.x, -1.7, p.z);
+      o.rotation.set(0, i, 0);
+      o.scale.setScalar((height + 1.7) / 10);
+      o.updateMatrix();
+      palms.setMatrixAt(i / 36, o.matrix);
     }
+    this.scene.add(palms);
+    o.rotation.set(0, 0, 0);
     for (let i = 0; i < 450; i++) {
       const x = Math.sin(i * 12.9898) * (190 + (i % 7) * 36),
         z = Math.cos(i * 8.762) * (182 + (i % 8) * 27);
@@ -428,6 +497,12 @@ export class View {
       const air = c.flight ? clamp((g.t - c.flight.t) / flightTicks, 0, 1) : 0;
       mesh.position.set(p.x, tank ? 0.25 : 35 * air * (1 - air), p.z);
       mesh.rotation.y = p.a + (tank ? c.a : -c.a);
+      this.shadow.position.set(p.x, tank ? 0.28 : 0.12, p.z);
+      this.shadow.rotation.y = mesh.rotation.y;
+      const contact = 1 - air * (1 - air) * 1.8;
+      this.shadow.scale.set(1.86 * contact, 1, 2.38 * contact);
+      this.shadow.updateMatrix();
+      this.shadows.setMatrixAt(i, this.shadow.matrix);
       if (!tank) {
         const jet = mesh.children[1];
         jet.visible = c.boost > 0 || !!c.flight;
@@ -444,13 +519,15 @@ export class View {
       }
       mesh.visible = !tank || c.stun <= 0 || Math.floor(g.t / 6) % 2 === 0;
     });
+    this.shadows.instanceMatrix.needsUpdate = true;
     for (let i = 0; i < Math.max(this.shots.length, g.shots.length); i++) {
       const p = g.shots[i],
-        m =
-          this.shots[i] ??
-          (this.shots[i] = box(this.scene, "#ffce44", 0.8, 0.8, 0.8, 0, 0, 0));
+        m = this.shots[i] ?? (this.shots[i] = this.tracer());
       m.visible = !!p;
-      if (p) m.position.set(p.x, 1, p.s);
+      if (p) {
+        m.position.set(p.x, 1.45, p.s);
+        m.rotation.y = p.a;
+      }
     }
     const c = g.cars[this.focus];
     if (this.partner && this.rival) {
@@ -496,6 +573,27 @@ export class View {
       this.lastMap = now;
       this.drawMap();
     }
+  }
+  private tracer() {
+    const shot = new T.Mesh(
+      new T.IcosahedronGeometry(0.55, 1),
+      new T.MeshBasicMaterial({ color: "#fff7a4" }),
+    );
+    const trail = new T.Mesh(
+      new T.ConeGeometry(0.5, 3.8, 10),
+      new T.MeshBasicMaterial({
+        color: "#ff6a17",
+        transparent: true,
+        opacity: 0.8,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+      }),
+    );
+    trail.rotation.x = -Math.PI / 2;
+    trail.position.z = -1.9;
+    shot.add(trail);
+    this.scene.add(shot);
+    return shot;
   }
   drawMap() {
     const ctx = this.map.getContext("2d")!;

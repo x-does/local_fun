@@ -84,6 +84,12 @@ export function mapVector(x: number, z: number, heading: number | null) {
   return { x: -x * cos + z * sin, y: -x * sin - z * cos };
 }
 export const roadEdge = 9;
+export const driftReady = 32, driftGold = 75;
+export function driftTier(c: Driver) {
+  if (c.finish || c.flight || c.stun > 0 || c.braking || Math.abs(c.x) > roadEdge)
+    return "idle";
+  return c.charge >= driftGold ? "gold" : c.charge >= driftReady ? "ready" : "idle";
+}
 export const shoulder = 14;
 export const pickupReset = 330;
 export const pickups = [46, 183, 339, 496, 644, 793].flatMap((s) =>
@@ -320,9 +326,10 @@ export function drive(c: Driver, u: Input, cfg: Settings) {
       c.charge = Math.min(100, c.charge + 1.6 * Math.abs(c.steering));
     else c.charge = Math.max(0, c.charge - 0.35);
   } else {
-    if (!u.drift && !c.braking && !off && c.stun <= 0 && c.charge > 32) {
+    const tier = driftTier(c);
+    if (!u.drift && tier !== "idle") {
       release = c.charge;
-      c.boost = Math.max(c.boost, c.charge >= 75 ? 65 : 38);
+      c.boost = Math.max(c.boost, tier === "gold" ? 65 : 38);
     }
     c.charge = 0;
   }
@@ -410,7 +417,7 @@ export function tick(g: State, inputs: Map<string, Input>) {
       const release = drive(c, u, cfg);
       if (release && (c.bot || inputs.has(c.id))) {
         cue(g, c, "drift");
-        if (release >= 75 && c.side && !c.side.drift) {
+        if (release >= driftGold && c.side && !c.side.drift) {
           c.side.drift = true;
           c.score++;
         }

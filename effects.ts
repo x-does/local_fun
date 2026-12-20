@@ -25,13 +25,17 @@ export const cueColors: Record<CueKind, string> = {
 
 export class RaceEffects {
   private crates = new T.InstancedMesh(
-    new T.OctahedronGeometry(0.94),
-    new T.MeshBasicMaterial({ color: "#94ffed", wireframe: true }),
+    new T.TorusGeometry(0.79, 0.055, 6, 24),
+    new T.MeshBasicMaterial({ color: "#94ffed" }),
     pickups.length,
   );
   private cores = new T.InstancedMesh(
-    new T.OctahedronGeometry(0.48),
-    new T.MeshBasicMaterial({ color: "#5ce0bc" }),
+    new T.OctahedronGeometry(0.63),
+    new T.MeshLambertMaterial({
+      color: "#56ffdc",
+      emissive: "#106e75",
+      flatShading: true,
+    }),
     pickups.length,
   );
   private dummy = new T.Object3D();
@@ -49,12 +53,33 @@ export class RaceEffects {
       this.crates.frustumCulled = this.cores.frustumCulled = false;
       scene.add(this.crates, this.cores);
     }
-    const ring = new T.RingGeometry(0.83, 1, 32);
+    const ring = new T.RingGeometry(0.58, 1, 48, 6);
+    const points = ring.getAttribute("position"),
+      shades = [];
+    for (let i = 0; i < points.count; i++) {
+      const r = Math.hypot(points.getX(i), points.getY(i));
+      shades.push(
+        1,
+        1,
+        1,
+        Math.max(0, 1 - Math.abs(r - 0.93) / (r > 0.93 ? 0.07 : 0.35)) ** 2,
+      );
+    }
+    ring.setAttribute("color", new T.Float32BufferAttribute(shades, 4));
     const spark = new T.TetrahedronGeometry(0.32);
+    spark.setAttribute(
+      "color",
+      new T.Float32BufferAttribute(
+        new Float32Array(spark.getAttribute("position").count * 4).fill(1),
+        4,
+      ),
+    );
     for (let i = 0; i < 10; i++) {
       const fx = new T.Group();
       const material = new T.MeshBasicMaterial({
         transparent: true,
+        vertexColors: true,
+        forceSinglePass: true,
         opacity: 0,
         depthWrite: false,
         side: T.DoubleSide,
@@ -126,7 +151,7 @@ export class RaceEffects {
     const cues = g.cues ?? [];
     for (let i = cues.length - 1; i >= 0 && slot < this.slots.length; i--) {
       const cue = cues[i];
-      if (cue.kind === "lap" || cue.kind === "emptyPulse") continue;
+      if (cue.kind === "emptyPulse") continue;
       const age = (t - cue.t) / (cue.kind === "Pulse" ? 37 : 29);
       if (age < 0 || age > 1) continue;
       const fx = this.slots[slot++];
@@ -142,18 +167,25 @@ export class RaceEffects {
       wave.material.color.set(cueColors[cue.kind]);
       wave.material.opacity = (1 - age) * 0.96;
       wave.rotation.x = vertical ? 0 : -Math.PI / 2;
-      const radius = 0.8 + age * (cue.kind === "Pulse" ? 21 : vertical ? 4 : 6);
+      const radius =
+        cue.kind === "portal"
+          ? 3 * (1 - age)
+          : 0.8 + age * (cue.kind === "Pulse" ? 21 : vertical ? 4 : 6);
       wave.scale.setScalar(radius);
       for (let j = 1; j < fx.children.length; j++) {
         const part = fx.children[j];
-        const a = j * 2.4 + age;
+        const a = j * 2.4 + age,
+          arc = Math.sin(age * Math.PI);
         part.position.set(
           Math.sin(a) * radius,
-          0.6 + Math.sin(age * Math.PI) * 2,
-          Math.cos(a) * radius,
+          vertical
+            ? Math.cos(a) * radius
+            : 0.4 + arc * (cue.kind === "lap" ? 6 : 1 + j * 0.35),
+          vertical ? arc : Math.cos(a) * radius,
         );
-        part.scale.setScalar(1 - age * 0.68);
-        part.rotation.y = a;
+        const width = 1 - age * 0.85;
+        part.scale.set(width * 0.55, width * 0.6, width * 2.7);
+        part.rotation.set(-arc, a, age * 5);
       }
     }
     for (; slot < this.slots.length; slot++) this.slots[slot].visible = false;
