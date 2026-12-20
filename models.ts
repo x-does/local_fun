@@ -26,7 +26,13 @@ export function model(name: keyof typeof workshop, paint = colors[0]) {
   geometry.computeVertexNormals();
   return new T.Mesh(
     geometry,
-    new T.MeshLambertMaterial({ vertexColors: true }),
+    name === "kart"
+      ? new T.MeshPhongMaterial({
+          vertexColors: true,
+          specular: 0x49405b,
+          shininess: 28,
+        })
+      : new T.MeshLambertMaterial({ vertexColors: true }),
   );
 }
 export const block = new T.BoxGeometry();

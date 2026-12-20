@@ -445,6 +445,54 @@ dialog button {
   stroke-width: 16;
   margin-bottom: 5px;
 }
+#track label:first-child,
+body[data-circuit="0"] {
+  --coast: #74ebff;
+  --haze: #663b70;
+}
+#track label:nth-child(2),
+body[data-circuit="1"] {
+  --coast: #ffa170;
+  --haze: #823249;
+}
+#track label:last-child,
+body[data-circuit="2"] {
+  --coast: #b6baff;
+  --haze: #373889;
+}
+#track label {
+  background:
+    radial-gradient(ellipse at 50% 0, var(--haze), transparent 78%), #161126;
+  color: #fff3e2;
+  overflow: hidden;
+}
+#track label:has(:checked) {
+  border-color: var(--gold);
+  box-shadow: inset 0 -4px var(--gold);
+}
+#track label:has(:checked)::after {
+  content: "✓";
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  width: 18px;
+  line-height: 18px;
+  color: #191128;
+  background: var(--gold);
+  border-radius: 50%;
+  pointer-events: none;
+}
+#track svg {
+  stroke: var(--coast);
+  stroke-linejoin: round;
+  filter: drop-shadow(0 3px 1px #0e0a28);
+  pointer-events: none;
+}
+#track circle {
+  fill: #fff5cd;
+  stroke: #1c1432;
+  stroke-width: 9;
+}
 .pair label {
   flex: 1;
 }
@@ -555,7 +603,9 @@ output {
   gap: 6px;
 }
 #podium .row {
-  background: #332f4b;
+  --medal: #ff986f;
+  background: linear-gradient(155deg, #663f48, #2b203d);
+  border-top: 3px solid var(--medal);
   border-radius: 6px 6px 0 0;
   flex-direction: column-reverse;
   min-width: 0;
@@ -565,14 +615,18 @@ output {
   padding: 12px 3px;
 }
 #podium .row:first-child {
-  background: #513820;
+  --medal: #ffda7e;
+  background: linear-gradient(155deg, #80512a, #3c2339);
   min-height: 105px;
 }
 #podium .row:nth-child(2) {
+  --medal: #b8daf9;
+  background: linear-gradient(155deg, #414f70, #28243e);
   order: -1;
   min-height: 88px;
 }
 #podium .row span {
+  color: var(--medal);
   font: italic 26px var(--display);
 }
 #scores .row {
@@ -1132,14 +1186,14 @@ body:not(.tank) #hud {
   gap: 12px;
   min-height: 57px;
   border: 1px solid #ffc96a65;
-  border-left: 4px solid #ffbc55;
+  border-left: 4px solid var(--coast);
   padding: 8px 13px;
   background: linear-gradient(115deg, #21152bf5, #321d3bf0);
 }
 #raceTrack {
   display: block;
   margin-bottom: 4px;
-  color: #ffce89;
+  color: var(--coast);
   font: 700 11px/1 var(--sign);
   text-transform: uppercase;
   letter-spacing: 0.13em;
@@ -1198,6 +1252,34 @@ body:not(.tank) #speed {
   border: 1px solid #ffb36478;
   font-size: clamp(18px, 2.3vw, 38px);
   padding: 7px clamp(10px, 2vw, 27px) 10px;
+}
+body:not(.tank) #unit {
+  font: 700 0.73em var(--sign);
+  color: var(--coast);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+body:not(.tank) #velocity {
+  display: inline-block;
+  min-width: 2.05em;
+  text-align: right;
+}
+body:not(.tank) #stage::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(ellipse, transparent 56%, #110b2840);
+}
+body:not(.tank) #view {
+  z-index: -1;
+}
+body:not(.tank) #stage {
+  isolation: isolate;
+}
+body:not(.tank) #stage[data-effect="boost"]::before {
+  background: radial-gradient(ellipse, transparent 59%, #ff8e3540);
 }
 #telemetry {
   width: clamp(137px, 17vw, 238px);
@@ -1275,7 +1357,8 @@ body:not(.tank) #speed {
 #driftMeter {
   font-size: 13px;
   color: #ffe7b0;
-  background: linear-gradient(90deg, #ff7148, #ffb364) left bottom / var(--boost) 3px no-repeat;
+  background: linear-gradient(90deg, #ff7148, #ffb364) left bottom /
+    var(--boost) 3px no-repeat;
 }
 #charge {
   flex: 1;

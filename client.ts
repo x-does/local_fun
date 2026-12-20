@@ -118,6 +118,7 @@ function row(id: string, a: string, b: string, color?: string) {
   $(id).append(d);
 }
 if (tank) {
+  text("unit", "hits");
   show("starHelp", false);
   document.body.classList.add("tank");
   text("create", "Host battle");
@@ -151,7 +152,12 @@ tracks.forEach((v, i) => {
       return `${p.x},${p.z}`;
     }).join(" "),
   );
-  svg.append(path);
+  svg.setAttribute("aria-hidden", "true");
+  const flag = document.createElementNS(svg.namespaceURI, "circle");
+  flag.setAttribute("cx", "0");
+  flag.setAttribute("cy", String(point(0, i).z));
+  flag.setAttribute("r", "23");
+  svg.append(path, flag);
   label.append(radio, svg, v);
   $("track").append(label);
 });
@@ -605,6 +611,7 @@ function event(m: any) {
               ? `Cup ${g.cup.race}/${g.cup.total}`
               : tracks[g.cfg.track],
         );
+        document.body.dataset.circuit = String(g.cfg.track);
         show("stage");
         show("home", false);
         player = g.cars.some((c) => c.id === net.id);
@@ -931,8 +938,8 @@ function frame(now: number) {
               : "",
     );
     text(
-      "speed",
-      tank ? `${c.score} hits` : `${Math.round(Math.abs(c.v) * 3.6)} km/h`,
+      "velocity",
+      String(tank ? c.score : Math.round(Math.abs(c.v) * 3.6)),
     );
   }
   if (!state.done) timer = requestAnimationFrame(frame);

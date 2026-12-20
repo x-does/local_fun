@@ -1,0 +1,272 @@
+import * as T from "three";
+import { bend, length, point, pose } from "./game.ts";
+import { bake, box } from "./models.ts";
+
+export const coasts = [
+  {
+    sky: ["#18123d", "#71419e", "#ff7968", "#ffcb71"],
+    light: "#ffe5a0",
+    rim: "#74ebff",
+    sea: "#312a5b",
+    haze: "#be678d",
+  },
+  {
+    sky: ["#310e36", "#aa315a", "#ff8746", "#ffce71"],
+    light: "#fff7cc",
+    rim: "#ff8650",
+    sea: "#48243f",
+    haze: "#d45c50",
+  },
+  {
+    sky: ["#091435", "#3943a2", "#a471df", "#ffb1ad"],
+    light: "#7affef",
+    rim: "#8eaaff",
+    sea: "#192e60",
+    haze: "#716ac2",
+  },
+];
+
+// Small, readable silhouettes in the water between the road and skyline.
+// Bake one model, then instance it at safe anchorages around the course.
+export function flotilla(track: number) {
+  const group = new T.Group();
+  const base = (
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    color: string,
+  ) => box(group, color, w, h, d, x, y, z);
+  if (track === 0) {
+    base(3, 1.3, 11, 0, 0, 0, "#211c3b");
+    base(3.1, 0.21, 11.1, 0, 0.56, 0, "#f7905a");
+    base(0.18, 13, 0.18, 0, 6.6, 0, "#281d44");
+    for (const sign of [-1, 1]) {
+      const sail = new T.ConeGeometry(1, 1, 3);
+      sail.scale(0.31, sign === 1 ? 11 : 8, 3);
+      const mesh = new T.Mesh(
+        sail,
+        new T.MeshLambertMaterial({
+          color: sign === 1 ? "#ffe1a0" : "#ef6272",
+        }),
+      );
+      mesh.position.set(0, sign === 1 ? 7 : 5.5, sign * 2.9);
+      mesh.rotation.x = -sign * 0.24;
+      group.add(mesh);
+    }
+    base(0.35, 0.38, 0.35, 0, 13.2, 0, "#ffffc7");
+  } else if (track === 1) {
+    base(10, 2.1, 16, 0, 0, 0, "#362042");
+    for (let i = 0; i < 3; i++) {
+      const h = 12 + i * 4;
+      base(2, h, 2, 1.6, h / 2, i * 4 - 4, "#4d2844");
+      for (let j = 0; j < 3; j++)
+        base(2.1, 0.71, 2.1, 1.6, h - 0.6 - j * 1.6, i * 4 - 4, "#ff9453");
+      base(1.7, 0.45, 1.7, 1.6, h, i * 4 - 4, "#fff493");
+    }
+    for (let i = 0; i < 3; i++) {
+      base(4, 2, 13, -2, 2 + i * 2, 0, "#6f3449");
+      base(4.1, 0.55, 13.1, -2, 2.3 + i * 2, 0, "#ffe494");
+    }
+  } else {
+    for (let i = 0; i < 5; i++) {
+      const shard = new T.Mesh(
+        new T.OctahedronGeometry(1),
+        new T.MeshLambertMaterial({ color: i % 2 ? "#8a6ded" : "#65ffed" }),
+      );
+      // bake() combines indexed geometries.
+      const count = shard.geometry.getAttribute("position").count;
+      shard.geometry.setIndex(Array.from({ length: count }, (_, j) => j));
+      shard.position.set(i * 2 - 4, i === 2 ? 10 : 4, Math.sin(i * 2) * 3);
+      shard.scale.set(2.6, i === 2 ? 14 : 7, 2.5);
+      shard.rotation.z = (2 - i) * 0.23;
+      group.add(shard);
+    }
+  }
+  bake(group);
+  const mesh = group.children[0] as T.Mesh;
+  const batch = new T.InstancedMesh(mesh.geometry, mesh.material, 16);
+  const path = Array.from({ length: length / 2 }, (_, i) =>
+    point(i * 2, track),
+  );
+  const dummy = new T.Object3D();
+  let count = 0;
+  for (let i = 0; i < 16; i++) {
+    const p = pose(i * 56 + 32, i % 2 ? -47 : 58, track);
+    if (path.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 32)) continue;
+    dummy.position.set(p.x, -1.47, p.z);
+    dummy.rotation.y = p.a + Math.sin(i) * 0.67;
+    dummy.scale.setScalar(1 + 0.22 * Math.sin(2 * i));
+    dummy.updateMatrix();
+    batch.setMatrixAt(count++, dummy.matrix);
+  }
+  batch.count = count;
+  return batch;
+}
+
+// Surface detail is baked once, then mipmapped. UVs follow distance around
+// the circuit rather than world axes, so tyre marks follow the bends.
+export function asphalt(track: number) {
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = 512;
+  const ctx = tile.getContext("2d")!;
+  const base = ctx.createLinearGradient(0, 0, 512, 0);
+  for (const [at, shade] of [
+    [0, "#969299"],
+    [0.12, "#cbc5ca"],
+    [0.5, "#fffaf5"],
+    [0.88, "#cbc5ca"],
+    [1, "#969299"],
+  ] as const)
+    base.addColorStop(at, shade);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 512, 512);
+  let seed = 121 + track;
+  const random = () =>
+    (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  for (let i = 0; i < 24000; i++) {
+    ctx.fillStyle = i % 4 ? "#11122828" : "#ffffff50";
+    ctx.fillRect(
+      random() * 512,
+      random() * 512,
+      1 + random() * 2,
+      random() * 4,
+    );
+  }
+  for (const x of [80, 196, 316, 432]) {
+    for (let i = 0; i < 40; i++) {
+      ctx.fillStyle = "#1c112809";
+      ctx.fillRect(x + random() * 32 - 16, 0, random() * 6, 512);
+    }
+  }
+  for (const x of [0, 512]) {
+    const glow = ctx.createRadialGradient(x, 256, 0, x, 256, 104);
+    glow.addColorStop(0, coasts[track].rim);
+    glow.addColorStop(1, coasts[track].rim + "00");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 512, 512);
+  }
+  const texture = new T.CanvasTexture(tile);
+  texture.colorSpace = T.SRGBColorSpace;
+  texture.wrapT = T.RepeatWrapping;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+// A ring of faceted headlands. Ember has flat volcanic summits, Glass
+// has tall, leaning shards. Leave the sun's reflection channel open.
+export function headlands(track: number) {
+  const positions: number[] = [],
+    colors: number[] = [];
+  const palette = [
+    ["#433062", "#563c79", "#815287"],
+    ["#44203b", "#79314a", "#c85246"],
+    ["#282a70", "#494da9", "#62d3e2"],
+  ][track].map((hex) => new T.Color(hex));
+  for (let i = 0; i < 48; i++) {
+    const a = i * 2.4,
+      r = 256 + (i % 5) * 12;
+    if (Math.cos(a - 0.98) > 0.93) continue;
+    const x = r * Math.sin(a),
+      z = r * Math.cos(a);
+    const h = [26, 54, 76][track] * (0.48 + (0.65 * ((i * 13) % 19)) / 18);
+    const width = [39, 48, 18][track] + (i % 9);
+    const summit = track === 1 ? 0.35 : 0.02;
+    const corner = (j: number, top: boolean) => {
+      const angle = (j * Math.PI) / 3 + a,
+        w = width * (top ? summit : 1);
+      return [
+        x + w * Math.cos(angle) + (top ? 12 * Math.sin(i) : 0),
+        top ? h : -3,
+        z + w * Math.sin(angle),
+      ];
+    };
+    for (let j = 0; j < 6; j++) {
+      const p = corner(j, false),
+        q = corner(j + 1, false),
+        u = corner(j, true),
+        v = corner(j + 1, true);
+      positions.push(...p, ...q, ...u, ...q, ...v, ...u);
+      const shade = palette[(i + j) % 3];
+      for (const bright of [false, false, true, false, true, true]) {
+        const c = bright ? shade : palette[0];
+        colors.push(c.r, c.g, c.b);
+      }
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  return new T.Mesh(
+    geo,
+    new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true }),
+  );
+}
+
+// One batch of illuminated chevrons, facing approaching traffic on the
+// outside of turns. Positive bend turns left in chase-camera coordinates.
+export function turnBoards(track: number) {
+  const vertices: number[] = [],
+    colors: number[] = [];
+  const path = Array.from({ length: length / 2 }, (_, i) =>
+    point(i * 2, track),
+  );
+  for (let s = 0; s < length; s += 12) {
+    const curve = bend(s, track);
+    if (Math.abs(curve) < 0.075) continue;
+    const side = Math.sign(curve),
+      p = pose(s, side * 16.6, track);
+    if (path.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 15.8)) continue;
+    const a = p.a - side * 0.86;
+    function panel(
+      left: number,
+      right: number,
+      bottom: number,
+      top: number,
+      shift: number,
+      depth: number,
+      hex: string,
+    ) {
+      const c = new T.Color(hex);
+      for (const [x, y] of [
+        [left, bottom],
+        [right, bottom],
+        [right + shift, top],
+        [left, bottom],
+        [right + shift, top],
+        [left + shift, top],
+      ]) {
+        vertices.push(
+          p.x - x * Math.cos(a) - depth * Math.sin(a),
+          y,
+          p.z + x * Math.sin(a) - depth * Math.cos(a),
+        );
+        colors.push(c.r, c.g, c.b);
+      }
+    }
+    panel(-0.13, 0.13, -1.7, 1, 0, 0, "#211836");
+    panel(-2, 2, 0.8, 2.95, 0, 0, "#211836");
+    panel(-2, 2, 2.86, 2.96, 0, 0.03, coasts[track].rim);
+    for (const x of [-1.25, 0, 1.25]) {
+      panel(x - 0.24, x + 0.24, 1.04, 1.87, -side * 0.5, 0.05, "#ffde78");
+      panel(
+        x - 0.24 - side * 0.5,
+        x + 0.24 - side * 0.5,
+        1.87,
+        2.7,
+        side * 0.5,
+        0.05,
+        "#ffde78",
+      );
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+  geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  return new T.Mesh(
+    geo,
+    new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true }),
+  );
+}
