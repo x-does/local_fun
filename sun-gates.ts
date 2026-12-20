@@ -87,7 +87,7 @@ export class SunGates {
     for (const { s, x } of sunGates[track]) {
       const p = pose(s, x, track),
         gate = arch.clone();
-      gate.position.set(p.x, 0, p.z);
+      gate.position.set(p.x, p.y, p.z);
       gate.rotation.y = p.a;
       this.gates.push(gate);
       scene.add(gate);

@@ -5,6 +5,7 @@ import {
   flotilla,
   headlands,
   roadside,
+  tunnel,
   turnBoards,
 } from "./coast.ts";
 import {
@@ -17,12 +18,15 @@ import {
   model,
 } from "./models.ts";
 import { Motion } from "./motion.ts";
+import { World } from "./worlds.ts";
 import { RaceEffects } from "./effects.ts";
 import { SunGates } from "./sun-gates.ts";
 import { Lanes } from "./lanes.ts";
 import { sunGates } from "./sun.ts";
 import {
-  colors,
+  kartColor,
+  elevation,
+  relayMark,
   pose,
   point,
   length,
@@ -38,7 +42,7 @@ function chaseFov(aspect: number) {
 }
 function sunset(track: number) {
   const canvas = document.createElement("canvas");
-  canvas.width = 1024;
+  canvas.width = 4096;
   canvas.height = 512;
   const ctx = canvas.getContext("2d")!,
     gradient = ctx.createLinearGradient(0, 0, 0, 512);
@@ -47,20 +51,36 @@ function sunset(track: number) {
   );
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, canvas.width, 512);
-  for (let i = 0; i < 22; i++) {
-    const x = ((i * 317) % 1150) - 120,
+  if (track === 5 || track === 2) {
+    for (let x = 0; x < canvas.width; x += 2) {
+      const a = x * Math.PI * 2 / canvas.width;
+      const y = 110 + 28 * Math.sin(6*a) + 10 * Math.cos(13*a);
+      const curtain = ctx.createLinearGradient(0, y-85, 0, y);
+      curtain.addColorStop(0, "#7262f500");
+      curtain.addColorStop(.85, track === 5 ? "#70ffbf90" : "#8ddaff55");
+      curtain.addColorStop(1, "#abffe200");
+      ctx.globalAlpha=.72+.25*Math.sin(a*143);
+      ctx.fillStyle=curtain;
+      ctx.fillRect(x,y-85,2,85);
+    }
+    ctx.globalAlpha=1;
+  }
+  for (let i = 0; i < [60,130,22,44,160,12][track]; i++) {
+    const x = (i * 317) % canvas.width,
       y = 54 + ((i * 47) % 115),
       w = 36 + ((i * 59) % 161);
     ctx.fillStyle = i % 2 ? "#ffd7bc36" : "#ffafbb28";
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + w * 0.69, y - 2 - (i % 6));
-    ctx.lineTo(x + w, y - 2);
-    ctx.lineTo(x + w * 0.4, y + 2);
-    ctx.fill();
+    for (let left = x; left + w > 0; left -= canvas.width) {
+      ctx.beginPath();
+      ctx.moveTo(left, y);
+      ctx.lineTo(left + w * 0.69, y - 2 - (i % 6));
+      ctx.lineTo(left + w, y - 2);
+      ctx.lineTo(left + w * 0.4, y + 2);
+      ctx.fill();
+    }
   }
-  for (let i = 1; i <= 180; i++) {
-    const x = (i * 719) % 1024,
+  for (let i = 1; i <= 720; i++) {
+    const x = (i * 719) % canvas.width,
       y = (i * i * 31) % 121;
     ctx.fillStyle = `rgba(255,244,215,${0.85 - y / 165})`;
     ctx.fillRect(x, y, i % 9 ? 1 : 2, 1);
@@ -68,7 +88,15 @@ function sunset(track: number) {
   }
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
-  return texture;
+  texture.wrapS = T.RepeatWrapping;
+  // Map the warm band to the horizon, independent of chase pitch and FOV.
+  const dome = new T.SphereGeometry(1350, 96, 48);
+  const uv = dome.attributes.uv;
+  for (let i = 0; i < uv.count; i++)
+    uv.setXY(i, 1 - uv.getX(i), 0.6 + (uv.getY(i) - 0.5) * 3.5);
+  return new T.Mesh(dome, new T.MeshBasicMaterial({
+    map: texture, side: T.BackSide, fog: false, depthWrite: false,
+  }));
 }
 function kartMarker(role: "partner" | "rival") {
   const icon = document.createElement("canvas");
@@ -105,6 +133,9 @@ function kartMarker(role: "partner" | "rival") {
   return marker;
 }
 export class View {
+  private world?: World;
+  private launch?: T.Group;
+  private sky?: ReturnType<typeof sunset>;
   scene = new T.Scene();
   cam = new T.PerspectiveCamera(62, 1, 0.2, 550);
   renderer: T.WebGLRenderer;
@@ -130,6 +161,7 @@ export class View {
   private lastMap = -Infinity;
   private mapHeading: number | null = null;
   private mapPath = new Path2D();
+  private bridgePath = new Path2D();
   private mapScale = 1;
   private effects?: RaceEffects;
   private sun?: SunGates;
@@ -159,13 +191,14 @@ export class View {
         powerPreference: "high-performance",
       });
     const tank = g.cfg.game === "tanks";
-    this.scene.background = tank ? new T.Color("#17142d") : sunset(g.cfg.track);
+    this.scene.background = new T.Color("#17142d");
+    if (!tank) this.scene.add((this.sky = sunset(g.cfg.track)));
     this.scene.fog = new T.FogExp2(coasts[g.cfg.track].haze, 0.004);
     this.scene.add(new T.HemisphereLight(0xfffaff, 0x699ec4, 1.9));
     const light = new T.DirectionalLight(0xffddaa, 1.65);
     light.position.set(-80, 120, 40);
     this.scene.add(light);
-    this.cars = g.cars.map((_, i) => vehicle(i, tank));
+    this.cars = g.cars.map((c, i) => vehicle(i, tank, c.design));
     this.scene.add(...this.cars);
     const disc = new T.RingGeometry(0, 1, 24, 4);
     const shade = [],
@@ -245,6 +278,7 @@ export class View {
         radius = Math.max(radius, Math.hypot(p.x, p.z));
         if (s === 0) this.mapPath.moveTo(p.x, p.z);
         else this.mapPath.lineTo(p.x, p.z);
+        if (elevation(s, g.cfg.track) === 14) this.bridgePath.lineTo(p.x, p.z);
       }
       this.mapPath.closePath();
       this.mapScale = 132 / (radius + 12);
@@ -253,7 +287,22 @@ export class View {
   track() {
     const t = this.g.cfg.track;
     const coast = coasts[t];
-    this.scene.add(headlands(t), turnBoards(t), flotilla(t), roadside(t));
+    this.world = new World(this.scene,t);
+    this.scene.add(headlands(t), turnBoards(t), roadside(t), tunnel(t));
+    if (t < 3) this.scene.add(flotilla(t));
+    if (t === 3) {
+      const p = pose(relayMark, 0, t);
+      const strip = new T.Group();
+      for (let i = 0; i < 4; i++) box(strip, coast.rim, 20, .04, .65, 0, .13, -i * 1.6);
+      bake(strip);
+      strip.position.set(p.x, p.y, p.z);
+      strip.rotation.y = p.a;
+      this.launch = new T.Group();
+      box(this.launch, "#46ffe2", 21, .22, 4, 0, .15, 2);
+      this.launch.position.copy(strip.position);
+      this.launch.rotation.set(-.22, p.a, 0, "YXZ");
+      this.scene.add(strip, this.launch);
+    }
     box(this.scene, coast.sea, 1300, 0.1, 1300, 0, -1.65, 0);
     const disc = document.createElement("canvas");
     disc.width = disc.height = 512;
@@ -272,13 +321,26 @@ export class View {
     ctx.beginPath();
     ctx.arc(128, 128, 127, 0, Math.PI * 2);
     ctx.fill();
-    for (let i = 0; i < 7; i++) ctx.clearRect(0, 132 + i * 17, 256, 2 + i);
+    if (t === 0 || t === 5) {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.beginPath();
+      ctx.arc(174,100,107,0,Math.PI*2);
+      ctx.fill();
+    } else if (t === 3 || t === 1) {
+      for (let i = 0; i < 7; i++) ctx.clearRect(0, 132 + i * 17, 256, 2 + i);
+    } else if (t === 2) {
+      ctx.strokeStyle = coast.light;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.ellipse(128,128,220,38,-.3,0,Math.PI*2);
+      ctx.stroke();
+    }
     const texture = new T.CanvasTexture(disc);
     texture.colorSpace = T.SRGBColorSpace;
     const sun = new T.Sprite(
       new T.SpriteMaterial({ map: texture, fog: false, depthWrite: false }),
     );
-    sun.scale.setScalar(t === 2 ? 214 : 284);
+    sun.scale.setScalar([205,320,235,272,168,190][t]);
     sun.position.set(317, 46, 212);
     this.scene.add(sun);
     const road: number[] = [],
@@ -286,12 +348,12 @@ export class View {
       tints: number[] = [];
     for (let s = 0; s < length; s += 3) {
       for (const [l, r, color] of [
-        [-15, 15, ["#281e39", "#321b30", "#202647"][t]],
-        [-10.2, 10.2, ["#605574", "#745461", "#535f88"][t]],
-        [-14.75, -14.55, "#ff997b"],
+        [-15, 15, ["#281e39", "#321b30", "#202647", "#351c49", "#102f41", "#243252"][t]],
+        [-10.2, 10.2, ["#605574", "#745461", "#535f88", "#584069", "#3e6777", "#636ca0"][t]],
+        [-14.75, -14.55, coast.rim],
         [14.55, 14.75, coast.light],
-        [-11, -10, s % 12 < 6 ? "#ff7850" : "#fff0ce"],
-        [10, 11, s % 12 < 6 ? "#ff7850" : "#fff0ce"],
+        [-11, -10, s % 12 < 6 ? coast.rim : "#fff0ce"],
+        [10, 11, s % 12 < 6 ? coast.rim : "#fff0ce"],
         [-0.1, 0.1, s % 12 < 6 ? "#9683ad" : ""],
         [-9.2, -9, coast.light],
         [9, 9.2, coast.light],
@@ -310,7 +372,7 @@ export class View {
           const p = pose(i, x, t);
           road.push(
             p.x,
-            l === -15 ? -0.07 : l === -10.2 ? 0 : l === -10 ? 0.07 : 0.03,
+            p.y + (l === -15 ? -0.07 : l === -10.2 ? 0 : l === -10 ? 0.07 : 0.03),
             p.z,
           );
           tints.push(c.r, c.g, c.b);
@@ -353,7 +415,7 @@ export class View {
       blocks.setMatrixAt(n, o.matrix);
       blocks.setColorAt(n++, new T.Color(color));
     }
-    for (let i = 0; i < [86, 44, 0][t]; i++) {
+    for (let i = 0; i < [86, 44, 0, 76, 24, 12][t]; i++) {
       const a = i * 2.4,
         r = 234 + (63 * (1 + Math.sin(i * 5.3))) / 2,
         h = 9 + ((i * 17) % (t === 1 ? 36 : 25)),
@@ -377,8 +439,10 @@ export class View {
     for (let i = 0; i < length; i += 9)
       for (const x of [-15.2, 15.2]) {
         const p = pose(i, x, t);
-        add(p.x, 0.32, p.z, 0.45, 1, 0.45, "#261d3d");
-        add(p.x, 0.96, p.z, 0.46, 0.28, 0.46, x < 0 ? coast.rim : coast.light);
+        add(p.x, p.y + 0.32, p.z, 0.45, 1, 0.45, "#261d3d");
+        add(p.x, p.y + 0.96, p.z, 0.46, 0.28, 0.46, x < 0 ? coast.rim : coast.light);
+        if (p.y > 1 && Math.abs(i - 225) > 40 && i % 27 === 0)
+          add(p.x, p.y/2 - 1, p.z, 2, p.y + 2, 2, "#322345");
       }
     const gate = new T.Group();
     for (let row = 0; row < 3; row++)
@@ -387,7 +451,7 @@ export class View {
           box(gate, "#ffefcc", 1, 0.025, 1, i - 9.5, 0.09, row + 0.5);
     for (const x of [-11, 11]) {
       box(gate, "#251636", 0.7, 7, 0.8, x, 3.5, 0);
-      box(gate, "#ffb22b", 0.76, 5, 0.85, x, 3, 0);
+      box(gate, coast.rim, 0.76, 5, 0.85, x, 3, 0);
     }
     box(gate, "#18112d", 23, 2, 0.75, 0, 7, 0);
     for (let i = 0; i < 28; i++)
@@ -414,16 +478,20 @@ export class View {
       palm.material,
       Math.ceil(length / 36),
     );
+    const path = Array.from({length: length / 3}, (_,i) => point(i * 3, t));
+    const clear = (p: {x:number; z:number}, radius:number) =>
+      !path.some(q => Math.hypot(p.x-q.x, p.z-q.z) < radius);
+    palms.count = 0;
     for (let i = 0; i < length; i += 36) {
       const p = pose(i, -21, t);
+      if (t !== 0 || !clear(p, 19)) continue;
       const height = 9 + 3 * Math.sin(i);
       o.position.set(p.x, -1.7, p.z);
       o.rotation.set(0, i, 0);
       o.scale.setScalar((height + 1.7) / 10);
       o.updateMatrix();
-      palms.setMatrixAt(i / 36, o.matrix);
+      palms.setMatrixAt(palms.count++, o.matrix);
     }
-    if (t === 2) palms.count = 0;
     this.scene.add(palms);
     o.rotation.set(0, 0, 0);
     for (let i = 0; i < 800; i++) {
@@ -441,11 +509,13 @@ export class View {
           ? coast.light
           : i % 11 === 0
             ? coast.haze
-            : ["#64558a", "#8c465d", "#395695"][t],
+            : ["#64558a", "#b24642", "#395695", "#994b93", "#317b89", "#6367a8"][t],
       );
     }
     for (const [i, s] of [86, 215, 400, 550, 690].entries()) {
       const p = pose(s, 40, t);
+      if (!clear(p, 29)) continue;
+      if (t >= 3) continue;
       const prop = landmark(t);
       if (i === 1 || i === 3) prop.scale.setScalar(t === 1 ? 1.28 : 1.55);
       prop.position.set(p.x, 0, p.z);
@@ -455,14 +525,14 @@ export class View {
     for (const feature of shortcuts[t]) {
       const prop = trackFeature(feature.kind);
       const p = pose(feature.s, feature.x, t);
-      prop.position.set(p.x, 0, p.z);
+      prop.position.set(p.x, p.y, p.z);
       prop.rotation.y = p.a;
       this.scene.add(prop);
       this.effects?.gate(feature.s, feature.x, feature.kind === "portal");
       if (feature.kind === "portal") {
         const exit = trackFeature("exit");
         const q = pose(feature.s + feature.distance, feature.exit, t);
-        exit.position.set(q.x, 0, q.z);
+        exit.position.set(q.x, q.y, q.z);
         exit.rotation.y = q.a;
         this.scene.add(exit);
       }
@@ -537,12 +607,13 @@ export class View {
     }
     g.cars.forEach((c, i) => {
       const mesh = this.cars[i];
-      const p = tank ? { x: c.x, z: c.s, a: 0 } : pose(c.s, c.x, t);
+      const p = tank ? { x: c.x, y: 0, z: c.s, a: 0 } : pose(c.s, c.x, t);
+      const pitch = Math.atan((elevation(c.s - 2, t) - elevation(c.s + 2, t)) / 4);
       const air = c.flight ? clamp((g.t - c.flight.t) / flightTicks, 0, 1) : 0;
-      mesh.position.set(p.x, tank ? 0.25 : 35 * air * (1 - air), p.z);
+      mesh.position.set(p.x, tank ? 0.25 : p.y + 35 * air * (1 - air), p.z);
       mesh.rotation.y = p.a + (tank ? c.a : -c.a);
-      this.shadow.position.set(p.x, tank ? 0.28 : 0.12, p.z);
-      this.shadow.rotation.y = mesh.rotation.y;
+      this.shadow.position.set(p.x, tank ? 0.28 : p.y + 0.12, p.z);
+      this.shadow.rotation.set(tank ? 0 : pitch, mesh.rotation.y, 0, "YXZ");
       const contact = 1 - air * (1 - air) * 1.8;
       this.shadow.scale.set(1.86 * contact, 1, 2.38 * contact);
       this.shadow.updateMatrix();
@@ -551,7 +622,7 @@ export class View {
         const hot = c.boost > 0 || c.braking;
         this.shadow.position.set(
           p.x - Math.sin(mesh.rotation.y) * 1.45,
-          0.135,
+          p.y + 0.135 + Math.sin(pitch) * 1.45,
           p.z - Math.cos(mesh.rotation.y) * 1.45,
         );
         this.shadow.scale.set(1.48, 1, c.boost ? 3.8 : 1.75);
@@ -560,7 +631,7 @@ export class View {
         this.reflections!.setColorAt(
           i,
           this.glowTint
-            .set(c.braking ? "#ff3124" : c.boost ? "#ff9a37" : colors[i])
+            .set(c.braking ? "#ff3124" : c.boost ? "#ff9a37" : kartColor(c, i))
             .multiplyScalar(air ? 0 : hot ? 1 : 0.22),
         );
         const jet = mesh.children[1];
@@ -573,7 +644,8 @@ export class View {
         topper.visible = c.score >= 3;
         if (topper.visible)
           topper.rotation.z = this.motion ? 0 : Math.sin(g.t * 0.09) * 0.1;
-        mesh.rotation.x = air > 0 ? -Math.sin(air * Math.PI * 2) * 0.22 : 0;
+        mesh.rotation.order = "YXZ";
+        mesh.rotation.x = pitch - Math.sin(air * Math.PI * 2) * 0.22;
         mesh.rotation.z = -c.a * 0.11;
       }
       mesh.visible = !tank || c.stun <= 0 || Math.floor(g.t / 6) % 2 === 0;
@@ -614,23 +686,40 @@ export class View {
       const finish =
         me < 0 && !this.mode && !this.motion && g.cfg.laps * length - c.s < 35;
       const portrait = side || finish ? 0 : clamp((1 - cam.aspect) * 2, 0, 1);
+      const yaw = side || finish || this.motion ? 0 : clamp(c.a * 4, -1.35, 1.35);
       const back = pose(
           finish ? g.cfg.laps * length + 5 : c.s - (side ? -12 : 8 + portrait),
-          finish ? -12 : side ? 13 : c.x,
+          finish ? -12 : side ? 13 : c.x - yaw,
           t,
         ),
-        front = pose(c.s + (side || finish ? 0 : 9), c.x, t);
-      const airborne = this.cars[this.focus].position.y;
+        front = pose(c.s + (side || finish ? 0 : 9), c.x + yaw, t);
+      const airborne = this.cars[this.focus].position.y - elevation(c.s, t);
+      // Settle into the normal chase view before the last countdown beep.
+      const reveal = this.motion || side || finish ? 0 : clamp((-g.t - 48) / 132, 0, 1);
+      const sweep = reveal * reveal * (3 - 2 * reveal);
+      if (sweep) {
+        const grid = pose(0,0,t);
+        const side = t < 3 ? 1 : -1;
+        const introX = grid.x - 19*Math.sin(grid.a) + side*4*Math.cos(grid.a);
+        const introZ = grid.z - 19*Math.cos(grid.a) - side*4*Math.sin(grid.a);
+        back.x += (introX - back.x)*sweep;
+        back.z += (introZ - back.z)*sweep;
+        front.x += (grid.x + 14*Math.sin(grid.a) - front.x)*sweep;
+        front.z += (grid.z + 14*Math.cos(grid.a) - front.z)*sweep;
+      }
       this.mapHeading = Math.atan2(front.x - back.x, front.z - back.z);
       cam.position.set(
         back.x,
         (side || finish ? 5 : this.motion ? 4.7 : 4.2) +
           portrait * 1.6 +
-          airborne * 0.75,
+          back.y + airborne * 0.75 + 10*sweep,
         back.z,
       );
-      cam.lookAt(front.x, 1.15 - portrait * 1.25 + airborne, front.z);
+      cam.lookAt(front.x, front.y + 1.15 - portrait * 1.25 + airborne + 7*sweep, front.z);
     }
+    if (this.launch) this.launch.visible = !!g.relay && g.relay.until > g.t;
+    this.sky?.position.copy(cam.position);
+    this.world?.update(this.motion ? 0 : (g.t+180)/60);
     this.effects?.render(g);
     this.sun?.render(g, this.focus, this.cars);
     this.lanes?.render(c, g.t);
@@ -684,6 +773,17 @@ export class View {
       ctx.lineWidth = 11;
       ctx.strokeStyle = "#322b4d";
       ctx.stroke(this.mapPath);
+      if (g.cfg.track >= 3) {
+        ctx.strokeStyle = "#170f2b";
+        ctx.lineWidth = 28;
+        ctx.stroke(this.bridgePath);
+        ctx.strokeStyle = "#ffedc5";
+        ctx.lineWidth = 20;
+        ctx.stroke(this.bridgePath);
+        ctx.strokeStyle = "#322b4d";
+        ctx.lineWidth = 11;
+        ctx.stroke(this.bridgePath);
+      }
       ctx.restore();
       const p = point(0, g.cfg.track),
         flag = project(p.x, p.z);
@@ -722,7 +822,7 @@ export class View {
         ? { x: c.x * 3, z: c.s * 3, a: c.a }
         : pose(c.s, c.x, g.cfg.track);
       const dot = project(p.x, p.z);
-      ctx.fillStyle = colors[i];
+      ctx.fillStyle = kartColor(c, i);
       ctx.strokeStyle = this.focus === i ? "#fff4db" : "#201329";
       ctx.lineWidth = this.focus === i ? 3 : 2;
       ctx.beginPath();
@@ -747,8 +847,7 @@ export class View {
     this.lanes?.dispose();
     this.effects?.dispose();
     this.surface?.dispose();
-    if (this.scene.background instanceof T.Texture)
-      this.scene.background.dispose();
+    this.sky?.material.map?.dispose();
     const materials = new Set<T.Material>();
     const geometries = new Set<T.BufferGeometry>();
     this.scene.traverse((o) => {
@@ -756,7 +855,7 @@ export class View {
         o.material.map?.dispose();
         materials.add(o.material);
       }
-      if (o instanceof T.Mesh || o instanceof T.Line) {
+      if (o instanceof T.Mesh || o instanceof T.Line || o instanceof T.Points) {
         if (Array.isArray(o.material))
           o.material.forEach((m: T.Material) => materials.add(m));
         else materials.add(o.material);

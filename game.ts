@@ -1,5 +1,6 @@
 import { challenges, newSide, type Side } from "./challenges.ts";
 import { collectSun } from "./sun.ts";
+import { botDesigns, botNames, paints } from "./designs.ts";
 import {
   applyEffect,
   rewards,
@@ -17,8 +18,16 @@ export const colors = [
   "#55adff",
   "#ffb278",
 ];
-export const tracks = ["Moonlit Quay", "Ember Sound", "Glass Islands"];
-export const courseVersion = 2;
+export const circuits = [
+  { name: "Moonlit Quay", perk: "Slipstream", tip: "Cross the tunnel exit in the center lane for turbo.", tunnel: 345 },
+  { name: "Ember Sound", perk: "Afterburner", tip: "Take the left slingshot for a longer landing boost.", tunnel: 444 },
+  { name: "Glass Islands", perk: "Crystal drift", tip: "Drift through bends to charge your turbo twice as fast.", tunnel: 501 },
+  { name: "Relay Heights", perk: "Twin launch", tip: "Hold drift on the pink strip to launch. One follower can jump for 2 seconds.", tunnel: 516 },
+  { name: "Tidal Vault", perk: "Undertow", tip: "Stay between the red lights inside the tunnel. The edges drain speed.", tunnel: 342 },
+  { name: "Aurora Knot", perk: "Prism shield", tip: "Take either rift for a five-second shield against pulses.", tunnel: 735 },
+];
+export const tracks = circuits.map(c => c.name);
+export const courseVersion = 3;
 export const length = 900;
 export const clamp = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(max, n));
@@ -29,6 +38,13 @@ const layouts = [
 ];
 function rawPoint(s: number, track: number) {
   const a = (s / length) * Math.PI * 2;
+  // Mirror the two halves so the overpass and underpass meet at 1/4 and 3/4 lap.
+  if (track === 3) return { x: 155 * Math.cos(a), z: 84 * Math.sin(2 * a) };
+  if (track === 4) return { x: 74 * Math.sin(2 * a) + 13 * Math.sin(4 * a), z: -165 * Math.cos(a) };
+  if (track === 5) {
+    const u = 154 * Math.cos(a) + 10 * Math.cos(5 * a), v = 82 * Math.sin(2 * a);
+    return { x: u - v, z: u + v };
+  }
   const [width, depth, bay, sweep, rhythm] = layouts[track];
   return {
     x: width * Math.sin(a) + bay * Math.sin(rhythm * a),
@@ -66,12 +82,17 @@ export function point(s: number, track: number) {
     q = path[(i + 1) % path.length];
   return { x: p.x + (q.x - p.x) * f, z: p.z + (q.z - p.z) * f };
 }
+export function elevation(s: number, track: number) {
+  if (track < 3) return 0;
+  const d = Math.abs(((s % length + length) % length) - length / 4);
+  return 7 * (1 + Math.cos(Math.PI * clamp((d - 33) / 93, 0, 1)));
+}
 export function pose(s: number, x: number, track: number) {
   const p = point(s, track),
     q = point(s + 1, track),
     back = point(s - 1, track),
     a = Math.atan2(q.x - back.x, q.z - back.z);
-  return { x: p.x - x * Math.cos(a), z: p.z + x * Math.sin(a), a };
+  return { x: p.x - x * Math.cos(a), y: elevation(s, track), z: p.z + x * Math.sin(a), a };
 }
 export function bend(s: number, t: number) {
   let d = pose(s + 7, 0, t).a - pose(s, 0, t).a;
@@ -109,7 +130,22 @@ export const shortcuts = [
     { kind: "cannon", s: 405, x: -12, distance: 58, exit: 2 },
     { kind: "portal", s: 723, x: -11.8, distance: 45, exit: -4 },
   ],
+  [
+    { kind: "portal", s: 120, x: 12, distance: 51, exit: 3 },
+    { kind: "cannon", s: 741, x: -12, distance: 66, exit: 0 },
+  ],
+  [
+    { kind: "cannon", s: 204, x: 12, distance: 65, exit: -3 },
+    { kind: "portal", s: 333, x: -12, distance: 74, exit: 0 },
+    { kind: "cannon", s: 541, x: -12, distance: 64, exit: 4 },
+  ],
+  [
+    { kind: "portal", s: 165, x: -12, distance: 56, exit: -3 },
+    { kind: "cannon", s: 435, x: 12, distance: 68, exit: 2 },
+    { kind: "portal", s: 705, x: 12, distance: 47, exit: 3 },
+  ],
 ] as const;
+export const relayMark = 390, tunnelLength = 54;
 export const flightTicks = 54;
 export type Item = "Boost" | "Pulse" | "Shield";
 export type CueKind =
@@ -153,7 +189,7 @@ export function settings(v: any, game: Mode): Settings {
     races: game === "kart" && [3, 5].includes(v?.races) ? v.races : 1,
     vote: game === "kart" && v?.vote === true,
     lapBreaks: game === "kart" && v?.lapBreaks === true,
-    track: int("track", 2),
+    track: int("track", tracks.length - 1),
     laps: int("laps", 5, 1),
     bots: int("bots", 7),
     difficulty: int("difficulty", 2),
@@ -177,12 +213,16 @@ export function controls(v: any): Input {
   };
 }
 export type Member = {
+  design?: number;
   id: string;
   name: string;
   play: boolean;
   ready: boolean;
   bot?: boolean;
 };
+export function kartColor(member: Member, index: number) {
+  return member.design === undefined ? colors[index] : paints[member.design % 3];
+}
 export type Driver = Member & {
   run?: Run;
   side?: Side;
@@ -211,6 +251,7 @@ export type Driver = Member & {
   flight?: { t: number; s: number; x: number; distance: number; exit: number };
 };
 export type State = {
+  relay?: { owner: string; until: number; entry: number };
   cup?: Cup;
   cfg: Settings;
   t: number;
@@ -223,12 +264,13 @@ export type State = {
   cues: Cue[];
   cueId: number;
 };
-export function start(cfg: Settings, members: Member[]): State {
+export function start(cfg: Settings, members: Member[], bots = botDesigns()): State {
   const all = members.filter((m) => m.play);
   for (let i = 0; i < cfg.bots && all.length < 8; i++)
     all.push({
       id: `bot${i}`,
-      name: ["Pip", "Moss", "Echo", "Volt", "Luna", "Rook", "Koi"][i],
+      name: botNames[i],
+      design: cfg.game === "kart" ? bots[i] : undefined,
       bot: true,
       ready: true,
       play: true,
@@ -308,7 +350,7 @@ function advanceFlight(g: State, c: Driver) {
   c.a *= 0.88;
   if (age === 1) {
     c.flight = undefined;
-    c.boost = Math.max(c.boost, 34);
+    c.boost = Math.max(c.boost, g.cfg.track === 1 ? 95 : 34);
     c.immunity = Math.max(c.immunity, 32);
     cue(g, c, "land");
   }
@@ -323,7 +365,7 @@ export function drive(c: Driver, u: Input, cfg: Settings) {
   const slip = u.drift && c.v > 14 && !c.braking && !off && c.stun <= 0;
   if (slip) {
     if (Math.abs(c.steering) > 0.2)
-      c.charge = Math.min(100, c.charge + 1.6 * Math.abs(c.steering));
+      c.charge = Math.min(100, c.charge + (cfg.track === 2 ? 3.2 : 1.6) * Math.abs(c.steering));
     else c.charge = Math.max(0, c.charge - 0.35);
   } else {
     const tier = driftTier(c);
@@ -423,6 +465,25 @@ export function tick(g: State, inputs: Map<string, Input>) {
         }
       }
       const lapStart = Math.floor(c.s / length) * length;
+      const tunnel = lapStart + circuits[cfg.track].tunnel;
+      if (cfg.track === 0 && c.v >= 17 && previousS < tunnel + tunnelLength && c.s >= tunnel + tunnelLength && Math.abs(c.x) <= 3) {
+        c.boost = Math.max(c.boost, 64);
+        cue(g, c, "Boost");
+      }
+      if (cfg.track === 4 && c.s >= tunnel && c.s < tunnel + tunnelLength && Math.abs(c.x) > 6) {
+        c.v = Math.min(c.v, 24);
+        c.boost = 0;
+      }
+      const entry = lapStart + relayMark;
+      if (cfg.track === 3 && previousS < entry && c.s >= entry && c.v >= 17) {
+        const shared = g.relay && g.relay.entry === entry && g.relay.until > g.t;
+        if (shared ? g.relay!.owner !== c.id : u.drift) {
+          g.relay = shared ? undefined : { owner: c.id, until: g.t + 120, entry };
+          c.flight = { t: g.t, s: c.s, x: c.x, distance: 68, exit: 0 };
+          c.charge = 0;
+          cue(g, c, "cannon");
+        }
+      }
       for (const feature of shortcuts[cfg.track]) {
         const entry = lapStart + feature.s;
         if (
@@ -439,6 +500,7 @@ export function tick(g: State, inputs: Map<string, Input>) {
           c.x = feature.exit;
           c.a = c.steering = 0;
           c.warp++;
+          if (cfg.track === 5) c.shield = 300;
           c.boost = Math.max(c.boost, 52);
           c.immunity = Math.max(c.immunity, 48);
           cue(g, c, "arrive");

@@ -16,6 +16,9 @@ export const sunGates = [
     { s: 288, x: -5 },
     { s: 600, x: 5 },
   ],
+  [{ s: 74, x: 0 }, { s: 255, x: 5 }, { s: 620, x: -5 }],
+  [{ s: 108, x: 5 }, { s: 451, x: -5 }, { s: 735, x: 0 }],
+  [{ s: 94, x: -5 }, { s: 366, x: 5 }, { s: 595, x: 0 }],
 ];
 
 export function collectSun(

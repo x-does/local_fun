@@ -1,5 +1,8 @@
 import {
   clamp,
+  circuits,
+  relayMark,
+  tunnelLength,
   driftGold,
   driftReady,
   driftTier,
@@ -131,6 +134,7 @@ export function raceHud(
   }
 
   const lapS = ((car.s % length) + length) % length;
+  stage.style.setProperty("--lap-fill", `${car.finish ? 100 : car.s < 0 ? 0 : lapS / length * 100}%`);
   const upcoming =
     player &&
     !car.finish &&
@@ -145,8 +149,23 @@ export function raceHud(
     sunGates[g.cfg.track].find(
       ({ s }, i) => !((car.sun ?? 0) & (1 << i)) && s > lapS && s - lapS <= 62,
     );
-  route.hidden = !upcoming && !gate;
-  if (gate && !upcoming) {
+  const { tunnel, perk } = circuits[g.cfg.track];
+  const driving = player && !car.finish && !car.flight && g.t >= 45;
+  const relay = driving && g.cfg.track === 3 && lapS >= relayMark - 65 && lapS < relayMark;
+  const inside = driving && (g.cfg.track === 0 || g.cfg.track === 4) && lapS > tunnel - 30 && lapS < tunnel + tunnelLength;
+  route.hidden = !upcoming && !gate && !relay && !inside;
+  if (relay) {
+    const open = g.relay && g.relay.until > g.t && g.relay.entry === Math.floor(car.s / length) * length + relayMark;
+    route.dataset.kind = open ? "portal" : "relay";
+    setText(routeIcon, "⇈");
+    setText(routeTitle, open ? "Ramp open" : perk);
+    setText(routeDetail, `${open ? "Drive through" : "Hold drift"} · ${Math.ceil(relayMark - lapS)} m`);
+  } else if (inside && !upcoming) {
+    route.dataset.kind = g.cfg.track === 4 ? "danger" : "portal";
+    setText(routeIcon, "⇥⇤");
+    setText(routeTitle, perk);
+    setText(routeDetail, g.cfg.track === 4 ? "Avoid red edges" : "Exit in center for turbo");
+  } else if (gate && !upcoming) {
     route.dataset.kind = "sun";
     setText(routeIcon, "☀");
     setText(routeTitle, `Sun Run · ${suns(car.sun)}/3`);

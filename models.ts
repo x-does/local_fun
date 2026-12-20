@@ -1,6 +1,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { colors } from "./game.ts";
+import { helmets, paints, parts, visors } from "./designs.ts";
 import workshop from "./assets/workshop.json";
 
 // Flatten Blender's material batches to one flat-shaded mesh, tinting the
@@ -9,7 +10,14 @@ export function model(
   name: keyof typeof workshop,
   paint = colors[0],
   driver = 0,
+  design?: number,
 ) {
+  const [body, spoiler, pattern, helmet, visor, gear] = parts(design ?? 0);
+  const custom = name === "kart" && design !== undefined;
+  const wingStyle = custom ? [0, 1, 3][spoiler] : driver % 4;
+  const shell = new T.Color(helmets[helmet]);
+  const lens = new T.Color(visors[visor]);
+  if (custom) paint = paints[body];
   const positions: number[] = [],
     tints: number[] = [];
   for (const [material, [points, indices]] of Object.entries(workshop[name])) {
@@ -22,20 +30,36 @@ export function model(
       // Vary the whole wing assembly, including its end caps and stripe.
       const wing =
         name === "kart" && z < -0.8 && y > 0.93 && Math.abs(x) <= 1.18;
-      const tip = wing ? Math.abs(x) * [0, 0.18, -0.11, 0.26][driver % 4] : 0;
+      const tip = wing ? Math.abs(x) * [0, 0.18, -0.11, 0.36][wingStyle] : 0;
       positions.push(
         x,
         y + tip,
-        z + (wing && driver % 2 ? Math.abs(x) * 0.18 : 0),
+        z + (wing && wingStyle % 2 ? Math.abs(x) * 0.18 : 0),
       );
-      tints.push(color.r, color.g, color.b);
+      const tint = custom && y > 1 && Math.abs(z) < 0.7
+        ? material === "paint" ? shell : material === "16254a" || material === "ffb439" ? lens : color
+        : color;
+      tints.push(tint.r, tint.g, tint.b);
     }
   }
   if (name === "kart") {
     // Conform the racing stripes to the helmet and side pods, in the same
     // mesh as the paint so that a full grid costs no extra draw calls.
-    const accent = new T.Color(driver % 2 ? "#201634" : "#fff0bf");
-    const stripes = 1 + (driver % 4);
+    const accent = new T.Color(custom ? ["#241538", "#fff6bb", "#251836"][pattern] : driver % 2 ? "#201634" : "#fff0bf");
+    const stripes = 1 + (custom ? pattern : driver % 4);
+    if (custom && gear) {
+      // Low-poly ears or a swept crest, merged into the existing kart draw.
+      const crests = gear === 1 ? [-0.36, 0.36] : [0];
+      for (const x of crests) {
+        const w = gear === 1 ? 0.19 : 0.09, d = gear === 1 ? 0.13 : 0.46;
+        const base = [[x-w,1.88,-d],[x-w,1.88,d],[x+w,1.88,d],[x+w,1.88,-d]];
+        for (let i=0; i<4; i++) {
+          positions.push(...base[i], ...base[(i+1)%4], x*1.35, 2.53, gear === 1 ? 0 : -0.33);
+          const tint = i % 2 ? lens : shell;
+          for (let j=0; j<3; j++) tints.push(tint.r,tint.g,tint.b);
+        }
+      }
+    }
     for (let j = 0; j < stripes; j++) {
       const offset = (j - (stripes - 1) / 2) * 0.16;
       for (let k = 0; k < 12; k++) {
@@ -128,9 +152,9 @@ export function box(
   parent.add(mesh);
   return mesh;
 }
-export function vehicle(i: number, tank: boolean) {
+export function vehicle(i: number, tank: boolean, design?: number) {
   const car = new T.Group();
-  car.add(model(tank ? "tank" : "kart", colors[i], i));
+  car.add(model(tank ? "tank" : "kart", colors[i], i, design));
   if (!tank) {
     const exhaust = new T.Group();
     exhaust.position.set(0, 0.39, -1.74);

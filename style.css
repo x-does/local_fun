@@ -455,12 +455,39 @@ body[data-circuit="1"] {
   --coast: #ffa170;
   --haze: #823249;
 }
-#track label:last-child,
+#track label:nth-child(3),
 body[data-circuit="2"] {
   --coast: #b6baff;
   --haze: #373889;
 }
+#track label:nth-child(4), body[data-circuit="3"] { --coast: #ff91cf; --haze: #862965; }
+#track label:nth-child(5), body[data-circuit="4"] { --coast: #54ffe1; --haze: #136065; }
+#track label:nth-child(6), body[data-circuit="5"] { --coast: #baff88; --haze: #394b83; }
+#track {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#track label:focus-within { outline: 2px solid var(--coast); }
+#trackTip { min-height: 2.4em; margin: 8px 0 0; line-height: 1.2; }
+#briefing {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  border-radius: 12px;
+  background: linear-gradient(110deg, var(--haze), #1a112b 65%);
+  color: var(--coast);
+  text-align: left;
+}
+#briefing svg { width: 68px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 16; }
+#briefing circle { fill: #fff3cb; stroke: #1a112b; stroke-width: 8; }
+#briefing p { color: #fff1df; margin: 3px 0 0; line-height: 1.2; }
+#worldMusic { display: block; margin-top: 6px; color: var(--coast); font: 700 13px var(--sign); letter-spacing: .07em; }
 #track label {
+  min-width: 0;
+  padding: 6px 2px 9px;
+  font-size: clamp(13px, 3.4vw, 17px);
   background:
     radial-gradient(ellipse at 50% 0, var(--haze), transparent 78%), #161126;
   color: #fff3e2;
@@ -483,6 +510,7 @@ body[data-circuit="2"] {
   pointer-events: none;
 }
 #track svg {
+  height: 44px;
   stroke: var(--coast);
   stroke-linejoin: round;
   filter: drop-shadow(0 3px 1px #0e0a28);
@@ -1412,6 +1440,8 @@ body:not(.tank) #stage[data-effect="boost"]::before {
 #route[data-kind="cannon"] {
   --cue: #ffd278;
 }
+#route[data-kind="relay"] { --cue: #ff91cf; }
+#route[data-kind="danger"] { --cue: #ff8195; }
 #sunResult,
 #sunCount {
   color: #ffd278;

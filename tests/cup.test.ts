@@ -45,7 +45,7 @@ test("TV host can open a poll; only current drivers vote, once each, and a new t
   for (const id of ["late", "tv", "unknown"]) send(id, "pick", pick);
   send("a", "pick", { ...pick, version: p.version - 1 });
   send("b", "pick", { ...pick, target: "late" });
-  send("a", "pick", { ...pick, track: 3 });
+  send("a", "pick", { ...pick, track: 6 });
   send("c", "pick", { ...pick, effect: "hacked" });
   assert.deepEqual(p.picks, {});
   send("a", "pick", pick);
@@ -73,6 +73,15 @@ test("TV host can open a poll; only current drivers vote, once each, and a new t
   assert(!room.cup!.pause);
   send("tv", "again");
   assert(!room.cup && !room.game);
+});
+test("host can pick the sixth circuit and rotate back to the first", () => {
+  const {room, send, finish} = party();
+  finish();
+  send("tv", "pick", {track:5, effect:"none", target:""});
+  send("tv", "next");
+  assert.equal(room.cfg.track, 5);
+  finish();
+  assert.equal(room.cup!.pause!.result.track, 0);
 });
 test("timed lap poll freezes positions and time, resumes with a single penalty, protects repeat targets", (t) => {
   let now = 1000;

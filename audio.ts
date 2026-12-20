@@ -1,4 +1,4 @@
-import { type CueKind, type State } from "./game.ts";
+import { circuits, length, tunnelLength, type CueKind, type State } from "./game.ts";
 
 type Tone = [
   from: number,
@@ -71,13 +71,28 @@ const chords = [
   [41, 48, 57, 60, 64],
   [48, 55, 59, 64, 67],
   [43, 50, 59, 62, 69],
+  [38, 45, 53, 60, 65],
+  [40, 47, 56, 62, 67],
+  [46, 53, 57, 62, 65],
+  [43, 50, 55, 60, 65],
 ];
-const themes = [
-  { bpm: 116, key: 0, order: [0, 1, 2, 3, 0, 1, 3, 2] },
-  { bpm: 132, key: -2, order: [0, 3, 1, 3, 0, 2, 1, 3] },
-  { bpm: 124, key: 3, order: [1, 2, 0, 3, 1, 2, 3, 0] },
-  { bpm: 106, key: -5, order: [0, 0, 3, 1, 0, 3, 0, 3] },
-];
+// Two-bar call and response. Each pair is a sixteenth-note slot and chord tone.
+export const themes = [
+  { title:"Pier Lights", bpm:112, key:0, order:[1,3,2,0,1,4,7,3], wave:"triangle",
+    kick:[0,4,8,12], bass:[0,3,6,8,11,14], hook:[[0,2],[3,3],[6,4],[10,3],[14,2],[17,3],[20,4],[23,3],[26,1]], air:740 },
+  { title:"Redline Foundry", bpm:142, key:-2, order:[0,0,6,5,0,4,6,5], wave:"sawtooth",
+    kick:[0,3,6,8,10,14], bass:[0,2,3,6,8,10,12,14], hook:[[0,1],[2,1],[6,2],[7,1],[10,3],[12,2],[16,1],[19,2],[22,3],[26,4],[30,2]], air:185 },
+  { title:"Refraction", bpm:122, key:3, order:[1,2,0,7,4,1,3,2], wave:"sine",
+    kick:[0,6,8,12], bass:[0,6,10,14], hook:[[0,2],[2,3],[4,4],[6,3],[9,1],[12,3],[14,4],[16,3],[18,4],[20,3],[22,2],[25,4],[29,3]], air:2400 },
+  { title:"Signal Rush", bpm:156, key:2, order:[4,0,1,3,4,0,6,7], wave:"square",
+    kick:[0,6,10,13], bass:[0,1,5,7,10,11,14], hook:[[0,3],[1,4],[4,3],[7,2],[9,3],[12,1],[14,3],[16,4],[18,3],[21,2],[23,1],[26,2],[29,4],[31,3]], air:1120 },
+  { title:"Below the Lock", bpm:98, key:-3, order:[4,7,0,4,6,1,7,5], wave:"triangle",
+    kick:[0,7,10], bass:[0,5,7,10,13], hook:[[0,1],[5,3],[7,2],[11,1],[16,2],[19,3],[23,4],[28,2]], air:390 },
+  { title:"Polar Orbit", bpm:128, key:5, order:[2,7,1,4,0,3,1,7], wave:"sine",
+    kick:[0,4,8,12,15], bass:[2,6,10,14], hook:[[0,4],[4,3],[7,2],[10,3],[13,4],[16,2],[20,4],[24,3],[27,1],[30,2]], air:1650 },
+  { title:"Basin Blitz", bpm:106, key:-5, order:[0,0,3,1,0,3,0,3], wave:"triangle",
+    kick:[0,4,8,12], bass:[0,3,6,8,11,14], hook:[[0,2],[3,3],[7,4],[10,3],[14,2],[16,4],[19,3],[23,2],[26,1],[30,3]], air:0 },
+] satisfies {title:string; bpm:number; key:number; order:number[]; wave:OscillatorType; kick:number[]; bass:number[]; hook:number[][]; air:number}[];
 
 export class Soundtrack {
   private fx: GainNode;
@@ -85,6 +100,9 @@ export class Soundtrack {
   private noise: AudioBuffer;
   private motor: OscillatorNode;
   private rev: GainNode;
+  private air: GainNode;
+  private wind: BiquadFilterNode;
+  private intro = false;
   private next = 0;
   private step = 0;
   private theme = -1;
@@ -101,6 +119,15 @@ export class Soundtrack {
     this.noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const breeze = audio.createBufferSource();
+    breeze.buffer = this.noise;
+    breeze.loop = true;
+    this.wind = audio.createBiquadFilter();
+    this.wind.type = "bandpass";
+    this.air = audio.createGain();
+    this.air.gain.value = 0;
+    breeze.connect(this.wind).connect(this.air).connect(this.fx);
+    breeze.start();
     this.motor = audio.createOscillator();
     this.motor.setPeriodicWave(
       audio.createPeriodicWave(
@@ -186,7 +213,7 @@ export class Soundtrack {
   }
 
   private arrange(theme: number, time: number, step: number) {
-    const { order, key, bpm } = themes[theme];
+    const { order, key, bpm, wave, hook, kick, bass } = themes[theme];
     const bar = Math.floor(step / 16) % 8,
       beat = step % 16,
       unit = 15 / bpm;
@@ -194,13 +221,13 @@ export class Soundtrack {
     const note = (degree: number, octave = 0) =>
       pitch(chord[degree] + key + 12 * octave);
     const bus = this.music;
-    if (beat % 4 === 0 || (bar % 2 && beat === 14))
-      this.voice(bus, time, 0.29, 0.31, 156, 43);
-    if (beat % 8 === 4) {
+    if (!this.intro && kick.includes(beat))
+      this.voice(bus, time, theme === 4 ? .49 : .29, .31, theme === 1 ? 210 : 156, 43);
+    if (!this.intro && (theme === 4 ? beat === 8 : beat % 8 === 4)) {
       this.voice(bus, time, 0.18, 0.18, 3500, 1200, "noise");
       this.voice(bus, time, 0.14, 0.12, 205, 127, "triangle");
     }
-    if (beat % 2 || (bar === 7 && beat >= 12))
+    if (!this.intro && (beat % (theme === 4 ? 4 : 2) === 1 || (bar === 7 && beat >= 12)))
       this.voice(
         bus,
         time,
@@ -210,21 +237,24 @@ export class Soundtrack {
         5700,
         "noise",
       );
-    if ([0, 3, 6, 8, 11, 14].includes(beat)) {
-      const bass = note(beat === 6 || beat === 14 ? 1 : 0, -1);
-      this.voice(bus, time, unit * 3.4, 0.29, bass, bass, "triangle");
+    if (!this.intro && bass.includes(beat)) {
+      const root = note(beat === 6 || beat === 14 ? 1 : 0, -1);
+      this.voice(bus, time, unit * (theme === 4 ? 7 : 3.4), .29, root, root, theme === 4 ? "sine" : "triangle");
     }
-    if (beat === 2 || beat === 10)
+    if (beat === 0 || beat === 10)
       for (const degree of [2, 3, 4]) {
         const f = note(degree);
-        this.voice(bus, time, unit * 10, 0.066, f, f * 1.003, "triangle");
+        this.voice(bus, time, unit * (theme === 5 ? 20 : 10), 0.066, f, f * 1.003, "triangle");
       }
-    const motif = bar % 2 ? [4, 3, 2, 1, 3] : [2, 3, 4, 3, 2];
-    const slot = [0, 3, 7, 10, 14].indexOf(beat);
-    if (slot >= 0 && (bar >= 2 || beat < 8)) {
-      const lead = note(motif[slot], theme === 3 ? 0 : 1);
-      this.voice(bus, time, unit * 4, 0.105, lead, lead, "triangle");
-      this.voice(bus, time + unit * 3, unit * 3, 0.033, lead);
+    const hit = hook.find(([slot]) => slot === step % 32);
+    if (hit) {
+      const lead = note(hit[1], [1,4,6].includes(theme) ? 0 : 1);
+      const bright = wave === "square" || wave === "sawtooth";
+      this.voice(bus,time,unit*(bright ? 2 : 5),bright ? .052 : .11,lead,lead,wave);
+      this.voice(bus,time+unit*3,unit*4,.033,lead);
+      if (theme === 2 || theme === 5)
+        this.voice(bus,time,unit*(theme === 2 ? 2 : 8),.042,lead*(theme === 2 ? 2.01 : .5));
+      if (bar >= 4) this.voice(bus,time,unit*4,.032,note(hit[1] === 4 ? 2 : 4));
     }
   }
 
@@ -243,12 +273,18 @@ export class Soundtrack {
       if (this.theme !== -1) {
         this.music.gain.setTargetAtTime(0, now, 0.04);
         this.rev.gain.setTargetAtTime(0, now, 0.025);
+        this.air.gain.setTargetAtTime(0, now, .05);
         this.theme = -1;
       }
       return;
     }
     const tank = g.cfg.game === "tanks",
-      theme = tank ? 3 : g.cfg.track;
+      theme = tank ? 6 : g.cfg.track;
+    if (this.intro !== (g.t < 0 && !tank)) {
+      this.intro = g.t < 0 && !tank;
+      this.step = 0;
+      this.next = now + .015;
+    }
     if (theme !== this.theme || this.next < now) {
       if (theme !== this.theme) {
         this.step = 0;
@@ -257,7 +293,10 @@ export class Soundtrack {
       this.theme = theme;
       this.next = now + 0.018;
     }
-    this.music.gain.setTargetAtTime(music, now, 0.025);
+    const s = (c.s + length) % length;
+    const tunnel = circuits[g.cfg.track].tunnel;
+    const inside = !tank && s >= tunnel && s < tunnel + tunnelLength;
+    this.music.gain.setTargetAtTime(music * (this.intro ? .68 : inside ? .8 : 1), now, .05);
     // Audio-clock scheduling keeps the groove independent of render FPS.
     while (this.next < now + 0.15) {
       if (music) this.arrange(theme, this.next, this.step);
@@ -265,6 +304,8 @@ export class Soundtrack {
       this.step++;
     }
     const speed = Math.min(1, Math.abs(c.v) / (tank ? 0.24 : 50));
+    this.wind.frequency.setTargetAtTime(inside ? 255 : themes[theme].air * (1 + speed*.45),now,.12);
+    this.air.gain.setTargetAtTime(tank ? 0 : (.035 + speed*.045 + .014*Math.sin(now*1.6)) * (inside ? 2 : 1),now,.1);
     this.motor.frequency.setTargetAtTime(
       tank ? 39 + speed * 27 : 53 + speed * 119 + (c.boost ? 36 : 0),
       now,

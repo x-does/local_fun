@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { settings, start, tick, controls, ranking, shoulder } from "../game.ts";
 import { Room } from "../room.ts";
-test("three circuits finish with seven bots and a driver; no off-track escapes", () => {
-  for (let track = 0; track < 3; track++) {
+test("six circuits finish with seven bots and a driver; no off-track escapes", () => {
+  for (let track = 0; track < 6; track++) {
     const g = start(
       settings({ track, laps: 3, bots: 7, chaos: true }, "kart"),
       [{ name: "Player", id: "1", ready: true, play: true }],

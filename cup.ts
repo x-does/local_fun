@@ -1,4 +1,4 @@
-import type { Driver, State } from "./game.ts";
+import { tracks, type Driver, type State } from "./game.ts";
 import { linkTicks } from "./challenges.ts";
 
 export const tiles = [315, 525, 830];
@@ -177,7 +177,7 @@ export function validPick(p: Choice, targets: string[]) {
     p &&
     Number.isInteger(p.track) &&
     p.track >= 0 &&
-    p.track < 3 &&
+    p.track < tracks.length &&
     typeof p.effect === "string" &&
     Object.hasOwn(effects, p.effect) &&
     (p.effect === "none" ? p.target === "" : targets.includes(p.target))

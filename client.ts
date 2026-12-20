@@ -2,9 +2,11 @@ import QR from "qrcode";
 import "@fontsource/barlow-condensed/latin-700.css";
 import "@fontsource/archivo-black/latin-400.css";
 import { Network } from "./net.ts";
+import { garage, savedDesign } from "./garage.ts";
+import { botDesigns, validDesign } from "./designs.ts";
 import { View } from "./view.ts";
 import { Motion } from "./motion.ts";
-import { Soundtrack } from "./audio.ts";
+import { Soundtrack, themes } from "./audio.ts";
 import { raceHud, resetRaceHud } from "./race-hud.ts";
 import { pitUpdate, pitClose } from "./pit-ui.ts";
 import { suns } from "./sun.ts";
@@ -12,13 +14,14 @@ import { closeBreak, cupHud, showBreak } from "./cup-ui.ts";
 import { duelTicks, linkTicks, paceDistance } from "./challenges.ts";
 import {
   clamp,
-  colors,
+  kartColor,
   courseVersion,
   driftTier,
   length,
   point,
   ranking,
   tracks,
+  circuits,
   type Member,
   type State,
 } from "./game.ts";
@@ -154,11 +157,15 @@ tracks.forEach((v, i) => {
   );
   svg.setAttribute("aria-hidden", "true");
   const flag = document.createElementNS(svg.namespaceURI, "circle");
-  flag.setAttribute("cx", "0");
+  flag.setAttribute("cx", String(point(0, i).x));
   flag.setAttribute("cy", String(point(0, i).z));
   flag.setAttribute("r", "23");
   svg.append(path, flag);
   label.append(radio, svg, v);
+  const { perk, tip } = circuits[i];
+  const describe = () => text("trackTip", `${perk} · ${tip}`);
+  radio.onchange = describe;
+  if (radio.checked) describe();
   $("track").append(label);
 });
 apply();
@@ -351,7 +358,23 @@ function sendControls() {
 }
 setInterval(sendControls, 33);
 let quick = false;
+let syncedDesign = false;
+const botKey = (i: number) => `pref:kart-bot-${i}`;
+function preferredBots() {
+  return botDesigns().map((fallback, i) => {
+    const raw = local.getItem(botKey(i));
+    return raw !== null && validDesign(+raw) ? +raw : fallback;
+  });
+}
+function saveLook(code: number, bot?: number) {
+  if (bot !== undefined) local.setItem(botKey(bot), String(code));
+  if (!$("lobby").hidden) net.send({ type: "design", code, bot });
+}
+show("garageHome", !tank);
+click("garageHome", () => garage(savedDesign() ?? 0, preferredBots(), saveLook));
 function connect(m: any) {
+  syncedDesign = false;
+  show("garageLobby", false);
   net?.stop();
   net = new Network(event);
   show("intro", false);
@@ -499,6 +522,18 @@ function event(m: any) {
     case "room": {
       if (m.round < round || (state && !m.active && m.round === round)) return;
       advanceRound(m.round);
+      if (!tank && !m.active) {
+        const index = m.cfg.track;
+        const course = circuits[index];
+        document.body.dataset.circuit = String(index);
+        const briefing = $("briefing");
+        briefing.querySelector("svg")?.remove();
+        briefing.prepend(document.querySelectorAll("#track svg")[index].cloneNode(true));
+        text("perk", `${course.name} · ${course.perk}`);
+        text("driveTip", course.tip);
+        text("worldMusic", `♫ ${themes[index].title} · ${themes[index].bpm} BPM`);
+        show("briefing");
+      }
       owner = m.owner === net.id;
       const people = m.people as Member[],
         me = people.find((p) => p.id === net.id);
@@ -507,6 +542,26 @@ function event(m: any) {
       text("roster", "");
       const drivers = people.filter((p) => p.play),
         bots = Math.min(8 - drivers.length, m.cfg.bots);
+      show("garageLobby", !tank && !!me && !m.active);
+      if (!tank && me && !m.active) {
+        const index = Math.max(0, drivers.indexOf(me));
+        click("garageLobby", () => garage(me.design ?? savedDesign() ?? index % 3,
+          owner ? m.designs.slice(0, bots) : [], saveLook));
+        // The LAN host receives its own room update synchronously. Queue saves
+        // before Quick Play's start, once per connection, to avoid re-entry.
+        if (!syncedDesign) {
+          syncedDesign = true;
+          const mine = savedDesign();
+          const connection = net;
+          queueMicrotask(() => {
+            if (net !== connection) return;
+            if (mine !== undefined && me.design !== mine) net.send({ type: "design", code: mine });
+            if (owner) preferredBots().slice(0, m.cfg.bots).forEach((code, bot) => {
+              if (m.designs[bot] !== code) net.send({ type: "design", code, bot });
+            });
+          });
+        }
+      }
       const waiting = drivers.filter((p) => p.id !== m.owner && !p.ready);
       text(
         "capacity",
@@ -557,7 +612,7 @@ function event(m: any) {
             (m.trophies?.[p.id] ? ` · 🏆 ${m.trophies[p.id]}` : ""),
           (!p.play ? "TV · " : "") +
             (p.id === m.owner ? "Host" : p.ready ? "Ready" : "Waiting"),
-          colors[drivers.indexOf(p)],
+          kartColor(p, drivers.indexOf(p)),
         );
       show("role", !!me);
       $("role").disabled = full;
@@ -592,6 +647,7 @@ function event(m: any) {
       if (!g || (state && g.t < state.t)) return;
       if ((g.cup?.stage ?? 0) < (state?.cup?.stage ?? 0)) return;
       if (!state) {
+        dialog("garage").close();
         pitClose();
         dialog("settings").close();
         show("lineGame", false);
@@ -675,7 +731,7 @@ function event(m: any) {
         text("podium", "");
         order.slice(0, 3).forEach((c, i) => {
           if (tank || c.finish)
-            row("podium", c.name, `#${i + 1}`, colors[g.cars.indexOf(c)]);
+            row("podium", c.name, `#${i + 1}`, kartColor(c, g.cars.indexOf(c)));
         });
         text(
           "reminder",
@@ -717,7 +773,7 @@ function event(m: any) {
               : c.finish
                 ? `★ ${c.score} · ${(c.finish / 60).toFixed(2)}s`
                 : "DNF",
-            colors[g.cars.indexOf(c)],
+            kartColor(c, g.cars.indexOf(c)),
           ),
         );
         show("again", owner);
@@ -854,7 +910,7 @@ function frame(now: number) {
       : c.finish
         ? "Finished · " + (c.finish / 60).toFixed(2) + "s"
         : g.t < 0
-          ? tracks[g.cfg.track]
+          ? +$("music").value ? `♫ ${themes[g.cfg.track].title}` : tracks[g.cfg.track]
           : c.stun > 0
             ? g.t < (c.run?.slowedUntil ?? 0)
               ? "Heavy start"
@@ -896,7 +952,7 @@ function frame(now: number) {
     );
     text("feedback", feedback);
     text("driver", c.name);
-    $("place").style.color = colors[view.focus];
+    $("place").style.color = kartColor(g.cars[view.focus], view.focus);
     text("item", c.item || "Empty");
     $("item").classList.toggle("loaded", !!c.item);
     if (!tank)

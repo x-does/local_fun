@@ -1,0 +1,35 @@
+.identity label { margin: 0; font: inherit; }
+.identity input { min-width: 0; flex: 1; }
+#garageHome, #garageLobby {
+  color: #83ffea;
+  border: 1px solid #6be4db70;
+  background: #19333e;
+  font-size: 17px;
+  padding: 6px 12px;
+  min-height: 44px;
+}
+#garage { width: min(460px, 96vw); padding: clamp(12px, 3vw, 22px); }
+.garageBar { display: flex; align-items: center; gap: 8px; }
+#garageTitle { margin-right: auto; font: 700 26px var(--sign); text-transform: uppercase; }
+#garageSeat { width: auto; max-width: 49%; margin: 0; }
+#garage button { font: 700 clamp(15px, 4vw, 18px) var(--sign); min-height: 44px; margin: 0; padding: 6px; }
+#garageCancel, #rotateKart { width: 44px; }
+#garageTabs button, #saveLook { flex: 1; }
+#shuffleLook { flex: .5; }
+#garage button[aria-pressed=true] { border-color: #87ffee; background: #1b424c; color: #acfff0; box-shadow: inset 0 -3px #68e9d8; }
+.turntable {
+  position: relative;
+  border-radius: 14px;
+  margin: 10px 0;
+  background: radial-gradient(ellipse 42% 10% at 50% 81%, #08071abc, transparent), radial-gradient(ellipse at 50% 85%, #985282, #382451 68%, #171329);
+}
+#garageModel { display: block; width: 100%; height: clamp(136px, 25dvh, 214px); }
+#garage #rotateKart { position: absolute; right: 8px; bottom: 8px; font-size: 25px; border-radius: 50%; }
+#garageOptions { margin: 12px 0 16px; }
+#garage fieldset { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 0; margin: 8px 0; }
+#garage legend { font: 700 13px var(--sign); letter-spacing: .12em; color: #ffcb82; margin-bottom: 4px; text-transform: uppercase; }
+#garageOptions button[style]::before { content: ""; display: inline-block; width: 10px; height: 10px; background: var(--chip); border-radius: 50%; margin-right: 5px; }
+@media (max-width: 420px) {
+  .identity { gap: 6px; }
+  #garageHome { padding-inline: 8px; }
+}

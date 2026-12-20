@@ -25,6 +25,10 @@ Steer over the coral, mint or violet road lights to mark one dot per row. Comple
 
 `node --import tsx tests/cup-browser.ts` runs a three-race series with a TV host and phone driver. Set `LAN=1` for WebRTC, `LAP=1` for lap break coverage, or `KART_URL` to change the fixture.
 
+## Night Circuit courses
+
+All six circuits have a tunnel, shoulder rifts and slingshot jumps. Moonlit Quay rewards a centered tunnel exit, Ember Sound extends landing turbo and Glass Islands doubles drift charge. The three crossover circuits take you over a bridge, then underneath on the return leg. On Relay Heights, hold drift at speed across the pink strip to launch and leave a ramp for one follower for two seconds. Tidal Vault slows drivers outside the tunnel’s red lines; take the left rift to bypass it. Aurora Knot gives five seconds of shield after either rift.
+
 ## Night Circuit party games
 
 Open **Pit arcade** on the starting grid. One table is shared by the room. Race drivers can take seats; everyone else can watch. Close the dialog to ready up without giving up a seat. The table clears when someone leaves their seat, after 60 seconds of inactivity, or as soon as the race starts.
@@ -42,7 +46,7 @@ During a race, stay close to the teal-marked kart at speed for two seconds to ea
 
 ## Checks
 
-- `SHOTS=/tmp node --import tsx tests/scenery.ts` captures the start grid, all three circuits, sections of the first lap, setup and touch layouts on the guest fixture at port 13200. Set `KART_URL` to check a different guest instance. Use a dedicated existing output directory; captures replace files of the same name.
+- `SHOTS=/tmp node --import tsx tests/scenery.ts` captures the start grid, all six circuits, sections of the first lap, setup and touch layouts on the guest fixture at port 13200. Set `KART_URL` to check a different guest instance. Use a dedicated existing output directory; captures replace files of the same name.
 - `npm test` runs deterministic simulation and room checks. `npm run build` includes strict TypeScript checks.
 - `node --import tsx tests/pit-browser.ts` and `node --import tsx tests/extra-pit.ts` exercise the six games. Set `PIT_LAN=1` for the extra suite over WebRTC. Defaults to the Nginx fixture below; override `KART_URL` for guest-only testing.
 - Run a guest Kart instance on `127.0.0.1:13200` and use `node --import tsx tests/touch.ts` to check mobile-sized touch targets. This emulates touch in Chromium; it does not measure phone GPU performance.

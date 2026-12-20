@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   flightTicks,
+  circuits,
+  relayMark,
+  tunnelLength,
   idle,
   length,
   mapVector,
@@ -89,7 +92,7 @@ test("missing a crate, carrying an item, and competitive mode leave crates alone
   assert.deepEqual(race(0, false).boxes, []);
 });
 
-test("rift gates and slingshots take the correct shoulder on all three circuits", () => {
+test("rift gates and slingshots take the correct shoulder on every circuit", () => {
   for (const [track, features] of shortcuts.entries()) {
     for (const feature of features) {
       const g = race(track);
@@ -102,6 +105,7 @@ test("rift gates and slingshots take the correct shoulder on all three circuits"
       tick(g, new Map());
       if (feature.kind === "portal") {
         assert.equal(a.warp, 1);
+        assert.equal(a.shield, track === 5 ? 300 : 0);
         assert(a.s > feature.s + feature.distance);
         assert.equal(a.x, feature.exit);
         assert.deepEqual(
@@ -116,11 +120,58 @@ test("rift gates and slingshots take the correct shoulder on all three circuits"
         assert.equal(a.s, flight.s + feature.distance);
         assert.equal(a.x, feature.exit);
         assert(a.boost > 0);
+        assert.equal(a.boost, track === 1 ? 95 : 34);
         assert(g.cues.some((cue) => cue.kind === "land"));
       }
       assert.equal(a.finish, 0);
     }
   }
+});
+
+test("crossovers separate the road decks and keep the grid level", () => {
+  for (const track of [3, 4, 5]) {
+    const upper = pose(225, 0, track), lower = pose(675, 0, track);
+    assert(Math.hypot(upper.x - lower.x, upper.z - lower.z) < .01);
+    assert(upper.y - lower.y > 12);
+    assert.equal(pose(-10, 0, track).y, 0);
+    for (let s = 0; s < length; s++)
+      assert(Math.abs(pose(s, 0, track).y - pose(s+1, 0, track).y) < .25);
+  }
+});
+
+test("relay jumps admit one following kart and expire after two seconds", () => {
+  for (const delay of [1, 119, 120]) {
+    const g = race(3, false);
+    const [a, b] = g.cars;
+    approach(a, relayMark, 0);
+    tick(g, new Map([[a.id, { ...idle, drift:true }]]));
+    assert(a.flight);
+    g.t += delay - 1;
+    approach(b, relayMark, 3);
+    tick(g, new Map());
+    assert.equal(!!b.flight, delay < 120);
+    if (b.flight) assert.equal(g.relay, undefined);
+  }
+});
+
+test("center turbo, undertow and crystal drift reward different lines", () => {
+  for (const track of [0, 4]) {
+    const g = race(track), [a,b] = g.cars;
+    const s = circuits[track].tunnel + (track === 0 ? tunnelLength : 10);
+    approach(a, s, 0);
+    approach(b, s, 8);
+    tick(g, new Map());
+    if (track === 0) assert(a.boost && !b.boost);
+    else assert(a.v > 24 && b.v === 24);
+  }
+  const charge = (track:number) => {
+    const g = race(track), [a] = g.cars;
+    approach(a, 50, 0);
+    a.steering = 1;
+    tick(g, new Map([[a.id, { ...idle, turn:1, drift:true }]]));
+    return a.charge;
+  };
+  assert.equal(charge(2), charge(0)*2);
 });
 
 test("portal snapshots do not interpolate through the skipped part of the track", () => {

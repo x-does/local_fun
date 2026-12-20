@@ -115,7 +115,7 @@ export class RaceEffects {
         blending: T.AdditiveBlending,
       }),
     );
-    ring.position.set(p.x, portal ? 2.38 : 0.3, p.z);
+    ring.position.set(p.x, p.y + (portal ? 2.38 : 0.3), p.z);
     ring.rotation.set(portal ? 0 : -Math.PI / 2, portal ? p.a : 0, 0, "YXZ");
     this.rings.push(ring);
     this.scene.add(ring);
@@ -130,7 +130,7 @@ export class RaceEffects {
       const grow =
         respawn >= pickupReset ? Math.min(1, (t - respawn + 1) / 18) : 1;
       const bob = Math.sin(t * 0.065 + i);
-      this.dummy.position.set(p.x, 1.5 + bob * 0.24, p.z);
+      this.dummy.position.set(p.x, p.y + 1.5 + bob * 0.24, p.z);
       this.dummy.rotation.set(0.18 + bob * 0.12, t * 0.032 + i, 0.16);
       this.dummy.scale.setScalar(grow);
       this.dummy.updateMatrix();
@@ -158,7 +158,7 @@ export class RaceEffects {
       const p = pose(cue.s, cue.x, this.track);
       const vertical = cue.kind === "portal" || cue.kind === "arrive";
       fx.visible = true;
-      fx.position.set(p.x, vertical ? 2.3 : 0.3, p.z);
+      fx.position.set(p.x, p.y + (vertical ? 2.3 : 0.3), p.z);
       fx.rotation.set(0, vertical ? p.a : 0, 0);
       const wave = fx.children[0] as T.Mesh<
         T.BufferGeometry,

@@ -34,17 +34,16 @@
           <small id="tag">Coastal kart series</small>
           <h1>NIGHT<br /><em>CIRCUIT</em></h1>
           <p id="desc">
-            1–8 drivers &nbsp; / &nbsp; 3 circuits &nbsp; / &nbsp; LAN + online
+            1–8 drivers &nbsp; / &nbsp; 6 circuits &nbsp; / &nbsp; LAN + online
           </p>
         </div>
         <article class="menu">
-          <label class="identity"
-            >Nickname<input
+          <div class="identity"><label for="name">Nickname</label><input
               id="name"
               maxlength="16"
               placeholder="Guest"
               autocomplete="off"
-          /></label>
+          /><button id="garageHome" hidden>Garage</button></div>
           <div class="choices">
             <button id="create" class="primary">
               Host a race <span>↗</span></button
@@ -94,8 +93,10 @@
         <article class="grid">
           <small id="capacity">Starting grid</small>
           <h3 id="status">Connecting…</h3>
+          <div id="briefing" hidden><div><strong id="perk"></strong><p id="driveTip"></p><small id="worldMusic"></small></div></div>
           <div id="roster"></div>
           <p id="waiting" role="status"></p>
+          <button id="garageLobby" hidden>Garage</button>
           <button id="role">Spectate</button> <button id="ready">Ready</button
           ><button id="start" class="primary wide">Start race →</button
           ><button id="pit" hidden>Pit arcade</button
@@ -107,6 +108,25 @@
         ><span>TOUCH &nbsp; / &nbsp; KEYBOARD &nbsp; / &nbsp; GAMEPAD</span>
       </footer>
     </main>
+    <dialog id="garage" aria-labelledby="garageTitle">
+      <div class="garageBar">
+        <strong id="garageTitle">Garage</strong>
+        <select id="garageSeat" aria-label="Customize driver"></select>
+        <button id="garageCancel" aria-label="Cancel changes">✕</button>
+      </div>
+      <div class="turntable">
+        <canvas id="garageModel" aria-label="Kart and driver preview"></canvas>
+        <button id="rotateKart" aria-label="Rotate preview">↻</button>
+      </div>
+      <div class="garageBar" id="garageTabs">
+        <button id="kartTab">Kart</button><button id="driverTab">Driver</button>
+      </div>
+      <div id="garageOptions"></div>
+      <div class="garageBar">
+        <button id="shuffleLook">Shuffle</button>
+        <button id="saveLook" class="primary">Save designs</button>
+      </div>
+    </dialog>
     <dialog id="config">
       <form id="setup">
         <small>Host setup</small>
@@ -160,6 +180,7 @@
           <fieldset>
             <legend>Circuit</legend>
             <div id="track" class="segments"></div>
+            <p id="trackTip" aria-live="polite"></p>
           </fieldset>
           <fieldset>
             <legend>Rules</legend>

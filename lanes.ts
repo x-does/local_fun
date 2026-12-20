@@ -42,7 +42,7 @@ export class Lanes {
             blending: T.AdditiveBlending,
           }),
         );
-        pad.position.set(p.x, 0.16, p.z);
+        pad.position.set(p.x, p.y + 0.16, p.z);
         pad.rotation.set(-Math.PI / 2, p.a, 0, "YXZ");
         scene.add(pad);
         this.pads.push(pad);

@@ -1,5 +1,6 @@
 import {
   controls,
+  tracks,
   start,
   tick,
   ranking,
@@ -20,6 +21,7 @@ import {
   type Choice,
 } from "./cup.ts";
 import { arcadeExpire, arcadeLeave, arcadeMove, newArcade } from "./arcade.ts";
+import { botDesigns, validDesign } from "./designs.ts";
 export const clean = (s: unknown) =>
   String(s ?? "")
     .replace(/[^a-zA-Z0-9 _-]/g, "")
@@ -37,6 +39,7 @@ export class Room {
   private lastDrag = "";
   private lastLap = 0;
   arcade = newArcade();
+  private bots = botDesigns();
   // Session-only: no impact on the race or persistent leaderboard.
   trophies = new Map<string, number>();
   constructor(
@@ -51,6 +54,7 @@ export class Room {
       active: !!this.game,
       round: this.round,
       people: [...this.people.values()],
+      designs: this.cfg.game === "kart" ? this.bots.slice(0, this.cfg.bots) : undefined,
       owner: this.owner,
       cfg: this.cfg,
       arcade: !this.game && this.cfg.game === "kart" ? this.arcade : undefined,
@@ -87,7 +91,7 @@ export class Room {
         if (pick.target === id) delete pause.picks[voter];
       pause.result = tally(
         pause,
-        pause.lap ? this.cfg.track : (this.cfg.track + 1) % 3,
+        pause.lap ? this.cfg.track : (this.cfg.track + 1) % tracks.length,
       );
     }
     // Disconnected online drivers are removed only after the reconnect grace period.
@@ -128,7 +132,7 @@ export class Room {
     this.inputs.clear();
     this.last.clear();
     this.deadline = 0;
-    const g = (this.game = start(this.cfg, [...this.people.values()]));
+    const g = (this.game = start(this.cfg, [...this.people.values()], this.bots));
     if ((this.cfg.races ?? 1) > 1) {
       const cup = (this.cup ??= {
         race: 0,
@@ -178,7 +182,7 @@ export class Room {
         .filter((c) => c.bot || eligible.includes(c.id))
         .map((c) => c.id),
       result: {
-        track: lap ? this.cfg.track : (this.cfg.track + 1) % 3,
+        track: lap ? this.cfg.track : (this.cfg.track + 1) % tracks.length,
         effect: "none",
         target: "",
       },
@@ -231,7 +235,7 @@ export class Room {
       )
         return;
       p.picks[id] = choice;
-      p.result = tally(p, p.lap ? this.cfg.track : (this.cfg.track + 1) % 3);
+      p.result = tally(p, p.lap ? this.cfg.track : (this.cfg.track + 1) % tracks.length);
     } else if (
       m.type === "next" &&
       id === this.owner &&
@@ -264,6 +268,15 @@ export class Room {
       } else if (this.game.done && m?.type === "again" && id === this.owner) {
         this.reset();
       }
+      return;
+    }
+    if (m?.type === "design" && this.cfg.game === "kart") {
+      if (!validDesign(m.code)) return;
+      if (m.bot === undefined) p.design = m.code;
+      else if (id === this.owner && Number.isInteger(m.bot) && m.bot >= 0 && m.bot < this.cfg.bots)
+        this.bots[m.bot] = m.code;
+      else return;
+      this.info();
       return;
     }
     if (m?.type === "arcade" && this.cfg.game === "kart" && p.play) {
