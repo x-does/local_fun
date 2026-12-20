@@ -5,19 +5,72 @@ import workshop from "./assets/workshop.json";
 
 // Flatten Blender's material batches to one flat-shaded mesh, tinting the
 // livery in linear space. Positions in the export are integer millimetres.
-export function model(name: keyof typeof workshop, paint = colors[0]) {
+export function model(
+  name: keyof typeof workshop,
+  paint = colors[0],
+  driver = 0,
+) {
   const positions: number[] = [],
     tints: number[] = [];
   for (const [material, [points, indices]] of Object.entries(workshop[name])) {
     const color = new T.Color(material === "paint" ? paint : `#${material}`);
     for (const index of indices) {
       const i = index * 3;
+      const x = points[i] / 1000,
+        y = points[i + 1] / 1000,
+        z = points[i + 2] / 1000;
+      // Vary the whole wing assembly, including its end caps and stripe.
+      const wing =
+        name === "kart" && z < -0.8 && y > 0.93 && Math.abs(x) <= 1.18;
+      const tip = wing ? Math.abs(x) * [0, 0.18, -0.11, 0.26][driver % 4] : 0;
       positions.push(
-        points[i] / 1000,
-        points[i + 1] / 1000,
-        points[i + 2] / 1000,
+        x,
+        y + tip,
+        z + (wing && driver % 2 ? Math.abs(x) * 0.18 : 0),
       );
       tints.push(color.r, color.g, color.b);
+    }
+  }
+  if (name === "kart") {
+    // Conform the racing stripes to the helmet and side pods, in the same
+    // mesh as the paint so that a full grid costs no extra draw calls.
+    const accent = new T.Color(driver % 2 ? "#201634" : "#fff0bf");
+    const stripes = 1 + (driver % 4);
+    for (let j = 0; j < stripes; j++) {
+      const offset = (j - (stripes - 1) / 2) * 0.16;
+      for (let k = 0; k < 12; k++) {
+        for (const [side, step] of [
+          [-1, 0],
+          [1, 0],
+          [1, 1],
+          [-1, 0],
+          [1, 1],
+          [-1, 1],
+        ]) {
+          const x = offset - side * 0.046,
+            a = (k + step) * 0.16 - 0.17;
+          const r = Math.sqrt(0.583 ** 2 - x * x);
+          positions.push(x, 1.59 + r * Math.sin(a), -r * Math.cos(a));
+          tints.push(accent.r, accent.g, accent.b);
+        }
+      }
+      for (const sign of [-1, 1]) {
+        for (const [u, v] of [
+          [-1, 0],
+          [1, 0],
+          [1, 1],
+          [-1, 0],
+          [1, 1],
+          [-1, 1],
+        ]) {
+          positions.push(
+            sign * 1.04,
+            0.59 + v * 0.27,
+            offset - sign * u * 0.046 + v * 0.13,
+          );
+          tints.push(accent.r, accent.g, accent.b);
+        }
+      }
     }
   }
   const geometry = new T.BufferGeometry();
@@ -77,7 +130,7 @@ export function box(
 }
 export function vehicle(i: number, tank: boolean) {
   const car = new T.Group();
-  car.add(model(tank ? "tank" : "kart", colors[i]));
+  car.add(model(tank ? "tank" : "kart", colors[i], i));
   if (!tank) {
     const exhaust = new T.Group();
     exhaust.position.set(0, 0.39, -1.74);

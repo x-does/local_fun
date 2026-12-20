@@ -55,6 +55,12 @@ try {
         .map((b) => b.textContent),
     );
     assert.deepEqual(misses, []);
+    const speed = await phone.locator("#speed").boundingBox();
+    assert(
+      speed && speed.x + speed.width < width * 0.43,
+      "Keep speed clear of the chase kart",
+    );
+    assert.equal(await phone.isVisible("#inventory"), false);
     const go = await phone.locator("[data-key=ArrowUp]").boundingBox(),
       drift = await phone.locator("[data-key=Space]").boundingBox();
     assert(go && drift);
@@ -71,12 +77,14 @@ try {
     await phone.waitForSelector("[data-key=Space].held");
     // The race keeps moving during settings and rotation. If we start on
     // the outside shoulder, steer back across the road to charge the drift.
-    const ready = '#driftMeter[data-tier="ready"], #driftMeter[data-tier="gold"]';
+    const ready =
+      '#driftMeter[data-tier="ready"], #driftMeter[data-tier="gold"]';
     await phone.keyboard.down(turn);
     try {
       await phone.waitForSelector(ready, { timeout: 1800 });
     } catch (error) {
-      if (!(error instanceof Error) || error.name !== "TimeoutError") throw error;
+      if (!(error instanceof Error) || error.name !== "TimeoutError")
+        throw error;
       await phone.keyboard.up(turn);
       turn = turn === "ArrowRight" ? "ArrowLeft" : "ArrowRight";
       await phone.keyboard.down(turn);

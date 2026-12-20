@@ -106,6 +106,61 @@ export function flotilla(track: number) {
   return batch;
 }
 
+// Short runs on the outside of bends keep the views across the water open.
+export function roadside(track: number) {
+  const kit = new T.Group();
+  if (track === 0) {
+    for (const z of [-3, 0, 3]) {
+      box(kit, "#28203c", 0.36, 3.2, 0.36, 0, 0, z);
+      box(kit, "#ffe396", 0.44, 0.22, 0.44, 0, 1.56, z);
+    }
+    for (const y of [0.5, 1.25]) box(kit, "#69d3da", 0.16, 0.13, 6, 0, y, 0);
+  } else if (track === 1) {
+    box(kit, "#412338", 1.7, 2.4, 4, 0, -0.35, 0);
+    box(kit, "#fc7745", 1.76, 0.28, 4.1, 0, 0.7, 0);
+    for (const z of [-1.25, 1.25]) {
+      box(kit, "#f38943", 0.45, 3, 0.45, 0, 1.9, z);
+      box(kit, "#ffe8a0", 0.51, 0.35, 0.51, 0, 3.42, z);
+      box(kit, "#c74834", 0.42, 3.5, 0.32, 0, 1.94, 0).rotation.x = z * 0.5;
+    }
+    box(kit, "#35213e", 0.77, 0.5, 3.5, 0, 3, 0);
+  } else {
+    for (let i = -1; i <= 1; i++) {
+      const crystal = new T.Mesh(
+        new T.ConeGeometry(0.91, i === 0 ? 5.8 : 4, 5),
+        new T.MeshLambertMaterial({ color: i === 0 ? "#78ffee" : "#ab84ff" }),
+      );
+      crystal.position.set(0, i === 0 ? 1.35 : 0.5, i * 1.15);
+      crystal.rotation.x = i * 0.34;
+      kit.add(crystal);
+    }
+  }
+  bake(kit);
+  const part = kit.children[0] as T.Mesh;
+  const batch = new T.InstancedMesh(
+    part.geometry,
+    part.material,
+    Math.ceil(length / 8),
+  );
+  const dummy = new T.Object3D();
+  const path = Array.from({ length: length / 2 }, (_, i) =>
+    point(i * 2, track),
+  );
+  let count = 0;
+  for (let s = 4; s < length; s += 8) {
+    const turn = bend(s, track);
+    if (Math.abs(turn) < 0.045 || (track !== 0 && s % 24 !== 4)) continue;
+    const p = pose(s, Math.sign(turn) * 19, track);
+    if (path.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 18.5)) continue;
+    dummy.position.set(p.x, 0, p.z);
+    dummy.rotation.y = p.a;
+    dummy.updateMatrix();
+    batch.setMatrixAt(count++, dummy.matrix);
+  }
+  batch.count = count;
+  return batch;
+}
+
 // Surface detail is baked once, then mipmapped. UVs follow distance around
 // the circuit rather than world axes, so tyre marks follow the bends.
 export function asphalt(track: number) {

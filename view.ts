@@ -1,5 +1,12 @@
 import * as T from "three";
-import { asphalt, coasts, flotilla, headlands, turnBoards } from "./coast.ts";
+import {
+  asphalt,
+  coasts,
+  flotilla,
+  headlands,
+  roadside,
+  turnBoards,
+} from "./coast.ts";
 import {
   block,
   bake,
@@ -246,7 +253,7 @@ export class View {
   track() {
     const t = this.g.cfg.track;
     const coast = coasts[t];
-    this.scene.add(headlands(t), turnBoards(t), flotilla(t));
+    this.scene.add(headlands(t), turnBoards(t), flotilla(t), roadside(t));
     box(this.scene, coast.sea, 1300, 0.1, 1300, 0, -1.65, 0);
     const disc = document.createElement("canvas");
     disc.width = disc.height = 512;
