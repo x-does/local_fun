@@ -77,10 +77,16 @@ export function raceHud(
 ) {
   if (g.cfg.game === "tanks") return;
   const tier = driftTier(car);
-  setText(label, tier === "gold" ? "Gold!" : tier === "ready" ? "Ready" : "Drift");
+  setText(
+    label,
+    tier === "gold" ? "Gold!" : tier === "ready" ? "Ready" : "Drift",
+  );
   if (meter.dataset.tier !== tier) meter.dataset.tier = tier;
   meter.style.setProperty("--charge", car.finish ? "0%" : car.charge + "%");
-  meter.style.setProperty("--boost", car.finish ? "0%" : clamp(car.boost, 0, 100) + "%");
+  meter.style.setProperty(
+    "--boost",
+    car.finish ? "0%" : clamp(car.boost, 0, 100) + "%",
+  );
   inventory.hidden = !g.cfg.chaos;
   itemKey.hidden = touch || !car.item;
   if (equipped !== car.item || !itemPath.hasAttribute("d")) {
@@ -117,8 +123,8 @@ export function raceHud(
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
       cueNode.animate(
         [
-          { opacity: 0, translate: "0 9px" },
-          { opacity: 1, translate: "0 0" },
+          { opacity: 0, transform: "translateY(9px)" },
+          { opacity: 1, transform: "translateY(0)" },
         ],
         { duration: 190, easing: "ease-out" },
       );

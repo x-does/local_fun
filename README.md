@@ -42,6 +42,7 @@ During a race, stay close to the teal-marked kart at speed for two seconds to ea
 
 ## Checks
 
+- `SHOTS=/tmp node --import tsx tests/scenery.ts` captures the start grid, all three circuits, sections of the first lap, setup and touch layouts on the guest fixture at port 13200. Set `KART_URL` to check a different guest instance. Use a dedicated existing output directory; captures replace files of the same name.
 - `npm test` runs deterministic simulation and room checks. `npm run build` includes strict TypeScript checks.
 - `node --import tsx tests/pit-browser.ts` and `node --import tsx tests/extra-pit.ts` exercise the six games. Set `PIT_LAN=1` for the extra suite over WebRTC. Defaults to the Nginx fixture below; override `KART_URL` for guest-only testing.
 - Run a guest Kart instance on `127.0.0.1:13200` and use `node --import tsx tests/touch.ts` to check mobile-sized touch targets. This emulates touch in Chromium; it does not measure phone GPU performance.

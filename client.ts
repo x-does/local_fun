@@ -887,7 +887,13 @@ function frame(now: number) {
                               )
                             ? "Pulse · no target"
                             : "";
-    show("feedback", !!feedback);
+    // Keep actionable drift guidance; suppress redundant status while a
+    // pickup, route or impact already explains the same moment.
+    const urgent = c.finish || c.stun > 0 || c.braking || tier !== "idle";
+    show(
+      "feedback",
+      !!feedback && (!!urgent || ($("raceCue").hidden && $("route").hidden)),
+    );
     text("feedback", feedback);
     text("driver", c.name);
     $("place").style.color = colors[view.focus];
@@ -937,10 +943,7 @@ function frame(now: number) {
               ? g.event
               : "",
     );
-    text(
-      "velocity",
-      String(tank ? c.score : Math.round(Math.abs(c.v) * 3.6)),
-    );
+    text("velocity", String(tank ? c.score : Math.round(Math.abs(c.v) * 3.6)));
   }
   if (!state.done) timer = requestAnimationFrame(frame);
 }

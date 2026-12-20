@@ -137,12 +137,25 @@ body:not(.tank) #stage #map.big {
   border-radius: 34px;
 }
 body:not(.tank) #stage #hud {
-  border-left: 1px solid #ffc96a65;
+  border-left: 3px solid var(--coast);
   box-shadow: inset 0 1px #fff2;
 }
 body:not(.tank) #stage #speed {
-  background: linear-gradient(120deg, #21142fee, #432640dd);
+  background:
+    linear-gradient(90deg, var(--coast), #ffda7c) 0 100% / var(--speed-fill, 0%)
+      4px no-repeat,
+    linear-gradient(120deg, #21142fee, #432640dd);
   transform: translateX(-50%);
+}
+/* A navigation call takes precedence over a recap. Keep the live region
+   available to screen readers while the visual slot is occupied. */
+#stage:has(#route:not([hidden])) #raceCue,
+#stage:has(#feedback:not([hidden])) #raceCue {
+  clip-path: inset(50%);
+}
+body:not(.tank) #stage #map:not(.big) {
+  border-color: var(--coast);
+  background-color: #120e27f5;
 }
 body:not(.tank) #stage #charge {
   mask-image: none;

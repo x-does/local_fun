@@ -220,6 +220,8 @@ export function turnBoards(track: number) {
       p = pose(s, side * 16.6, track);
     if (path.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 15.8)) continue;
     const a = p.a - side * 0.86;
+    const entry = Math.abs(bend(s - 12, track)) < 0.075;
+    const size = entry ? 1.55 : 1.13;
     function panel(
       left: number,
       right: number,
@@ -239,9 +241,9 @@ export function turnBoards(track: number) {
         [left + shift, top],
       ]) {
         vertices.push(
-          p.x - x * Math.cos(a) - depth * Math.sin(a),
-          y,
-          p.z + x * Math.sin(a) - depth * Math.cos(a),
+          p.x - size * x * Math.cos(a) - depth * Math.sin(a),
+          y * size,
+          p.z + size * x * Math.sin(a) - depth * Math.cos(a),
         );
         colors.push(c.r, c.g, c.b);
       }

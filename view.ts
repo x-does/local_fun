@@ -26,6 +26,9 @@ import {
   clamp,
   type State,
 } from "./game.ts";
+function chaseFov(aspect: number) {
+  return 62 + clamp((1 - aspect) * 23, 0, 16);
+}
 function sunset(track: number) {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
@@ -137,6 +140,7 @@ export class View {
   ) {
     this.timeline = new Motion(local);
     this.cam.aspect = innerWidth / innerHeight;
+    this.cam.fov = g.cfg.game === "tanks" ? 62 : chaseFov(this.cam.aspect);
     this.cam.updateProjectionMatrix();
     this.canvas = canvas;
     this.map = map;
@@ -275,8 +279,8 @@ export class View {
       tints: number[] = [];
     for (let s = 0; s < length; s += 3) {
       for (const [l, r, color] of [
-        [-15, 15, ["#332945", "#40253d", "#2d345c"][t]],
-        [-10.2, 10.2, ["#514668", "#624457", "#444f79"][t]],
+        [-15, 15, ["#281e39", "#321b30", "#202647"][t]],
+        [-10.2, 10.2, ["#605574", "#745461", "#535f88"][t]],
         [-14.75, -14.55, "#ff997b"],
         [14.55, 14.75, coast.light],
         [-11, -10, s % 12 < 6 ? "#ff7850" : "#fff0ce"],
@@ -433,9 +437,10 @@ export class View {
             : ["#64558a", "#8c465d", "#395695"][t],
       );
     }
-    for (const [i, s] of [86, 364, 681].entries()) {
-      const p = pose(s, 36 + i * 5, t);
+    for (const [i, s] of [86, 215, 400, 550, 690].entries()) {
+      const p = pose(s, 40, t);
       const prop = landmark(t);
+      if (i === 1 || i === 3) prop.scale.setScalar(t === 1 ? 1.28 : 1.55);
       prop.position.set(p.x, 0, p.z);
       prop.rotation.y = p.a + i * 0.65;
       this.scene.add(prop);
@@ -506,7 +511,7 @@ export class View {
     ) {
       r.setSize(w * scale, h * scale, false);
       cam.aspect = w / h;
-      cam.fov = tank ? 62 : 62 + clamp((1 - cam.aspect) * 23, 0, 16);
+      cam.fov = tank ? 62 : chaseFov(cam.aspect);
       cam.updateProjectionMatrix();
     }
     const me = g.cars.findIndex((c) => c.id === id),
@@ -601,8 +606,9 @@ export class View {
         me < 0 && !this.mode && !this.motion && Math.floor(g.t / 300) % 3 === 1;
       const finish =
         me < 0 && !this.mode && !this.motion && g.cfg.laps * length - c.s < 35;
+      const portrait = side || finish ? 0 : clamp((1 - cam.aspect) * 2, 0, 1);
       const back = pose(
-          finish ? g.cfg.laps * length + 5 : c.s - (side ? -12 : 8),
+          finish ? g.cfg.laps * length + 5 : c.s - (side ? -12 : 8 + portrait),
           finish ? -12 : side ? 13 : c.x,
           t,
         ),
@@ -611,10 +617,12 @@ export class View {
       this.mapHeading = Math.atan2(front.x - back.x, front.z - back.z);
       cam.position.set(
         back.x,
-        (side || finish ? 5 : this.motion ? 4.7 : 4.2) + airborne * 0.75,
+        (side || finish ? 5 : this.motion ? 4.7 : 4.2) +
+          portrait * 1.6 +
+          airborne * 0.75,
         back.z,
       );
-      cam.lookAt(front.x, 1.15 + airborne, front.z);
+      cam.lookAt(front.x, 1.15 - portrait * 1.25 + airborne, front.z);
     }
     this.effects?.render(g);
     this.sun?.render(g, this.focus, this.cars);
@@ -663,10 +671,10 @@ export class View {
         v = mapVector(0, scale, heading);
       ctx.save();
       ctx.setTransform(u.x, u.y, v.x, v.y, 150, 150);
-      ctx.lineWidth = 19;
+      ctx.lineWidth = 22;
       ctx.strokeStyle = coasts[g.cfg.track].rim;
       ctx.stroke(this.mapPath);
-      ctx.lineWidth = 12;
+      ctx.lineWidth = 11;
       ctx.strokeStyle = "#322b4d";
       ctx.stroke(this.mapPath);
       ctx.restore();
@@ -717,10 +725,10 @@ export class View {
         ctx.save();
         ctx.translate(dot.x, dot.y);
         ctx.rotate(Math.atan2(arrow.y, arrow.x) + Math.PI / 2);
-        ctx.moveTo(0, -12);
-        ctx.lineTo(9, 8);
-        ctx.lineTo(0, 5);
-        ctx.lineTo(-9, 8);
+        ctx.moveTo(0, -16);
+        ctx.lineTo(12, 11);
+        ctx.lineTo(0, 7);
+        ctx.lineTo(-12, 11);
         ctx.closePath();
         ctx.restore();
       } else ctx.arc(dot.x, dot.y, this.focus === i ? 10 : 6, 0, 7);
