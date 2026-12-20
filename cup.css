@@ -174,18 +174,10 @@ body:not(.tank) #stage #lineTiles {
 body:not(.tank) #stage #feedback {
   transform: translateX(-50%);
 }
-@media (orientation: landscape) {
-  body:not(.tank) #stage:has(#pad:not([hidden])) #speed {
-    left: var(--left);
-    bottom: calc(var(--bottom) + var(--btn) + 8px);
-    transform: none;
-  }
-}
-@media (max-width: 660px) and (orientation: portrait) {
-  body:not(.tank) #stage:has(#pad:not([hidden])) #speed {
-    bottom: calc(var(--bottom) + var(--btn) + 8px);
-    transform: none;
-  }
+body:not(.tank) #stage:has(#pad:not([hidden])) #speed {
+  left: var(--left);
+  bottom: calc(var(--bottom) + var(--btn) + 8px);
+  transform: none;
 }
 /* Touch already labels the action button with the held item. */
 body:not(.tank) #stage:has(#pad:not([hidden])) #inventory {

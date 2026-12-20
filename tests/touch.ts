@@ -38,6 +38,7 @@ try {
   for (const [width, height] of [
     [390, 844],
     [844, 390],
+    [768, 1024],
   ]) {
     await phone.setViewportSize({ width, height });
     await phone.tap("#gear");
