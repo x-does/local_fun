@@ -99,7 +99,7 @@ body:has(dialog[open]) { overflow: hidden; }
 #briefing svg { width: 48px; }
 #home #lobby p { font-size: 13px; line-height: 1.2; }
 #home #lobby button { margin: 0; order: 0; padding-inline: 4px; }
-#home #lobby :is(#start,#ready) { grid-column: 1/3; grid-row: 7; }
+#home #lobby :is(#practice,#start,#ready) { grid-column: 1/3; grid-row: 7; }
 #home #lobby .exit { grid-row: 7; grid-column: 3; }
 #home #lobby #roster { overflow-y: auto; max-height: min(32dvh, 292px); overscroll-behavior: contain; }
 #roster .row { font-size: 14px; padding: 5px 8px; margin: 1px 0; }
@@ -183,7 +183,7 @@ body:has(dialog[open]) { overflow: hidden; }
   #home #lobby article { padding: 8px; }
   #home #lobby #status, #worldMusic, #setup h2, #setup #modeHelp { display: none; }
   #home #lobby .grid { gap: 4px; }
-  #home #lobby :is(#start,#ready,.exit) { grid-row: 6; }
+  #home #lobby :is(#practice,#start,#ready,.exit) { grid-row: 6; }
   #home #lobby #roster { max-height: max(38px,calc(var(--usable) - 507px)); }
   #home #lobby #waiting { max-height: 2.4em; }
   #home #lobby #briefing { padding: 4px; font: 700 15px/1.1 var(--sign); }
@@ -212,7 +212,7 @@ body:has(dialog[open]) { overflow: hidden; }
   #home #lobby .grid { gap: 4px; }
   #home #lobby #status, #home #lobby #scan, #worldMusic { display: none; }
   #home #lobby #roster { max-height: max(36px,calc(100dvh - 286px)); }
-  #home #lobby :is(#start,#ready,.exit) { grid-row: 6; }
+  #home #lobby :is(#practice,#start,#ready,.exit) { grid-row: 6; }
   #home #lobby #qr { width: min(24vw,calc(var(--usable) - 215px)) !important; }
   #home #lobby #briefing { font: 700 15px/1.1 var(--sign); padding: 4px 6px; }
   #home #lobby #briefing svg { width: 36px; }
@@ -290,4 +290,26 @@ body:has(dialog[open]) { overflow: hidden; }
   #results[open] { row-gap: 2px; }
   #results #podium .row { font-size: 12px; }
   #results #podium .row span { font-size: 18px; }
+}
+
+#home .playModes {
+  display: flex;
+  grid-column: 1/-1;
+  gap: 8px;
+}
+#home .playModes button {
+  flex: 1;
+  min-width: 0;
+  margin-top: 16px;
+  padding-inline: 5px;
+  text-transform: uppercase;
+  font-size: clamp(16px, 1.6vw, 21px);
+}
+#publicOpen { background: #64f4d0; color: #14112d; }
+#publicOpen:hover { background: #acffe9; }
+#publicList { max-height: 28dvh; overflow-y: auto; }
+#publicList button { margin: 0 0 6px; }
+#publicLobby label { margin-top: 12px; }
+@media (max-width: 900px), (max-height: 600px) {
+  #home .playModes button { margin-top: 0; min-height: 44px; }
 }

@@ -432,6 +432,61 @@ click("splitRemove", () => {
   dialog("splitDialog").close();
 });
 $("races").onchange = () => show("cupSetup", +$("races").value > 1);
+let publicGrid = false, countdown = 0;
+const publicLobby = dialog("publicLobby");
+show("publicOpen", !tank);
+if (!tank) $("quick").textContent = "Solo vs bots";
+tracks.forEach((name, i) => $("publicTrack").append(new Option(name, String(i))));
+function matchGrid(selection: { code?: string; track?: number } = {}) {
+  publicLobby.close();
+  connect({ type: "match", ...selection });
+}
+click("autoJoin", () => matchGrid());
+click("openGrid", () => matchGrid({ track: +$("publicTrack").value }));
+click("practice", () => net.send({ type: "practice" }));
+click("findNext", () => {
+  net.stop();
+  sessionStorage.setItem(key + "match", "1");
+  location.replace(key);
+});
+click("publicOpen", () => {
+  publicLobby.showModal();
+  const controller = new AbortController();
+  let refresh = 0;
+  publicLobby.onclose = () => {
+    controller.abort();
+    clearTimeout(refresh);
+  };
+  async function loadRooms() {
+    try {
+      const response = await fetch("api/rooms", { signal: controller.signal });
+      if (!response.ok) throw Error();
+      const rooms = await response.json();
+      text("publicStatus", rooms.length ? "Open grids · select to join" : "No open grids yet. Auto join starts one.");
+      const list = $("publicList");
+      const codes = new Set(rooms.map((r: {code: string}) => r.code));
+      for (const child of Array.from(list.children))
+        if (!codes.has(child.id.slice(5))) child.remove();
+      for (const {code, track, players, seconds} of rooms) {
+        const id = "grid-" + code;
+        if (!document.getElementById(id)) {
+          const button = document.createElement("button");
+          button.id = id;
+          button.className = "wide";
+          button.onclick = () => matchGrid({ code });
+          list.append(button);
+        }
+        text(id, tracks[track] + " · " + players + "/8 · " + seconds + "s →");
+      }
+    } catch {
+      if (controller.signal.aborted) return;
+      text("publicList", "");
+      text("publicStatus", "Room list unavailable · retrying…");
+    }
+    if (!controller.signal.aborted) refresh = window.setTimeout(loadRooms, 2500);
+  }
+  void loadRooms();
+});
 click("quick", () => {
   quick = true;
   connect({
@@ -493,7 +548,8 @@ function resultActions() {
   show("again", owner);
   $("again").classList.toggle("primary", !replay);
   text("reminder", owner ? "" : "Waiting for the host to open the next round.");
-  show("reminder", !owner);
+  show("reminder", !owner && !publicGrid);
+  show("findNext", publicGrid);
 }
 click("replay", () => {
   if (!state?.done || !localReplay()) return;
@@ -595,10 +651,11 @@ function event(m: any) {
       connectionStatus(true, m.code);
       break;
     case "welcome":
+      publicGrid = !!m.publicGrid;
       watch = m.watch;
       show("watch", !!watch);
       show("revoke", !!watch);
-      text("kind", m.viewer ? "WATCHING" : m.local ? "LOCAL PARTY" : "ONLINE");
+      text("kind", publicGrid ? "PUBLIC RACE" : m.viewer ? "WATCHING" : m.local ? "LOCAL PARTY" : "ONLINE");
       text("invite", m.viewer ? "Broadcast" : m.code);
       text(
         "info",
@@ -653,11 +710,11 @@ function event(m: any) {
         text("worldMusic", `♫ ${themes[index].title} · ${themes[index].bpm} BPM`);
         show("briefing");
       }
-      owner = m.owner === net.id;
+      owner = !publicGrid && m.owner === net.id;
       show("hostRace", owner && !!state && !state.done && !state.cup?.pause);
       const people = m.people as Member[],
         me = people.find((p) => p.id === net.id);
-      if (m.arcade && !tank)
+      if (m.arcade && !tank && !publicGrid)
         pitUpdate(m.arcade, people, net.id, (move) => net.send(move));
       text("roster", "");
       const drivers = people.filter((p) => p.play),
@@ -741,18 +798,32 @@ function event(m: any) {
             (p.id === net.id ? " · You" : p.localTo ? " · P2" : "") +
             (m.trophies?.[p.id] ? ` · 🏆 ${m.trophies[p.id]}` : ""),
           (!p.play ? "TV · " : "") +
-            (p.id === m.owner ? "Host" : p.ready ? "Ready" : "Waiting"),
+            (publicGrid ? "Ready" : p.id === m.owner ? "Host" : p.ready ? "Ready" : "Waiting"),
           kartColor(p, drivers.indexOf(p)),
         );
-      show("role", !!me && !partner);
+      show("role", !publicGrid && !!me && !partner);
       $("role").disabled = full;
       text("role", me?.play ? "Spectate" : "Play");
-      show("ready", !!me && !owner && !!me.play);
+      show("ready", !publicGrid && !!me && !owner && !!me.play);
       text("ready", me?.ready ? "Unready" : "Ready");
       show("start", owner);
       $("start").disabled =
         people.some((p) => p.play && p.id !== m.owner && !p.ready) ||
         (!m.cfg.bots && !people.some((p) => p.play));
+      clearInterval(countdown);
+      show("practice", publicGrid && !m.active && drivers.length === 1);
+      if (publicGrid && !m.active) {
+        text("info", tracks[m.cfg.track] + " · 1 lap · Chaos");
+        text("status", drivers.length === 1 ? "Looking for drivers…" : "Match found");
+        text("waiting", drivers.length === 1 ? "Waiting for drivers. Bots fill empty seats." : "Get ready! Bots fill empty seats.");
+        const deadline = performance.now() + m.publicWait;
+        const update = () => {
+          const left = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+          text("capacity", `Starts in ${left}s · ${drivers.length}/8 players · ${bots} ${bots === 1 ? "bot" : "bots"}`);
+        };
+        update();
+        countdown = window.setInterval(update, 250);
+      }
       if (state?.done) resultActions();
       if (quick && owner) {
         quick = false;
@@ -770,6 +841,7 @@ function event(m: any) {
       if (!g || (state && g.t < state.t)) return;
       if ((g.cup?.stage ?? 0) < (state?.cup?.stage ?? 0)) return;
       if (!state) {
+        clearInterval(countdown);
         dialog("splitDialog").close();
         dialog("inviteZoom").close();
         dialog("garage").close();
@@ -1244,6 +1316,10 @@ if (code) {
   else if (recent?.code === code) connect(recent);
   else $("joinOpen").click();
 } else if (resume) connect(JSON.parse(resume));
+else if (!tank && sessionStorage.getItem(key + "match")) {
+  sessionStorage.removeItem(key + "match");
+  matchGrid();
+}
 if (sessionStorage.notice) {
   notice(sessionStorage.notice);
   sessionStorage.removeItem("notice");

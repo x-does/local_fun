@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import { accounts, identity, save } from "./db.ts";
 import { Room, clean, clock } from "./room.ts";
-import { settings } from "./game.ts";
+import { settings, tracks } from "./game.ts";
 const game = process.env.GAME === "tanks" ? "tanks" : "kart",
   base = `/games/${game}/`,
   origin = process.env.PUBLIC_ORIGIN;
@@ -136,6 +136,30 @@ function create(local: boolean, c: Client, cfg: any, stream: boolean) {
   parties.set(code, p);
   return p;
 }
+// Only server-created matchmaking grids are discoverable.
+function openGrids() {
+  return [...parties.values()].filter(({room}) =>
+    room.publicStart > Date.now() && !room.game && room.people.size < 8);
+}
+app.get(base + "api/rooms", (_, reply) => {
+  reply.header("Cache-Control", "no-store");
+  return openGrids().map(({code, room}) => ({
+    code, track: room.cfg.track, players: room.people.size,
+    seconds: Math.ceil((room.publicStart - Date.now()) / 1000),
+  }));
+});
+function match(c: Client, m: any): Party | undefined {
+  if (game !== "kart" || m.secret || m.watch) return;
+  const grids = openGrids();
+  if (m.code) return grids.find(p => p.code === m.code);
+  if (m.track === undefined && grids.length)
+    return grids[Math.floor(Math.random() * grids.length)];
+  if (parties.size >= 128) return;
+  const track = m.track ?? Math.floor(Math.random() * tracks.length);
+  const p = create(false, c, {track, laps: 1, bots: 7, difficulty: 1, chaos: true}, false);
+  p.room.publicStart = Date.now() + 25000;
+  return p;
+}
 function connect(ws: WebSocket, sid?: string) {
   let c: Client = { ws, id: token().slice(0, 12), secret: token() },
     p: Party | undefined,
@@ -169,11 +193,11 @@ function connect(ws: WebSocket, sid?: string) {
         if (ws.readyState !== 1) return;
         const name = clean(user?.name || m.name);
         c.uid = user?.id;
-        const party =
+        const party = m.type === "match" ? match(c, m) :
           m.type === "create" && parties.size < 128
             ? create(m.local === true, c, m.cfg, m.stream === true)
             : parties.get(m.code);
-        if (!party) return fail("Room unavailable");
+        if (!party) return fail(m.type === "match" ? "Grid unavailable · try Auto join" : "Room unavailable");
         const prior = party.clients.get(m.id);
         if (m.watch && m.watch === party.watch) {
           if ([...party.clients.values()].filter((x) => x.watch).length >= 8)
@@ -190,6 +214,7 @@ function connect(ws: WebSocket, sid?: string) {
           c.ws = ws;
           c.expires = undefined;
         } else if (
+          (party.room.publicStart && (party.room.game || party.room.people.size >= 8 || party.room.publicStart <= Date.now())) ||
           m.secret ||
           m.watch ||
           party.clients.size >= 20 ||
@@ -205,6 +230,7 @@ function connect(ws: WebSocket, sid?: string) {
         send(c, {
           type: "welcome",
           code: p.code,
+          publicGrid: !!p.room.publicStart,
           local: p.local,
           host,
           id: c.id,
@@ -282,11 +308,19 @@ function connect(ws: WebSocket, sid?: string) {
     clearInterval(timer);
     if (!p || !parties.has(p.code) || c.ws !== ws) return;
     if (c.watch) remove(p, c);
-    else c.expires = Date.now() + 60000;
+    else c.expires = Date.now() + (p.room.publicStart && !p.room.game ? 5000 : 60000);
   });
 }
 clock(() => {
-  for (const p of parties.values()) if (!p.local) p.room.step();
+  for (const p of parties.values()) if (!p.local) {
+    if (p.room.publicStart && !p.room.game && Date.now() >= p.room.publicStart) {
+      // Keep seats briefly across refreshes, but never start with absent drivers.
+      for (const c of p.clients.values()) if (c.expires) remove(p, c);
+      if (!p.clients.size) continue;
+      p.room.startPublic();
+    }
+    p.room.step();
+  }
 });
 setInterval(() => {
   for (const p of parties.values()) {

@@ -15,6 +15,14 @@ npm run build
 
 The client uses `assets/workshop.json`. Running `blender -b --factory-startup --python-exit-code 1 -P assets/workshop.py` **regenerates both files**, replacing manual Blender edits. Music and effects are synthesized locally in `audio.ts`.
 
+### Public races in Night Circuit
+
+Choose **Public lobby** to see open grids. **Auto join** picks a random open grid or creates one on a random circuit. You can also select a circuit and open your own public room. Your nickname is visible to other drivers in the room. Each race runs for one lap with items. The server starts after at most 25 seconds, shortening the remaining wait to 10 seconds when another player joins. Bots fill vacant seats. Use **Race bots now** while alone to skip the countdown, or **Solo vs bots** from the home screen to play privately.
+
+Only waiting public rooms appear in the directory. Test on an empty local server with `KART_URL=http://127.0.0.1:3000/games/kart/ npx tsx tests/public-browser.ts`.
+
+### Invite rooms and controls
+
 Create a room, choose LAN or online, share the QR/link and approve LAN peers. Switch the host to Spectate for the TV. Non-host drivers press Ready. Use arrows/WASD, Space for drift, E for a pickup or tank fire. Drift for half a second and release to boost. M expands the map. Phone tilt needs HTTPS and permission. In LAN mode keep the host tab foregrounded. A direct host-candidate pair is required but cannot prove physical LAN membership. Rooms expire after four hours. `WATCH=1` enables experimental remote links; leave off until tested on the deployment network.
 
 Refresh to reconnect, or use **Rejoin** in the same browser within one minute of disconnecting. Online play continues on the server. LAN hosts save a local checkpoint every two seconds and on page exit; the host must return before LAN play can resume. **Leave room** gives up your seat. In Settings the host can restart the current race with its original grid, or end the race and Cup for everyone without changing the invite code.

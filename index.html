@@ -49,13 +49,27 @@
               Host a race <span>↗</span></button
             ><button id="joinOpen">Join race <span>→</span></button>
           </div>
+          <div class="playModes">
+          <button id="publicOpen" hidden>Public lobby ↗</button>
           <button id="quick" class="wide">
             Quick play <small>vs bots</small> <span>»</span>
           </button>
+          </div>
           <button id="restart" hidden class="link">Restore last setup</button>
           <button id="rejoin" hidden class="wide"></button>
         </article>
       </section>
+      <dialog id="publicLobby" aria-labelledby="publicTitle">
+        <small>Online · 1 lap · Chaos</small>
+        <h2 id="publicTitle">Public lobby</h2>
+        <p>Race anyone under your nickname. Auto join finds a grid or opens a random circuit. Bots fill empty seats after 25 seconds at most.</p>
+        <button id="autoJoin" class="primary wide">Auto join →</button>
+        <p id="publicStatus" role="status">Looking for drivers…</p>
+        <div id="publicList"></div>
+        <label>Open a public room<select id="publicTrack"></select></label>
+        <button class="wide" id="openGrid">Create public room</button>
+        <button class="back wide">Back</button>
+      </dialog>
       <dialog id="joinPanel">
         <form id="join">
           <small>Party invite</small>
@@ -98,6 +112,7 @@
           <div id="briefing" hidden><div><strong id="perk"></strong><p id="driveTip"></p><small id="worldMusic"></small></div></div>
           <div id="roster"></div>
           <p id="waiting" role="status"></p>
+          <button id="practice" class="primary wide" hidden>Race bots now →</button>
           <button id="garageLobby" hidden>Garage</button>
           <button id="role">Spectate</button> <button id="ready">Ready</button
           ><button id="start" class="primary wide">Start race →</button
@@ -337,6 +352,7 @@
       <p id="reminder"></p>
       <div id="resultActions">
         <button id="replay" class="primary" hidden>Race again</button>
+        <button id="findNext" class="primary" hidden>Find next race →</button>
         <button id="again">Back to grid</button>
         <button class="exit">Leave</button>
       </div>

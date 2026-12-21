@@ -37,7 +37,7 @@ try {
     console.log(id, report.length?report:"fits");
     failures.push(...report.map(r=>id+" "+r));
   }
-  await check("#home","#create,#quick,#joinOpen,#garageHome,#gear");
+  await check("#home","#create,#publicOpen,#quick,#joinOpen,#garageHome,#gear");
   await page.evaluate(()=>{
     for (const id of ["restart","rejoin"]) document.getElementById(id)!.hidden=false;
     document.getElementById("rejoin")!.textContent="Rejoin online · ABC123";

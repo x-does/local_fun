@@ -80,9 +80,14 @@ export class Room {
     public send: (msg: any) => void,
     public finish?: (g: State) => void,
   ) {}
+  publicStart = 0;
+  startPublic() {
+    if (this.publicStart && !this.game && this.drivers()) this.launch();
+  }
   info() {
     this.send({
       type: "room",
+      publicWait: this.publicStart ? Math.max(0, this.publicStart - Date.now()) : undefined,
       active: !!this.game,
       round: this.round,
       people: [...this.people.values()],
@@ -101,8 +106,10 @@ export class Room {
       id,
       name: clean(name),
       play: !this.game && this.drivers() < 8,
-      ready: false,
+      ready: !!this.publicStart,
     });
+    if (this.publicStart && this.people.size >= 2)
+      this.publicStart = Math.min(this.publicStart, Date.now() + 10000);
     this.info();
     if (this.game?.done || this.cup?.pause) this.snapshot();
     return true;
@@ -297,6 +304,10 @@ export class Room {
   receive(id: string, m: any) {
     const p = this.people.get(id);
     if (!p) return;
+    if (this.publicStart) {
+      if (m?.type === "practice" && this.people.size === 1) return this.startPublic();
+      if (m?.type !== "input" && !(m?.type === "design" && m.bot === undefined)) return;
+    }
     if (m?.type === "input") {
       if (this.game && this.game.cars.some((c) => c.id === id)) {
         this.recordInput(id, m);
