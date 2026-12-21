@@ -18,6 +18,7 @@ import {
   type Driver,
 } from "../game.ts";
 import { Motion } from "../motion.ts";
+import { nextLandmark } from "../navigation.ts";
 
 function race(track = 0, chaos = true) {
   const g = start(
@@ -80,6 +81,20 @@ test("collecting one crate takes it off the circuit for everyone, then it respaw
   assert.equal(g.boxes[0], ready + pickupReset);
 });
 
+test("solo drivers can use every crate and collect the next one", () => {
+  const g = race();
+  g.cars.pop();
+  const [car] = g.cars;
+  for (const pad of pickups) {
+    approach(car, pad.s, pad.x);
+    tick(g, new Map());
+    assert.equal(car.item, "Boost");
+    tick(g, new Map([[car.id, { ...idle, fire: true }]]));
+    assert.equal(car.item, "");
+    assert(car.boost > 0);
+  }
+});
+
 test("missing a crate, carrying an item, and competitive mode leave crates alone", () => {
   const g = race();
   const [a, b] = g.cars;
@@ -90,6 +105,32 @@ test("missing a crate, carrying an item, and competitive mode leave crates alone
   assert.equal(a.item, "");
   assert(g.boxes.every((time) => time === 0));
   assert.deepEqual(race(0, false).boxes, []);
+});
+
+test("shortcut calls allow steering time at race and boost speeds", () => {
+  for (const [track, features] of shortcuts.entries()) {
+    const [car] = race(track).cars;
+    car.sun = 7;
+    for (const feature of features) {
+      for (const speed of [42, 58]) {
+        car.v = speed;
+        const at = feature.s - 1.5 * speed;
+        assert.equal(nextLandmark(track, at, car), feature);
+        assert.equal(nextLandmark(track, at, car, false), feature);
+      }
+    }
+  }
+});
+
+test("a nearer Sun Run arch gets priority until passed or collected", () => {
+  const [car] = race(2).cars;
+  car.v = 58;
+  assert.equal(nextLandmark(2, 60, car)?.kind, "sun");
+  assert.equal(nextLandmark(2, 77, car)?.kind, "portal");
+  car.sun = 1;
+  assert.equal(nextLandmark(2, 60, car)?.kind, "portal");
+  car.v = -5;
+  assert.equal(nextLandmark(2, 130, car), undefined);
 });
 
 test("rift gates and slingshots take the correct shoulder on every circuit", () => {

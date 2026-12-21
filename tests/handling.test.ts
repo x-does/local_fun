@@ -102,6 +102,19 @@ test("drift prompts predict release even during a stronger boost", () => {
     assert.equal(driftTier(a), "idle");
   }
 });
+test("Pulse waits out temporary immunity but converts when the last rival finishes", () => {
+  const { a, b, run } = race();
+  a.item = "Pulse";
+  b.immunity = 60;
+  run(1, { fire: true });
+  assert.equal(a.item, "Pulse");
+  b.finish = 1;
+  run(1, {});
+  assert.equal(a.item, "Boost");
+  run(1, { fire: true });
+  assert(a.boost > 0);
+});
+
 test("Pulse waits for a target, shield absorbs one hit, held fire does not waste another item", () => {
   const { a, b, run } = race();
   a.item = "Pulse";

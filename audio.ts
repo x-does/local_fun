@@ -1,4 +1,4 @@
-import { circuits, length, tunnelLength, type CueKind, type State } from "./game.ts";
+import { circuits, fullCharge, length, tunnelLength, type CueKind, type State } from "./game.ts";
 
 type Tone = [
   from: number,
@@ -295,7 +295,8 @@ export class Soundtrack {
     }
     const s = (c.s + length) % length;
     const tunnel = circuits[g.cfg.track].tunnel;
-    const inside = !tank && s >= tunnel && s < tunnel + tunnelLength;
+    const bore = c.flight?.kind === "bore";
+    const inside = bore || (!tank && s >= tunnel && s < tunnel + tunnelLength);
     this.music.gain.setTargetAtTime(music * (this.intro ? .68 : inside ? .8 : 1), now, .05);
     // Audio-clock scheduling keeps the groove independent of render FPS.
     while (this.next < now + 0.15) {
@@ -307,12 +308,12 @@ export class Soundtrack {
     this.wind.frequency.setTargetAtTime(inside ? 255 : themes[theme].air * (1 + speed*.45),now,.12);
     this.air.gain.setTargetAtTime(tank ? 0 : (.035 + speed*.045 + .014*Math.sin(now*1.6)) * (inside ? 2 : 1),now,.1);
     this.motor.frequency.setTargetAtTime(
-      tank ? 39 + speed * 27 : 53 + speed * 119 + (c.boost ? 36 : 0),
+      bore ? 124 + 420 * (c.flight?.power ?? 0) / fullCharge : tank ? 39 + speed * 27 : 53 + speed * 119 + (c.boost ? 36 : 0),
       now,
       0.07,
     );
     this.rev.gain.setTargetAtTime(
-      c.finish || c.stun || !speed ? 0 : 0.035 + speed * 0.048,
+      bore ? .095 : c.finish || c.stun || !speed ? 0 : 0.035 + speed * 0.048,
       now,
       0.055,
     );

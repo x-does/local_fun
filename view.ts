@@ -1,6 +1,7 @@
 import * as T from "three";
 import {
   asphalt,
+  besideBore,
   coasts,
   flotilla,
   headlands,
@@ -19,6 +20,7 @@ import {
 } from "./models.ts";
 import { Motion } from "./motion.ts";
 import { World } from "./worlds.ts";
+import { routePose, secretRoutes } from "./secret-routes.ts";
 import { RaceEffects } from "./effects.ts";
 import { SunGates } from "./sun-gates.ts";
 import { Lanes } from "./lanes.ts";
@@ -34,11 +36,51 @@ import {
   mapVector,
   shortcuts,
   flightTicks,
+  borePose,
+  boreTicks,
+  secretEntries,
+  secondSeat,
+  shotRange,
   clamp,
   type State,
 } from "./game.ts";
 function chaseFov(aspect: number) {
   return 62 + clamp((1 - aspect) * 23, 0, 16);
+}
+
+// Three normally culls one sphere around the entire batch. For detailed props
+// spread around the circuit, compact only the visible transforms per camera.
+function cullInstances(batch: T.InstancedMesh) {
+  const frustum = new T.Frustum();
+  const clip = new T.Matrix4();
+  batch.geometry.computeBoundingSphere();
+  const instances = Array.from({ length: batch.count }, (_, i) => {
+    const matrix = new T.Matrix4();
+    batch.getMatrixAt(i, matrix);
+    return { matrix, bounds: batch.geometry.boundingSphere!.clone().applyMatrix4(matrix) };
+  });
+  batch.frustumCulled = false;
+  batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  const visible: number[] = [];
+  return (camera: T.Camera) => {
+    camera.updateMatrixWorld();
+    clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(clip);
+    let count = 0;
+    let changed = false;
+    for (let i = 0; i < instances.length; i++) {
+      const { matrix, bounds } = instances[i];
+      if (!frustum.intersectsSphere(bounds)) continue;
+      if (visible[count] !== i) {
+        batch.setMatrixAt(count, matrix);
+        visible[count] = i;
+        changed = true;
+      }
+      count++;
+    }
+    batch.count = count;
+    if (changed) batch.instanceMatrix.needsUpdate = true;
+  };
 }
 function sunset(track: number) {
   const canvas = document.createElement("canvas");
@@ -133,6 +175,7 @@ function kartMarker(role: "partner" | "rival") {
   return marker;
 }
 export class View {
+  private cullPalms?: (camera: T.Camera) => void;
   private world?: World;
   private launch?: T.Group;
   private sky?: ReturnType<typeof sunset>;
@@ -141,6 +184,7 @@ export class View {
   renderer: T.WebGLRenderer;
   cars: T.Group[] = [];
   shots: T.Mesh[] = [];
+  private aim?: T.Group;
   private shadows: T.InstancedMesh;
   private reflections?: T.InstancedMesh;
   private surface?: T.Texture;
@@ -221,6 +265,16 @@ export class View {
     this.shadows.frustumCulled = false;
     this.scene.add(this.shadows);
     if (tank) {
+      this.aim = new T.Group();
+      const ring = new T.Mesh(
+        new T.RingGeometry(2.6, 2.95, 40),
+        new T.MeshBasicMaterial({ color: 0xffe684 }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      this.aim.add(ring);
+      for (let z = 4; z <= 12; z += 2)
+        box(this.aim, "#fff4be", 0.28, 0.08, 1.15, 0, 0, z);
+      this.scene.add(this.aim);
       box(this.scene, "#173246", 74, 0.5, 74, 0, 0, 0);
       const grid = new T.GridHelper(72, 18, 0x61dccc, 0x326074);
       grid.position.y = 0.26;
@@ -288,7 +342,7 @@ export class View {
     const t = this.g.cfg.track;
     const coast = coasts[t];
     this.world = new World(this.scene,t);
-    this.scene.add(headlands(t), turnBoards(t), roadside(t), tunnel(t));
+    this.scene.add(headlands(t), turnBoards(t), roadside(t), tunnel(t), secretRoutes(t));
     if (t < 3) this.scene.add(flotilla(t));
     if (t === 3) {
       const p = pose(relayMark, 0, t);
@@ -438,6 +492,7 @@ export class View {
     }
     for (let i = 0; i < length; i += 9)
       for (const x of [-15.2, 15.2]) {
+        if (besideBore(i,x,t)) continue;
         const p = pose(i, x, t);
         add(p.x, p.y + 0.32, p.z, 0.45, 1, 0.45, "#261d3d");
         add(p.x, p.y + 0.96, p.z, 0.46, 0.28, 0.46, x < 0 ? coast.rim : coast.light);
@@ -472,27 +527,26 @@ export class View {
     gate.position.set(start.x, 0, start.z);
     gate.rotation.y = start.a;
     this.scene.add(gate);
-    const palm = model("palm");
-    const palms = new T.InstancedMesh(
-      palm.geometry,
-      palm.material,
-      Math.ceil(length / 36),
-    );
     const path = Array.from({length: length / 3}, (_,i) => point(i * 3, t));
     const clear = (p: {x:number; z:number}, radius:number) =>
       !path.some(q => Math.hypot(p.x-q.x, p.z-q.z) < radius);
-    palms.count = 0;
-    for (let i = 0; i < length; i += 36) {
-      const p = pose(i, -21, t);
-      if (t !== 0 || !clear(p, 19)) continue;
-      const height = 9 + 3 * Math.sin(i);
-      o.position.set(p.x, -1.7, p.z);
-      o.rotation.set(0, i, 0);
-      o.scale.setScalar((height + 1.7) / 10);
-      o.updateMatrix();
-      palms.setMatrixAt(palms.count++, o.matrix);
+    if (t === 0) {
+      const palm = model("palm");
+      const palms = new T.InstancedMesh(palm.geometry, palm.material, Math.ceil(length / 36));
+      palms.count = 0;
+      for (let i = 0; i < length; i += 36) {
+        const p = pose(i, -21, t);
+        if (besideBore(i, -21, t) || !clear(p, 19)) continue;
+        const height = 9 + 3 * Math.sin(i);
+        o.position.set(p.x, -1.7, p.z);
+        o.rotation.set(0, i, 0);
+        o.scale.setScalar((height + 1.7) / 10);
+        o.updateMatrix();
+        palms.setMatrixAt(palms.count++, o.matrix);
+      }
+      this.cullPalms = cullInstances(palms);
+      this.scene.add(palms);
     }
-    this.scene.add(palms);
     o.rotation.set(0, 0, 0);
     for (let i = 0; i < 800; i++) {
       const x = Math.sin(i * 12.9898) * (190 + (i % 7) * 36),
@@ -514,7 +568,7 @@ export class View {
     }
     for (const [i, s] of [86, 215, 400, 550, 690].entries()) {
       const p = pose(s, 40, t);
-      if (!clear(p, 29)) continue;
+      if (besideBore(s,40,t) || !clear(p, 29)) continue;
       if (t >= 3) continue;
       const prop = landmark(t);
       if (i === 1 || i === 3) prop.scale.setScalar(t === 1 ? 1.28 : 1.55);
@@ -587,10 +641,43 @@ export class View {
       this.canvas.height !== Math.floor(h * scale)
     ) {
       r.setSize(w * scale, h * scale, false);
-      cam.aspect = w / h;
+    }
+    const second = secondSeat(id);
+    const split = g.cars.some(c => c.id === second && c.localTo === id);
+    const stacked = h > w;
+    const aspect = (w / h) * (split ? (stacked ? 2 : .5) : 1);
+    if (cam.aspect !== aspect) {
+      cam.aspect = aspect;
       cam.fov = tank ? 62 : chaseFov(cam.aspect);
       cam.updateProjectionMatrix();
     }
+    if (!split) return this.renderDriver(now,id);
+    // Both cameras use the same scene, GPU resources and interpolated snapshot.
+    const width=this.canvas.width, height=this.canvas.height;
+    const halfW=Math.floor(width/2), halfH=Math.floor(height/2);
+    const primaryMap=this.map;
+    const lastMap=this.lastMap;
+    r.setScissorTest(true);
+    try {
+      for (const other of [true,false]) {
+        const x=!stacked && other ? halfW : 0;
+        const y=stacked && !other ? halfH : 0;
+        const vw=stacked ? width : other ? width-halfW : halfW;
+        const vh=!stacked ? height : other ? halfH : height-halfH;
+        r.setViewport(x,y,vw,vh);
+        r.setScissor(x,y,vw,vh);
+        this.map=other ? document.querySelector<HTMLCanvasElement>("#secondMap")! : primaryMap;
+        this.lastMap=lastMap;
+        this.renderDriver(now,other ? second : id);
+      }
+    } finally {
+      this.map=primaryMap;
+      r.setScissorTest(false);
+      r.setViewport(0,0,width,height);
+    }
+  }
+  private renderDriver(now:number,id:string) {
+    const {renderer:r,cam,g}=this, tank=g.cfg.game === "tanks", w=innerWidth,h=innerHeight;
     const me = g.cars.findIndex((c) => c.id === id),
       t = g.cfg.track;
     if (me >= 0 && this.mode === 0) this.focus = me;
@@ -607,14 +694,15 @@ export class View {
     }
     g.cars.forEach((c, i) => {
       const mesh = this.cars[i];
-      const p = tank ? { x: c.x, y: 0, z: c.s, a: 0 } : pose(c.s, c.x, t);
+      const secret = c.flight?.kind;
+      const p = tank ? { x: c.x, y: 0, z: c.s, a: 0 } : secret ? routePose(c.flight!,g.t,t) : pose(c.s, c.x, t);
       const pitch = Math.atan((elevation(c.s - 2, t) - elevation(c.s + 2, t)) / 4);
       const air = c.flight ? clamp((g.t - c.flight.t) / flightTicks, 0, 1) : 0;
-      mesh.position.set(p.x, tank ? 0.25 : p.y + 35 * air * (1 - air), p.z);
+      mesh.position.set(p.x, tank ? 0.25 : secret ? p.y : p.y + 35 * air * (1 - air), p.z);
       mesh.rotation.y = p.a + (tank ? c.a : -c.a);
       this.shadow.position.set(p.x, tank ? 0.28 : p.y + 0.12, p.z);
       this.shadow.rotation.set(tank ? 0 : pitch, mesh.rotation.y, 0, "YXZ");
-      const contact = 1 - air * (1 - air) * 1.8;
+      const contact = secret ? 0 : 1 - air * (1 - air) * 1.8;
       this.shadow.scale.set(1.86 * contact, 1, 2.38 * contact);
       this.shadow.updateMatrix();
       this.shadows.setMatrixAt(i, this.shadow.matrix);
@@ -632,7 +720,7 @@ export class View {
           i,
           this.glowTint
             .set(c.braking ? "#ff3124" : c.boost ? "#ff9a37" : kartColor(c, i))
-            .multiplyScalar(air ? 0 : hot ? 1 : 0.22),
+            .multiplyScalar(air || secret ? 0 : hot ? 1 : 0.22),
         );
         const jet = mesh.children[1];
         jet.visible = c.boost > 0 || !!c.flight;
@@ -649,6 +737,7 @@ export class View {
         mesh.rotation.z = -c.a * 0.11;
       }
       mesh.visible = !tank || c.stun <= 0 || Math.floor(g.t / 6) % 2 === 0;
+      if (secret === "bore" && i === this.focus && this.mode !== 1) mesh.visible = false;
     });
     this.shadows.instanceMatrix.needsUpdate = true;
     if (this.reflections) {
@@ -665,6 +754,17 @@ export class View {
       }
     }
     const c = g.cars[this.focus];
+    if (this.aim) {
+      this.aim.position.set(c.x, 0.45, c.s);
+      this.aim.rotation.y = c.a;
+      const ring = this.aim.children[0] as T.Mesh<T.RingGeometry, T.MeshBasicMaterial>;
+      ring.material.color.setHex(c.stun ? 0xff766b : c.immunity ? 0x74bfff : c.cool ? 0xffe684 : 0x7dffe7);
+      for (let i = 1; i < this.aim.children.length; i++) {
+        const dash = this.aim.children[i];
+        dash.visible = !c.stun && Math.abs(c.x + dash.position.z * Math.sin(c.a)) < 36 &&
+          Math.abs(c.s + dash.position.z * Math.cos(c.a)) < 36;
+      }
+    }
     if (this.partner && this.rival) {
       const side = this.mode === 1 || g.done || c.finish ? undefined : c.side;
       this.placeMarker(this.partner, side?.partner ?? -1);
@@ -680,6 +780,27 @@ export class View {
       this.mapHeading = null;
       cam.position.set(0, (tank ? 72 : 365) * Math.max(1, h / w), 0.1);
       cam.lookAt(0, 0, 0);
+    } else if (c.flight?.kind === "bore") {
+      const f = c.flight;
+      const v = clamp((g.t-f.t)/boreTicks,0,1);
+      const eye = borePose(v,t);
+      const ahead = borePose(Math.min(1,v+.14),t);
+      const target = pose(f.s + f.distance + shotRange(f.power ?? 0),f.exit,t);
+      const aim = clamp((v-.7)/.3,0,1);
+      const dx = (ahead.x-eye.x)*(1-aim)+(target.x-eye.x)*aim*.075;
+      const dz = (ahead.z-eye.z)*(1-aim)+(target.z-eye.z)*aim*.075;
+      cam.position.set(eye.x,eye.y+3,eye.z);
+      cam.lookAt(eye.x+dx,eye.y+3+(ahead.y-eye.y)*(1-aim)+aim*1.1,eye.z+dz);
+      this.mapHeading = Math.atan2(dx,dz);
+    } else if (c.flight?.kind) {
+      const p=routePose(c.flight,g.t,t);
+      const end=pose(c.flight.s+c.flight.distance,c.flight.exit,t);
+      const blend=clamp(((g.t-c.flight.t)/flightTicks-.65)/.35,0,1);
+      const a=p.a+Math.atan2(Math.sin(end.a-p.a),Math.cos(end.a-p.a))*blend;
+      const rise = c.flight.kind === "shot" ? 5 * clamp(1-(g.t-c.flight.t)/8,0,1) : 0;
+      cam.position.set(p.x-8*Math.sin(a),p.y+4.4+rise,p.z-8*Math.cos(a));
+      cam.lookAt(p.x+5*Math.sin(a),p.y+1,p.z+5*Math.cos(a));
+      this.mapHeading=a;
     } else {
       const side =
         me < 0 && !this.mode && !this.motion && Math.floor(g.t / 300) % 3 === 1;
@@ -723,6 +844,7 @@ export class View {
     this.effects?.render(g);
     this.sun?.render(g, this.focus, this.cars);
     this.lanes?.render(c, g.t);
+    this.cullPalms?.(cam);
     r.render(this.scene, cam);
     if (now - this.lastMap >= 38) {
       this.lastMap = now;
@@ -789,6 +911,13 @@ export class View {
         flag = project(p.x, p.z);
       ctx.fillStyle = "#fff4d8";
       ctx.fillRect(flag.x - 4, flag.y - 4, 8, 8);
+      for (const [i,entry] of secretEntries(g.cfg.track).entries()) {
+        if (!((g.cars[this.focus].found ?? 0) & (1<<i))) continue;
+        const p=pose(entry.s,entry.x,g.cfg.track), m=project(p.x,p.z);
+        ctx.fillStyle=coasts[g.cfg.track].rim;
+        ctx.font="bold 22px sans-serif";
+        ctx.fillText(i ? "⇈" : "✦",m.x-8,m.y+7);
+      }
       for (const [i, gate] of sunGates[g.cfg.track].entries()) {
         if ((g.cars[this.focus].sun ?? 0) & (1 << i)) continue;
         const p = pose(gate.s, gate.x, g.cfg.track),
@@ -821,13 +950,13 @@ export class View {
       const p = tank
         ? { x: c.x * 3, z: c.s * 3, a: c.a }
         : pose(c.s, c.x, g.cfg.track);
-      const dot = project(p.x, p.z);
+      const dot = c.flight?.kind ? project(this.cars[i].position.x,this.cars[i].position.z) : project(p.x, p.z);
       ctx.fillStyle = kartColor(c, i);
       ctx.strokeStyle = this.focus === i ? "#fff4db" : "#201329";
       ctx.lineWidth = this.focus === i ? 3 : 2;
       ctx.beginPath();
-      if (this.focus === i && !tank) {
-        const a = p.a - c.a;
+      if (this.focus === i) {
+        const a = tank ? c.a : p.a - c.a;
         const arrow = mapVector(Math.sin(a), Math.cos(a), heading);
         ctx.save();
         ctx.translate(dot.x, dot.y);

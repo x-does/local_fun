@@ -1,20 +1,27 @@
 import {
   clamp,
   circuits,
+  fullCharge,
+  secretEntries,
+  secrets,
+  shotRange,
   relayMark,
   tunnelLength,
   driftGold,
+  driftMinSpeed,
+  roadEdge,
+  pulseTarget,
   driftReady,
   driftTier,
   length,
-  shortcuts,
   type Cue,
   type CueKind,
   type Driver,
   type State,
 } from "./game.ts";
 import { cueColors } from "./effects.ts";
-import { sunGates, suns } from "./sun.ts";
+import { suns } from "./sun.ts";
+import { nextLandmark } from "./navigation.ts";
 
 const glyphs = {
   Boost: "M18 2 5 18h10l-2 12 14-17H17z",
@@ -46,12 +53,16 @@ const cuePath = cueNode.querySelector("path")!;
 const cueTitle = cueNode.querySelector("b")!;
 const cueDetail = cueNode.querySelector("small")!;
 const route = document.querySelector<HTMLElement>("#route")!;
+const sight = document.querySelector<HTMLElement>("#sight")!;
+const range = sight.querySelector("b")!;
+const command = sight.querySelector("small")!;
 const routeIcon = route.querySelector("i")!;
 const routeTitle = route.querySelector("b")!;
 const routeDetail = route.querySelector("small")!;
 const inventory = document.querySelector<HTMLElement>("#inventory")!;
 const itemPath = inventory.querySelector("path")!;
 const itemKey = document.querySelector<HTMLElement>("#itemKey")!;
+const itemStatus = inventory.querySelector("small")!;
 const stage = document.querySelector<HTMLElement>("#stage")!;
 const split = document.querySelector<HTMLElement>("#split")!;
 const meter = document.querySelector<HTMLElement>("#driftMeter")!;
@@ -68,8 +79,25 @@ function setText(node: Element, value: string) {
 export function resetRaceHud() {
   shown = 0;
   equipped = "";
-  cueNode.hidden = route.hidden = true;
+  cueNode.hidden = route.hidden = sight.hidden = true;
   delete stage.dataset.effect;
+}
+
+export function driftLabel(car: Driver, held: boolean) {
+  const tier = driftTier(car);
+  if (tier === "gold") return "Gold!";
+  if (tier === "ready") return "Ready";
+  if (!held || car.finish || car.flight || car.stun || car.braking) return "Drift";
+  if (Math.abs(car.x) > roadEdge) return "Off road";
+  if (car.v <= driftMinSpeed) return "Speed up";
+  if (Math.abs(car.steering) <= 0.2) return "Steer";
+  return `${Math.floor(car.charge)}%`;
+}
+
+export function pulseStatus(g: State, car: Driver) {
+  if (car.item !== "Pulse") return "";
+  if (car.flight || car.braking) return "Wait";
+  return g.cars.some(b => pulseTarget(car, b)) ? "In range" : "No target";
 }
 
 export function raceHud(
@@ -77,13 +105,11 @@ export function raceHud(
   car: Driver,
   player: boolean,
   touch: boolean,
+  drifting: boolean,
 ) {
   if (g.cfg.game === "tanks") return;
   const tier = driftTier(car);
-  setText(
-    label,
-    tier === "gold" ? "Gold!" : tier === "ready" ? "Ready" : "Drift",
-  );
+  setText(label, driftLabel(car, drifting && g.t >= 0));
   if (meter.dataset.tier !== tier) meter.dataset.tier = tier;
   meter.style.setProperty("--charge", car.finish ? "0%" : car.charge + "%");
   meter.style.setProperty(
@@ -91,6 +117,9 @@ export function raceHud(
     car.finish ? "0%" : clamp(car.boost, 0, 100) + "%",
   );
   inventory.hidden = !g.cfg.chaos;
+  const status = pulseStatus(g, car);
+  setText(itemStatus, status || "POWER-UP");
+  inventory.classList.toggle("target", status === "In range");
   itemKey.hidden = touch || !car.item;
   if (equipped !== car.item || !itemPath.hasAttribute("d")) {
     equipped = car.item;
@@ -135,26 +164,31 @@ export function raceHud(
 
   const lapS = ((car.s % length) + length) % length;
   stage.style.setProperty("--lap-fill", `${car.finish ? 100 : car.s < 0 ? 0 : lapS / length * 100}%`);
-  const upcoming =
-    player &&
-    !car.finish &&
-    !car.flight &&
-    g.t >= 45 &&
-    shortcuts[g.cfg.track].find(({ s }) => s > lapS && s - lapS <= 47);
-  const gate =
-    player &&
-    !car.finish &&
-    !car.flight &&
-    g.t >= 45 &&
-    sunGates[g.cfg.track].find(
-      ({ s }, i) => !((car.sun ?? 0) & (1 << i)) && s > lapS && s - lapS <= 62,
-    );
   const { tunnel, perk } = circuits[g.cfg.track];
-  const driving = player && !car.finish && !car.flight && g.t >= 45;
+  const driving = player && !car.finish && !car.flight && car.v >= 0 && g.t >= 45;
+  const landmark = driving ? nextLandmark(g.cfg.track, lapS, car) : undefined;
+  const gate = landmark?.kind === "sun" ? landmark : undefined;
+  const upcoming = landmark?.kind !== "sun" ? landmark : undefined;
+  const secret = secrets[g.cfg.track];
+  const nearby = driving && secretEntries(g.cfg.track).find((gate,i) =>
+    gate.s > lapS && gate.s-lapS < 60 && (gate.x*car.x > 45 || ((car.found ?? 0) & (1<<i))));
+  const bore = car.flight?.kind === "bore" ? car.flight : undefined;
+  sight.hidden = !bore || !player;
+  if (bore) {
+    const power = bore.power ?? 0;
+    sight.style.setProperty("--power", `${power/fullCharge*100}%`);
+    setText(range, `${shotRange(power)} m · ${bore.exit < -2 ? "Left" : bore.exit > 2 ? "Right" : "Center"}`);
+    setText(command, bore.released ? "Locked" : power === fullCharge ? "Full power!" : "Steer · Release to fire");
+  }
   const relay = driving && g.cfg.track === 3 && lapS >= relayMark - 65 && lapS < relayMark;
   const inside = driving && (g.cfg.track === 0 || g.cfg.track === 4) && lapS > tunnel - 30 && lapS < tunnel + tunnelLength;
-  route.hidden = !upcoming && !gate && !relay && !inside;
-  if (relay) {
+  route.hidden = !upcoming && !gate && !relay && !inside && !nearby && !bore;
+  if (bore || nearby) {
+    route.dataset.kind = "secret";
+    setText(routeIcon, "✦");
+    setText(routeTitle, nearby && nearby.s === secret.pad ? secret.jump : secret.name);
+    setText(routeDetail, nearby ? `${nearby.x < 0 ? "Left" : "Right"} · Hold drift · ${Math.ceil(nearby.s-lapS)} m` : "Secret cannon");
+  } else if (relay) {
     const open = g.relay && g.relay.until > g.t && g.relay.entry === Math.floor(car.s / length) * length + relayMark;
     route.dataset.kind = open ? "portal" : "relay";
     setText(routeIcon, "⇈");
@@ -165,7 +199,7 @@ export function raceHud(
     setText(routeIcon, "⇥⇤");
     setText(routeTitle, perk);
     setText(routeDetail, g.cfg.track === 4 ? "Avoid red edges" : "Exit in center for turbo");
-  } else if (gate && !upcoming) {
+  } else if (gate) {
     route.dataset.kind = "sun";
     setText(routeIcon, "☀");
     setText(routeTitle, `Sun Run · ${suns(car.sun)}/3`);

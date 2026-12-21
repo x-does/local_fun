@@ -1,5 +1,5 @@
 import * as T from "three";
-import { bend, circuits, length, point, pose, tunnelLength } from "./game.ts";
+import { bend, boreLength, circuits, length, point, pose, secrets, tunnelLength } from "./game.ts";
 import { bake, box } from "./models.ts";
 
 export const coasts = [
@@ -142,6 +142,10 @@ export function flotilla(track: number) {
 }
 
 // Short runs on the outside of bends keep the views across the water open.
+export function besideBore(s: number, x: number, track: number) {
+  const gate = secrets[track];
+  return x*gate.side > 0 && s >= gate.s-6 && s <= gate.s+boreLength+10;
+}
 export function roadside(track: number) {
   const kit = new T.Group();
   if (track === 3) {
@@ -205,6 +209,7 @@ export function roadside(track: number) {
     const turn = bend(s, track);
     if (Math.abs(turn) < 0.045 || (track !== 0 && s % 24 !== 4)) continue;
     const p = pose(s, Math.sign(turn) * 19, track);
+    if (besideBore(s, Math.sign(turn), track)) continue;
     if (path.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 18.5)) continue;
     dummy.position.set(p.x, p.y, p.z);
     dummy.rotation.y = p.a;
@@ -335,6 +340,7 @@ export function turnBoards(track: number) {
     if (Math.abs(curve) < 0.075) continue;
     const side = Math.sign(curve),
       p = pose(s, side * 16.6, track);
+    if (besideBore(s, side, track)) continue;
     if (path.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 15.8)) continue;
     const a = p.a - side * 0.86;
     const entry = Math.abs(bend(s - 12, track)) < 0.075;

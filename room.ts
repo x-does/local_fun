@@ -1,5 +1,6 @@
 import {
   controls,
+  secondSeat,
   tracks,
   start,
   tick,
@@ -12,6 +13,8 @@ import {
 } from "./game.ts";
 import {
   applyEffect,
+  defaultEffect,
+  trailing,
   effects,
   newRun,
   scoreRace,
@@ -20,7 +23,7 @@ import {
   type Cup,
   type Choice,
 } from "./cup.ts";
-import { arcadeExpire, arcadeLeave, arcadeMove, newArcade } from "./arcade.ts";
+import { arcadeExpire, arcadeLeave, arcadeMove, memoryCheckpoint, newArcade, restoreMemory } from "./arcade.ts";
 import { botDesigns, validDesign } from "./designs.ts";
 export const clean = (s: unknown) =>
   String(s ?? "")
@@ -28,6 +31,13 @@ export const clean = (s: unknown) =>
     .trim()
     .slice(0, 16) || "Guest";
 export class Room {
+  private fireTaps = new Set<string>();
+  private recordInput(id: string, value: unknown) {
+    const input = controls(value);
+    if (input.fire && !this.inputs.get(id)?.fire) this.fireTaps.add(id);
+    this.inputs.set(id, input);
+    this.last.set(id, Date.now());
+  }
   people = new Map<string, Member>();
   inputs = new Map<string, Input>();
   last = new Map<string, number>();
@@ -40,6 +50,28 @@ export class Room {
   private lastLap = 0;
   arcade = newArcade();
   private bots = botDesigns();
+  private grid?: State;
+  // LAN authority lives in the host tab. Persist plain data, never transports
+  // or held controls, so refreshing the host can restore the same race.
+  checkpoint() {
+    return {
+      people: [...this.people.values()], cfg: this.cfg, round: this.round,
+      game: this.game, grid: this.grid, cup: this.cup, deadline: this.deadline,
+      ballot: this.ballot, lastDrag: this.lastDrag, lastLap: this.lastLap,
+      bots: this.bots, trophies: [...this.trophies], arcade: this.arcade,
+      memory: memoryCheckpoint(this.arcade),
+    };
+  }
+  restore(data: ReturnType<Room["checkpoint"]>) {
+    const { people, trophies, memory, ...saved } = data;
+    Object.assign(this, saved);
+    restoreMemory(this.arcade, memory);
+    this.people = new Map(people.map(p => [p.id, p]));
+    this.trophies = new Map(trophies);
+    if (this.game && this.cup?.pause) this.game.cup = this.cup;
+    this.info();
+    if (this.game) this.snapshot();
+  }
   // Session-only: no impact on the race or persistent leaderboard.
   trophies = new Map<string, number>();
   constructor(
@@ -64,7 +96,7 @@ export class Room {
     });
   }
   add(id: string, name: string) {
-    if (this.people.size >= 12) return false;
+    if (this.people.size >= (this.people.has(secondSeat(this.owner)) ? 13 : 12)) return false;
     this.people.set(id, {
       id,
       name: clean(name),
@@ -76,10 +108,12 @@ export class Room {
     return true;
   }
   remove(id: string) {
+    if (id === this.owner && this.people.has(secondSeat(id))) this.remove(secondSeat(id));
     arcadeLeave(this.arcade, id);
     this.trophies.delete(id);
     this.people.delete(id);
     this.inputs.delete(id);
+    this.fireTaps.delete(id);
     this.last.delete(id);
     if (this.owner === id) this.owner = this.people.keys().next().value ?? "";
     const pause = this.cup?.pause;
@@ -109,15 +143,17 @@ export class Room {
     if (this.game?.done || pause) this.snapshot();
   }
   reset() {
+    this.grid = undefined;
     this.cup = undefined;
     this.deadline = 0;
     this.lastDrag = "";
     this.arcade = { ...newArcade(), rev: this.arcade.rev + 1 };
     this.game = undefined;
     this.round++;
+    this.fireTaps.clear();
     this.inputs.clear();
     this.last.clear();
-    this.people.forEach((p) => (p.ready = false));
+    this.people.forEach((p) => (p.ready = !!p.localTo));
     this.info();
   }
   drivers() {
@@ -125,10 +161,12 @@ export class Room {
   }
   private launch(pick?: Choice) {
     const previous = this.game;
+    const boost = pick?.effect === "catchup" ? trailing(this.cup!.pause!.targets) : [];
     if (pick) {
       this.round++;
       this.cfg = { ...this.cfg, track: pick.track };
     }
+    this.fireTaps.clear();
     this.inputs.clear();
     this.last.clear();
     this.deadline = 0;
@@ -146,9 +184,11 @@ export class Room {
       delete cup.pause;
       delete cup.launch;
       this.lastDrag = pick?.effect === "drag" ? pick.target : "";
+      cup.launch = boost.length ? `Catch-up boost · ${g.cars.filter(c => boost.includes(c.id)).map(c => c.name).join(" & ")}` : undefined;
       for (const c of g.cars) {
         const s = cup.standings.find((s) => s.id === c.id);
         c.run = newRun(s?.board ?? 0);
+        if (boost.includes(c.id)) c.run.effect = "boost";
         const prior = previous?.cars.find((old) => old.id === c.id);
         if (prior?.finish && (prior.run?.bingo || prior.score === 3))
           c.run.earned = true;
@@ -161,15 +201,19 @@ export class Room {
       g.cup = { ...cup, standings: [] };
     }
     this.arcade = { ...newArcade(), rev: this.arcade.rev + 1 };
+    this.grid = structuredClone(g);
     this.snapshot();
   }
   private intermission(vote: boolean, lap = 0) {
     const cup = this.cup!,
       g = this.game!;
     const eligible = g.cars
-      .filter((c) => this.people.get(c.id)?.play)
+      .filter((c) => !c.localTo && this.people.get(c.id)?.play)
       .map((c) => c.id);
     cup.stage++;
+    const targets = ranking(g).reverse()
+      .filter(c => (c.bot || this.people.get(c.id)?.play) && (!lap || !c.finish))
+      .map(c => c.id);
     cup.pause = {
       lap,
       protectedId: this.lastDrag,
@@ -178,12 +222,10 @@ export class Room {
       remaining: vote ? 25 : 0,
       picks: {},
       eligible,
-      targets: g.cars
-        .filter((c) => c.bot || eligible.includes(c.id))
-        .map((c) => c.id),
+      targets,
       result: {
         track: lap ? this.cfg.track : (this.cfg.track + 1) % tracks.length,
-        effect: "none",
+        effect: defaultEffect(targets),
         target: "",
       },
     };
@@ -194,6 +236,7 @@ export class Room {
     if (!this.cup?.pause?.lap) return this.launch(pick);
     const g = this.game!,
       cup = this.cup;
+    const boost = pick.effect === "catchup" ? trailing(cup.pause!.targets) : [];
     delete cup.pause;
     cup.stage++;
     const target = g.cars.find((c) => c.id === pick.target);
@@ -202,7 +245,13 @@ export class Room {
       ? `${effects[pick.effect]} · ${target.name}`
       : "Green flag";
     if (target) applyEffect(target, pick.effect, g.t);
+    if (boost.length) {
+      const recipients = g.cars.filter(c => boost.includes(c.id));
+      for (const c of recipients) applyEffect(c, "boost", g.t);
+      cup.launch = `Catch-up boost · ${recipients.map(c => c.name).join(" & ")}`;
+    }
     this.deadline = 0;
+    this.fireTaps.clear();
     this.inputs.clear();
     this.last.clear();
     g.cup = { ...cup, standings: [], resume: 120 };
@@ -250,12 +299,30 @@ export class Room {
     if (!p) return;
     if (m?.type === "input") {
       if (this.game && this.game.cars.some((c) => c.id === id)) {
-        this.inputs.set(id, controls(m));
-        this.last.set(id, Date.now());
+        this.recordInput(id, m);
+        const second = secondSeat(id);
+        if (id === this.owner && this.people.has(second) && m.second) {
+          this.recordInput(second, m.second);
+        }
       }
       return;
     }
     if (this.game) {
+      if (id === this.owner && m?.round === this.round && !this.game.done && !this.cup?.pause) {
+        if (m.type === "lobby") return this.reset();
+        if (m.type === "restart" && this.grid) {
+          this.round++;
+          this.fireTaps.clear();
+          this.inputs.clear();
+          this.last.clear();
+          this.lastLap = this.deadline = 0;
+          this.game = structuredClone(this.grid);
+          if (this.cup && this.game.cup) this.game.cup.stage = ++this.cup.stage;
+          this.info();
+          this.snapshot();
+          return;
+        }
+      }
       if (this.cup?.pause) {
         if (
           m?.type === "endCup" &&
@@ -268,6 +335,20 @@ export class Room {
       } else if (this.game.done && m?.type === "again" && id === this.owner) {
         this.reset();
       }
+      return;
+    }
+    if (m?.type === "split" && this.cfg.game === "kart" && id === this.owner) {
+      const seat = secondSeat(id);
+      if (m.enabled === false) {
+        if (this.people.has(seat)) this.remove(seat);
+        return;
+      }
+      if (m.enabled !== true || !p.play || (!this.people.has(seat) && this.drivers() >= 8)) return;
+      this.people.set(seat, {
+        id: seat, localTo: id, name: clean(m.name || "Player 2"), ready: true, play: true,
+        design: validDesign(m.design) ? m.design : 157,
+      });
+      this.info();
       return;
     }
     if (m?.type === "design" && this.cfg.game === "kart") {
@@ -297,6 +378,7 @@ export class Room {
       return;
     }
     if (m?.type === "role" && (p.play || this.drivers() < 8)) {
+      if (this.people.has(secondSeat(id))) return;
       p.play = !p.play;
       if (!p.play) arcadeLeave(this.arcade, id);
     } else if (m?.type === "ready") p.ready = !p.ready;
@@ -340,7 +422,21 @@ export class Room {
     }
     for (const [id, t] of this.last)
       if (Date.now() - t > 600) this.inputs.delete(id);
-    tick(g, this.inputs);
+    // Both edges of a short tap may arrive between two simulation ticks.
+    let frame = this.inputs;
+    for (const id of this.fireTaps) {
+      const input = this.inputs.get(id);
+      if (!input) continue;
+      // An intervening release may also have arrived between ticks.
+      const car = g.cars.find(c => c.id === id);
+      if (car) car.firing = false;
+      if (!input.fire) {
+        if (frame === this.inputs) frame = new Map(this.inputs);
+        frame.set(id, { ...input, fire: true });
+      }
+    }
+    this.fireTaps.clear();
+    tick(g, frame);
     if (
       this.cup &&
       this.cfg.lapBreaks &&

@@ -1,25 +1,30 @@
 import QR from "qrcode";
 import "@fontsource/barlow-condensed/latin-700.css";
 import "@fontsource/archivo-black/latin-400.css";
-import { Network } from "./net.ts";
+import { Network, lastSession } from "./net.ts";
 import { garage, savedDesign } from "./garage.ts";
 import { botDesigns, validDesign } from "./designs.ts";
 import { View } from "./view.ts";
 import { Motion } from "./motion.ts";
 import { Soundtrack, themes } from "./audio.ts";
-import { raceHud, resetRaceHud } from "./race-hud.ts";
+import { pulseStatus, raceHud, resetRaceHud } from "./race-hud.ts";
 import { pitUpdate, pitClose } from "./pit-ui.ts";
 import { suns } from "./sun.ts";
 import { closeBreak, cupHud, showBreak } from "./cup-ui.ts";
 import { duelTicks, linkTicks, paceDistance } from "./challenges.ts";
+import "./mobile.css";
+import { drawSplit, splitInput } from "./split.ts";
 import {
   clamp,
   kartColor,
+  secondSeat,
   courseVersion,
   driftTier,
   length,
   point,
   ranking,
+  raceTicksLeft,
+  battleTicks,
   tracks,
   circuits,
   type Member,
@@ -43,6 +48,7 @@ let net: Network,
   timer = 0,
   owner = false,
   player = false,
+  split = false,
   toastTimer = 0,
   logged = false;
 const keys = new Set<string>(),
@@ -119,6 +125,7 @@ function row(id: string, a: string, b: string, color?: string) {
   if (color) l.style.color = color;
   d.append(l, r);
   $(id).append(d);
+  return d;
 }
 if (tank) {
   text("unit", "hits");
@@ -136,6 +143,7 @@ if (tank) {
   text("desc", "First to 10 hits · 90 second tank battles.");
   show("racing", false);
   text("help", "WASD / arrows to drive · E / gamepad X to fire");
+  document.querySelector("[data-key=ArrowDown]")!.textContent = "Back";
   document.querySelector("[data-key=KeyE]")!.textContent = "Fire";
 }
 tracks.forEach((v, i) => {
@@ -190,18 +198,27 @@ document.querySelectorAll<HTMLButtonElement>(".exit").forEach(
 );
 click("gear", () => {
   keys.clear();
+  (document.getElementById("drivingHelp") as HTMLDetailsElement).open = false;
+  show("hostRace", !!state && owner && !state.done && !state.cup?.pause);
   text(
     "helpText",
-    state
-      ? "The game keeps running while settings are open."
-      : tank
-        ? "Turn, aim and fire. First to 10 hits wins."
-        : "Turn while drifting. Release at Ready for a short boost or at Gold for a longer one. Your first gold release earns a star. The orange strip shows boost time left. Hold brake after stopping to reverse. Drive through a floating crate for Boost, Shield or Pulse. Look for rift gates and slingshots on the shoulders. The large map marks both shortcuts.",
+    (state ? "The game keeps running while settings are open. " : "") +
+      (tank
+        ? "Turn to aim. Hold Fire to shoot repeatedly. A hit stuns you for 0.4s, then gives you 1.1s of protection to move and fire back. First to 10 hits wins."
+        : "Steer while holding Drift on the road above 50 km/h. Release at Ready for a short boost or at Gold for a longer one. Your first gold release earns a star. The orange strip shows boost time left. Hold brake after stopping to reverse. Drive through a floating crate for Boost, Shield or Pulse. Look for rift gates and slingshots on the shoulders. The large map marks both shortcuts."),
   );
   document
     .querySelectorAll<HTMLElement>("#settings .exit")
     .forEach((b) => (b.hidden = !net));
   dialog("settings").showModal();
+});
+for (const [id, type, message] of [
+  ["restartRace", "restart", "Restart this race for everyone from the starting grid?"],
+  ["backLobby", "lobby", "End the current race and any Cup for everyone and return to the lobby?"],
+]) click(id, () => {
+  if (!owner || !state || !confirm(message)) return;
+  dialog("settings").close();
+  net.send({ type, round });
 });
 dialog("results").oncancel = (e) => e.preventDefault();
 let sound: Soundtrack | undefined;
@@ -253,6 +270,7 @@ click("calibrate", async () => {
 });
 window.onkeydown = (e) => {
   if (document.querySelector("dialog[open]") || !state) return;
+  if (split && (e.code.startsWith("Arrow") || e.code === "Enter")) e.preventDefault();
   keys.add(e.code);
   if (!e.repeat) sendControls();
   if (e.code === "KeyM") expandMap(true);
@@ -344,14 +362,18 @@ function input() {
     fire: pressed.has("KeyE") || keys.has("KeyE") || !!btn(2),
   };
 }
+const drifting = [false, false];
 let lastInput = "",
   lastSent = 0;
 function sendControls() {
   if (!state || state.done || state.cup?.pause || !player) return;
-  const u = input(),
+  const seats = split ? splitInput(keys, $("splitPads").value) : undefined,
+    u = seats ?? input(),
     signature = JSON.stringify(u),
     now = performance.now();
   if (signature === lastInput && now - lastSent < 100) return;
+  drifting[0] = u.drift;
+  drifting[1] = seats?.second.drift ?? false;
   net.send(u);
   lastInput = signature;
   lastSent = now;
@@ -386,6 +408,28 @@ function connect(m: any) {
   net.connect({ name: $("name").value, ...m });
 }
 click("create", () => dialog("config").showModal());
+$("splitPads").value = local.getItem("pref:splitPads") || "second";
+function padStatus() {
+  const count = Array.from(navigator.getGamepads?.() ?? []).filter(Boolean).length;
+  text("padStatus", count ? `${count} controller${count === 1 ? "" : "s"} detected` : "Press a controller button to connect, or share the keyboard.");
+}
+window.addEventListener("gamepadconnected", padStatus);
+window.addEventListener("gamepaddisconnected", padStatus);
+click("splitSetup", () => {
+  padStatus();
+  dialog("splitDialog").showModal();
+});
+$("splitForm").onsubmit = e => {
+  e.preventDefault();
+  local.setItem("pref:splitPads", $("splitPads").value);
+  local.setItem("pref:secondName", $("secondName").value);
+  net.send({ type: "split", enabled: true, name: $("secondName").value });
+  dialog("splitDialog").close();
+};
+click("splitRemove", () => {
+  net.send({ type: "split", enabled: false });
+  dialog("splitDialog").close();
+});
 $("races").onchange = () => show("cupSetup", +$("races").value > 1);
 click("quick", () => {
   quick = true;
@@ -432,10 +476,30 @@ $("join").onsubmit = (e) => {
   dialog("joinPanel").close();
   $("name").value = $("joinName").value;
   $("name").dispatchEvent(new Event("change"));
-  connect({ type: "join", code: $("code").value.trim().toUpperCase() });
+  const code = $("code").value.trim().toUpperCase();
+  const previous = lastSession();
+  connect(previous?.code === code ? previous : { type: "join", code });
 };
 for (const type of ["role", "ready", "start", "again"])
   click(type, () => net.send({ type }));
+function localReplay() {
+  return !tank && owner && player && !!net.room &&
+    [...net.room.people.values()].every(p => p.id === net.id || p.localTo === net.id);
+}
+function resultActions() {
+  const replay = localReplay();
+  show("replay", replay);
+  show("again", owner);
+  $("again").classList.toggle("primary", !replay);
+  text("reminder", owner ? "" : "Waiting for the host to open the next round.");
+  show("reminder", !owner);
+}
+click("replay", () => {
+  if (!state?.done || !localReplay()) return;
+  // The local host processes the lobby reset synchronously, including readiness.
+  net.send({ type: "again" });
+  net.send({ type: "start" });
+});
 const link = (viewer = false) =>
   location.origin + key + "#" + net.code + (viewer ? "/" + watch : "");
 async function copy(s: string) {
@@ -447,6 +511,20 @@ async function copy(s: string) {
   }
 }
 click("copy", () => copy(link()));
+click("qr", () => {
+  const source = document.querySelector<HTMLCanvasElement>("#qr")!;
+  const zoom = dialog("inviteZoom").querySelector("canvas")!;
+  zoom.width = source.width;
+  zoom.height = source.height;
+  zoom.getContext("2d")!.drawImage(source, 0, 0);
+  dialog("inviteZoom").showModal();
+});
+$("qr").onkeydown = e => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    $("qr").click();
+  }
+};
 click("watch", () => copy(link(true)));
 click("revoke", () => {
   net.pipe({ type: "revoke" });
@@ -464,18 +542,57 @@ function advanceRound(next: number, seamless = false) {
   const renderer = seamless ? view?.renderer : undefined;
   round = next;
   resuming = false;
+  dialog("settings").close();
+  keys.clear();
+  fingers.clear();
+  lastInput = "";
+  drifting.fill(false);
   dialog("results").close();
   closeBreak();
   cancelAnimationFrame(timer);
   view?.dispose(seamless);
   state = view = undefined;
+  if (!seamless) show("lobby");
+  syncPad();
   show("home", !seamless);
   show("stage", seamless);
   expandMap(false);
   return renderer;
 }
+function lapCount(laps: number) {
+  return `${laps} lap${laps === 1 ? "" : "s"}`;
+}
+let reconnecting = false;
+function connectionStatus(offline: boolean, code: string) {
+  if (reconnecting === offline) return;
+  reconnecting = offline;
+  if (offline) {
+    const actions = document.querySelectorAll<HTMLButtonElement>(
+      "#lobby button:not(.exit), #hostRace button, #again, #splitSave, #splitRemove, #cast, #poll, #nextRace, #endCup",
+    );
+    for (const action of actions) {
+      if (action.disabled) continue;
+      action.dataset.offline = "";
+      action.disabled = true;
+    }
+    const message = `Reconnecting to ${code}…`;
+    text("waiting", message);
+    notice(message);
+    clearTimeout(toastTimer);
+  } else {
+    for (const action of document.querySelectorAll<HTMLButtonElement>("button[data-offline]")) {
+      delete action.dataset.offline;
+      action.disabled = false;
+    }
+    lastInput = "";
+    notice(`Reconnected to ${code}`);
+  }
+}
 function event(m: any) {
   switch (m.type) {
+    case "reconnecting":
+      connectionStatus(true, m.code);
+      break;
     case "welcome":
       watch = m.watch;
       show("watch", !!watch);
@@ -484,7 +601,7 @@ function event(m: any) {
       text("invite", m.viewer ? "Broadcast" : m.code);
       text(
         "info",
-        `${tank ? "Basin Blitz" : tracks[m.cfg.track] + " · " + m.cfg.laps + " laps · " + (m.cfg.chaos ? "Chaos" : "Competitive")} · ${m.cfg.bots} bot slots`,
+        `${tank ? "Basin Blitz" : tracks[m.cfg.track] + " · " + lapCount(m.cfg.laps) + " · " + (m.cfg.chaos ? "Chaos" : "Competitive")} · ${m.cfg.bots} bot slot${m.cfg.bots === 1 ? "" : "s"}`,
       );
       if (!m.viewer) {
         show("scan");
@@ -521,6 +638,7 @@ function event(m: any) {
     }
     case "room": {
       if (m.round < round || (state && !m.active && m.round === round)) return;
+      connectionStatus(false, net.code);
       advanceRound(m.round);
       if (!tank && !m.active) {
         const index = m.cfg.track;
@@ -535,6 +653,7 @@ function event(m: any) {
         show("briefing");
       }
       owner = m.owner === net.id;
+      show("hostRace", owner && !!state && !state.done && !state.cup?.pause);
       const people = m.people as Member[],
         me = people.find((p) => p.id === net.id);
       if (m.arcade && !tank)
@@ -542,6 +661,14 @@ function event(m: any) {
       text("roster", "");
       const drivers = people.filter((p) => p.play),
         bots = Math.min(8 - drivers.length, m.cfg.bots);
+      const partner = people.find(p => p.localTo === net.id);
+      show("splitSetup", !tank && owner && !!me?.play && !m.active);
+      $("splitSetup").disabled = !partner && drivers.length >= 8;
+      text("splitSetup", partner ? "Split · On" : "Split screen");
+      show("splitRemove", !!partner);
+      text("splitSave", partner ? "Save controls" : "Add second driver");
+      if (!dialog("splitDialog").open)
+        $("secondName").value = partner?.name ?? local.getItem("pref:secondName") ?? "Player 2";
       show("garageLobby", !tank && !!me && !m.active);
       if (!tank && me && !m.active) {
         const index = Math.max(0, drivers.indexOf(me));
@@ -565,12 +692,12 @@ function event(m: any) {
       const waiting = drivers.filter((p) => p.id !== m.owner && !p.ready);
       text(
         "capacity",
-        `${m.cfg.races > 1 ? `Party Cup · ${m.cfg.races} races · ` : ""}${drivers.length}/8 players · ${bots} bots fill gaps`,
+        `${m.cfg.races > 1 ? `Party Cup · ${m.cfg.races} races · ` : ""}${drivers.length}/8 players · ${bots} ${bots === 1 ? "bot" : "bots"}`,
       );
       if (m.cfg.races > 1)
         text(
           "info",
-          `${tracks[m.cfg.track]} · ${m.cfg.laps} laps each · ${m.cfg.vote ? "Driver votes" : "Host decides"}`,
+          `${tracks[m.cfg.track]} · ${lapCount(m.cfg.laps)} each · ${m.cfg.vote ? "Driver votes" : "Host decides"}`,
         );
       text(
         "status",
@@ -590,9 +717,11 @@ function event(m: any) {
               ? `Waiting for ${waiting.map((p) => p.name).join(", ")} to ready up.`
               : !drivers.length && !bots
                 ? "Add a player or switch to Play."
-                : me?.play
-                  ? "Ready to start. Choose Spectate for TV mode."
-                  : "TV mode · You control the start."
+                : partner
+                  ? "Split screen ready · P1: WASD · P2: arrows"
+                  : me?.play
+                    ? "Ready to start. Choose Spectate for TV mode."
+                    : "TV mode · You control the start."
             : !me?.play
               ? full
                 ? "Grid full · spectating"
@@ -608,13 +737,13 @@ function event(m: any) {
             ? String(drivers.indexOf(p) + 1).padStart(2, "0") + "  "
             : "") +
             p.name +
-            (p.id === net.id ? " · You" : "") +
+            (p.id === net.id ? " · You" : p.localTo ? " · P2" : "") +
             (m.trophies?.[p.id] ? ` · 🏆 ${m.trophies[p.id]}` : ""),
           (!p.play ? "TV · " : "") +
             (p.id === m.owner ? "Host" : p.ready ? "Ready" : "Waiting"),
           kartColor(p, drivers.indexOf(p)),
         );
-      show("role", !!me);
+      show("role", !!me && !partner);
       $("role").disabled = full;
       text("role", me?.play ? "Spectate" : "Play");
       show("ready", !!me && !owner && !!me.play);
@@ -623,14 +752,7 @@ function event(m: any) {
       $("start").disabled =
         people.some((p) => p.play && p.id !== m.owner && !p.ready) ||
         (!m.cfg.bots && !people.some((p) => p.play));
-      if (state?.done) {
-        show("again", owner);
-        if (owner)
-          text(
-            "reminder",
-            "You’re the host. Return to the lobby to play again.",
-          );
-      }
+      if (state?.done) resultActions();
       if (quick && owner) {
         quick = false;
         queueMicrotask(() => net.send({ type: "start" }));
@@ -647,6 +769,8 @@ function event(m: any) {
       if (!g || (state && g.t < state.t)) return;
       if ((g.cup?.stage ?? 0) < (state?.cup?.stage ?? 0)) return;
       if (!state) {
+        dialog("splitDialog").close();
+        dialog("inviteZoom").close();
         dialog("garage").close();
         pitClose();
         dialog("settings").close();
@@ -659,24 +783,22 @@ function event(m: any) {
         sunUntil = 0;
         resetRaceHud();
         lastSound = g.cueId ?? 0;
-        text(
-          "raceTrack",
-          tank
-            ? ""
-            : g.cup
-              ? `Cup ${g.cup.race}/${g.cup.total}`
-              : tracks[g.cfg.track],
-        );
+        text("raceTrack", "");
         document.body.dataset.circuit = String(g.cfg.track);
         show("stage");
         show("home", false);
         player = g.cars.some((c) => c.id === net.id);
+        split = player && g.cars.some(c => c.id === secondSeat(net.id));
+        awaitingLaunch = player && !tank && !split && g.t <= 0;
+        $("stage").classList.toggle("split",split);
+        show("splitHud",split);
         $("stage").classList.toggle("tv", !player);
         show("cam", !player);
+        show("speed");
         show("telemetry", player && !tank);
         show("progress", !tank);
         show("item", g.cfg.chaos);
-        show("pad", touch && player);
+        show("pad", touch && player && !split);
         view = new View(
           $("view") as unknown as HTMLCanvasElement,
           $("map") as unknown as HTMLCanvasElement,
@@ -733,14 +855,13 @@ function event(m: any) {
           if (tank || c.finish)
             row("podium", c.name, `#${i + 1}`, kartColor(c, g.cars.indexOf(c)));
         });
-        text(
-          "reminder",
-          owner
-            ? "Return to the lobby to race again."
-            : "Waiting for the host to open the next round.",
-        );
         text("scores", "");
         const self = g.cars.find((c) => c.id === net.id);
+        if (!tank && self) {
+          const result = self.finish ? `P${order.indexOf(self) + 1} of ${order.length}` : "DNF";
+          const bestLap = self.bestLap && g.cfg.laps > 1 ? ` · Best lap ${(self.bestLap / 60).toFixed(2)}s` : "";
+          text("finishTitle", `${tracks[g.cfg.track]} · ${result}${bestLap}`);
+        }
         show("medals", !!self?.side && !!self.finish);
         if (self?.side && self.finish) {
           text(
@@ -764,19 +885,21 @@ function event(m: any) {
           );
         }
         show("sunResult", !!self?.side && !!self.finish);
-        ranking(g).forEach((c, i) =>
-          row(
+        order.forEach((c, i) => {
+          const seat = c === self ? (split ? "P1" : "You") : c.id === secondSeat(net.id) ? "P2" : "";
+          const score = row(
             "scores",
-            `${i + 1}. ${c.name}`,
+            `${i + 1}. ${c.name}${seat ? ` · ${seat}` : ""}`,
             tank
               ? `${c.score} hits`
               : c.finish
                 ? `★ ${c.score} · ${(c.finish / 60).toFixed(2)}s`
                 : "DNF",
             kartColor(c, g.cars.indexOf(c)),
-          ),
-        );
-        show("again", owner);
+          );
+          if (seat) score.classList.add("localSeat");
+        });
+        resultActions();
         dialog("settings").close();
         if (!dialog("results").open) dialog("results").showModal();
         note(960);
@@ -792,6 +915,7 @@ function event(m: any) {
       break;
   }
 }
+let awaitingLaunch = false;
 let hud = 0,
   lastSun = 0,
   sunUntil = 0,
@@ -800,7 +924,7 @@ function objective(g: State, car: State["cars"][number]) {
   const s = car.side;
   if (s)
     text("sunCount", car.sun === 7 ? "☀ Gold trail" : `☀ ${suns(car.sun)}/3`);
-  show("challenge", !!s && player && g.t >= 0);
+  show("challenge", !!s && player && !car.finish && g.t >= 0 && !awaitingLaunch);
   if (!s || !player || g.t < 0) return;
   const banner = $("challenge");
   let mode = "gold",
@@ -883,8 +1007,21 @@ function frame(now: number) {
     const g = view.frameState,
       order = ranking(g),
       c = g.cars[view.focus];
+    const ticksLeft = tank ? Infinity : raceTicksLeft(g);
+    const countdown = ticksLeft <= 1201 ? Math.max(1, Math.ceil((ticksLeft - 1) / 60)) : 0;
+    if (split) drawSplit(g,net.id,order,drifting,countdown);
+    if (!tank) {
+      const waiting = !!c.finish;
+      show("speed", !waiting);
+      show("telemetry", player && !waiting && !state.done);
+      show("pad", touch && player && !split && !waiting);
+      $("raceTrack").classList.toggle("closing", !!countdown);
+      text("raceTrack", countdown
+        ? `${waiting ? "Time left" : "Finish in"} ${countdown}s`
+        : g.cup ? `Cup ${g.cup.race}/${g.cup.total}` : tracks[g.cfg.track]);
+    }
     text("place", `P${order.indexOf(c) + 1}`);
-    raceHud(g, c, player, touch);
+    raceHud(g, c, player, touch, drifting[0]);
     cupHud(g, c);
     const resume = state.cup?.resume ?? 0;
     show("cupLaunch", !!state.cup && (state.t < 0 || resume > 0));
@@ -893,11 +1030,12 @@ function frame(now: number) {
         "cupLaunch",
         `${tracks[g.cfg.track]} · ${state.cup.launch || "Steer through 3 rows for turbo"}`,
       );
+    if (Math.abs(c.v) > 0.1 || c.finish || g.done) awaitingLaunch = false;
     objective(g, c);
     for (const cue of g.cues ?? []) {
       if (cue.id <= lastSound) continue;
       lastSound = cue.id;
-      if (sound && cue.who === c.id && g.t - cue.t < 36 && +$("fx").value)
+      if (sound && (cue.who === c.id || (split && cue.who === secondSeat(net.id))) && g.t - cue.t < 36 && +$("fx").value)
         sound.cue(cue.kind);
     }
     $("progress").style.setProperty(
@@ -905,7 +1043,7 @@ function frame(now: number) {
       clamp((c.s / (g.cfg.laps * length)) * 100, 0, 100) + "%",
     );
     const tier = driftTier(c);
-    const feedback = tank
+    let feedback = tank
       ? ""
       : c.finish
         ? "Finished · " + (c.finish / 60).toFixed(2) + "s"
@@ -921,6 +1059,8 @@ function frame(now: number) {
               ? c.v < 0
                 ? "Reverse"
                 : "Braking"
+              : c.flight?.kind === "bore"
+                ? ""
               : c.flight
                 ? "Airborne"
                 : Math.abs(c.x) > 9
@@ -928,21 +1068,19 @@ function frame(now: number) {
                   : tier === "gold"
                     ? "Release for gold!"
                     : tier === "ready"
-                      ? "Boost ready"
+                      ? "Release for boost"
                       : c.boost > 0
                         ? "Boost"
                         : c.shield > 0
                           ? `Shield · ${Math.ceil(c.shield / 60)}s`
-                          : c.item === "Pulse" &&
-                              !g.cars.some(
-                                (b) =>
-                                  b !== c &&
-                                  !b.finish &&
-                                  !b.immunity &&
-                                  Math.abs(b.s - c.s) < 35,
-                              )
-                            ? "Pulse · no target"
+                          : touch && c.item === "Pulse"
+                            ? `Pulse · ${pulseStatus(g, c)}`
                             : "";
+    if (awaitingLaunch) {
+      if (navigator.getGamepads?.()[0]) feedback = "Hold RT / R2 to accelerate";
+      else if (!touch) feedback = "Hold W or ↑ to accelerate";
+      else if ($("control").value === "Manual") feedback = "Hold Go to accelerate";
+    }
     // Keep actionable drift guidance; suppress redundant status while a
     // pickup, route or impact already explains the same moment.
     const urgent = c.finish || c.stun > 0 || c.braking || tier !== "idle";
@@ -960,7 +1098,7 @@ function frame(now: number) {
     text(
       "lap",
       tank
-        ? `${Math.ceil((5400 - g.t) / 60)}s`
+        ? `${Math.ceil((battleTicks - Math.max(0, g.t)) / 60)}s`
         : `Lap ${clamp(1 + Math.floor(c.s / length), 1, g.cfg.laps)}/${g.cfg.laps}`,
     );
     text(
@@ -1000,6 +1138,10 @@ function frame(now: number) {
               : "",
     );
     text("velocity", String(tank ? c.score : Math.round(Math.abs(c.v) * 3.6)));
+    if (tank) {
+      text("unit", `/ 10 hits · ${c.stun ? "Stunned" : c.cool ? "Reloading" : c.immunity ? "Protected" : "Ready"}`);
+      $("speed").classList.toggle("stunned", c.stun > 0);
+    }
   }
   if (!state.done) timer = requestAnimationFrame(frame);
 }
@@ -1080,11 +1222,18 @@ void fetch("health")
   .then((h) => show("streamLabel", !!h.watch));
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
 const [code, watchToken] = location.hash.slice(1).split("/"),
-  resume = sessionStorage.getItem("resume" + key);
+  resume = sessionStorage.getItem("resume" + key),
+  recent = lastSession();
+if (recent) {
+  text("rejoin", `Rejoin ${recent.local ? "LAN" : "online"} · ${recent.code}`);
+  show("rejoin");
+  click("rejoin", () => connect(recent));
+}
 if (code) {
   $("code").value = code;
   history.replaceState(null, "", key);
   if (watchToken) connect({ code, watch: watchToken });
+  else if (recent?.code === code) connect(recent);
   else $("joinOpen").click();
 } else if (resume) connect(JSON.parse(resume));
 if (sessionStorage.notice) {

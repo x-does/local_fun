@@ -147,6 +147,38 @@ test("unfinished lane marks survive the race and one line gives exactly one turb
   for (let i = 0; i < 180; i++) room.step();
   assert.equal(room.game!.cars[0].shield, 300);
 });
+test("default launch helps the last two in a full grid, including a DNF", () => {
+  const {room, send, finish} = party({bots: 3});
+  room.game!.t = 3000;
+  room.game!.cars.forEach((c,i) => c.finish = [0,950,900,930,940,920][i]);
+  room.step();
+  send("tv", "next");
+  for(let i=0;i<180;i++) room.step();
+  assert.deepEqual(room.game!.cars.map(c => c.boost), [75,75,0,0,0,0]);
+  finish();
+  send("tv", "pick", {effect:"none", track:0, target:""});
+  send("tv", "next");
+  assert(room.game!.cars.every(c => c.run?.effect === "none"));
+});
+test("host restart restores the current Cup grid and rejects stale or guest aborts", () => {
+  const {room, send, finish} = party();
+  finish();
+  send("tv", "next");
+  const before = structuredClone(room.cup!.standings);
+  const round = room.round;
+  room.game!.t = 420;
+  send("a", "restart");
+  assert.equal(room.game!.t, 420);
+  send("tv", "restart");
+  assert.equal(room.game!.t, -180);
+  assert.equal(room.game!.cup!.race, 2);
+  assert.deepEqual(room.cup!.standings, before);
+  send("tv", "lobby", {round});
+  assert(room.game);
+  send("tv", "lobby");
+  assert(!room.game && !room.cup);
+  assert.equal(room.drivers(), 3);
+});
 test("co-op shield and duel turbo are one-shot and limited to cups", () => {
   const { room } = party();
   const g = room.game!,

@@ -46,6 +46,7 @@ type Client = {
   uid?: number;
   watch?: boolean;
   expires?: number;
+  name?: string;
 };
 type Party = {
   code: string;
@@ -182,10 +183,10 @@ function connect(ws: WebSocket, sid?: string) {
           prior &&
           prior.secret === m.secret &&
           prior.uid === user?.id &&
-          !party.local
+          !prior.watch && (!prior.expires || prior.expires > Date.now())
         ) {
           c = prior;
-          if (c.ws !== ws) c.ws.close();
+          if (c.ws !== ws) c.ws.close(4001, "Session resumed elsewhere");
           c.ws = ws;
           c.expires = undefined;
         } else if (
@@ -196,6 +197,7 @@ function connect(ws: WebSocket, sid?: string) {
         )
           return fail("Invite invalid or room full");
         p = party;
+        c.name = name;
         busy = false;
         p.clients.set(c.id, c);
         if (c.uid) p.users.set(c.id, c.uid);
@@ -229,6 +231,11 @@ function connect(ws: WebSocket, sid?: string) {
             id: c.id,
             name,
           });
+        else if (prior) {
+          for (const peer of p.clients.values())
+            if (peer !== c && !peer.watch && !peer.expires)
+              send(c, { type: "request", id: peer.id, name: peer.name });
+        }
         return;
       }
       if (c.watch || c.ws !== ws) return;
@@ -274,8 +281,8 @@ function connect(ws: WebSocket, sid?: string) {
   ws.on("close", () => {
     clearInterval(timer);
     if (!p || !parties.has(p.code) || c.ws !== ws) return;
-    if (p.local || c.watch) remove(p, c);
-    else c.expires = Date.now() + 30000;
+    if (c.watch) remove(p, c);
+    else c.expires = Date.now() + 60000;
   });
 }
 clock(() => {

@@ -75,10 +75,14 @@ async function play(mode: "LAN" | "online") {
   }
   await host.waitForSelector('.pit-status:text-is("You win!")');
   await guest.waitForSelector('.pit-status:text-is("Racer wins!")');
+  for (const page of [host, guest])
+    assert.deepEqual(await page.locator(".pit-grid .winning").evaluateAll(
+      cells => cells.map(cell => cell.getAttribute("data-value"))), ["0", "1", "2"]);
   await checkWidth(guest);
   await guest.click('[data-action="again"]');
   await host.waitForSelector('.pit-status:text-is("Your turn")');
   await guest.waitForSelector('.pit-status:text-is("Racer’s turn")');
+  assert.equal(await guest.locator(".pit-grid .winning").count(), 0);
   for (const page of [host, guest])
     assert.equal(await page.locator('.pit-grid [data-mark="0"]').count(), 9);
   await host.click('[data-action="leave"]');
@@ -93,6 +97,11 @@ async function play(mode: "LAN" | "online") {
   await guest.waitForSelector(
     '.pit-memory [data-value="0"]:not([data-face="0"])',
   );
+  if (mode === "LAN") {
+    await host.reload();
+    await host.click("#pit");
+    await host.waitForSelector('.pit-memory [data-value="0"]:not([data-face="0"])');
+  }
   await host.click('.pit-memory [data-value="1"]');
   await guest.waitForSelector('.pit-status:has-text("Your turn · 11 tries")');
   await guest.tap('.pit-memory [data-value="2"]');
@@ -127,8 +136,12 @@ async function play(mode: "LAN" | "online") {
       `.pit-take strong:text-is("${left} coins left")`,
     );
     await guest.click(`.pit-moves [data-value="${amount}"]`);
+    if (left === 13) await guest.waitForSelector('.pit-rule:text-is("You took 1 · CPU took 1")');
   }
   await guest.waitForSelector('.pit-status:text-is("You win!")');
+  assert.equal(await guest.innerText(".pit-rule"), "You took 3");
+  await guest.click('[data-action="again"]');
+  await guest.waitForSelector('.pit-rule:has-text("Take the last coin to win")');
   await guest.click('[data-action="leave"]');
   await guest.waitForSelector(".pit-pick");
   await checkWidth(guest);

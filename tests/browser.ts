@@ -51,10 +51,12 @@ try {
     /\d\d km/.test(document.querySelector("#speed")!.textContent!),
   );
   await host.click("#cam");
+  await host.click("#gear");
+  await host.click("#settings .exit");
   await host.close();
   await guest.waitForSelector("#intro");
   await guest.close();
-  console.log("LAN approval, direct data, TV, drive, host loss passed");
+  console.log("LAN approval, direct data, TV, drive, host exit passed");
   const race = await open();
   await race.click("#account");
   await race.fill("#user", "u" + Date.now());

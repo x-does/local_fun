@@ -27,7 +27,7 @@ export const circuits = [
   { name: "Aurora Knot", perk: "Prism shield", tip: "Take either rift for a five-second shield against pulses.", tunnel: 735 },
 ];
 export const tracks = circuits.map(c => c.name);
-export const courseVersion = 3;
+export const courseVersion = 4;
 export const length = 900;
 export const clamp = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(max, n));
@@ -106,6 +106,7 @@ export function mapVector(x: number, z: number, heading: number | null) {
 }
 export const roadEdge = 9;
 export const driftReady = 32, driftGold = 75;
+export const driftMinSpeed = 14;
 export function driftTier(c: Driver) {
   if (c.finish || c.flight || c.stun > 0 || c.braking || Math.abs(c.x) > roadEdge)
     return "idle";
@@ -147,6 +148,31 @@ export const shortcuts = [
 ] as const;
 export const relayMark = 390, tunnelLength = 54;
 export const flightTicks = 54;
+// First entrance is a concealed cannon run, second is a shorter open jump.
+export const secrets = [
+  { name: "Smuggler’s Pier", jump: "Wake jump", s: 93, side: -1, pad: 669, height: 24 },
+  { name: "Magma Chamber", jump: "Blast vent", s: 249, side: -1, pad: 705, height: 38 },
+  { name: "Prism Hollow", jump: "Shard spring", s: 210, side: 1, pad: 630, height: 32 },
+  { name: "Signal Conduit", jump: "Maglev kick", s: 255, side: -1, pad: 594, height: 29 },
+  { name: "Pressure Lock", jump: "Geyser", s: 705, side: 1, pad: 78, height: 36 },
+  { name: "Star Chamber", jump: "Comet tail", s: 231, side: -1, pad: 525, height: 42 },
+];
+export const boreLength = 48, boreTicks = 48, fullCharge = 60;
+export function secretEntries(track: number) {
+  const {s, pad, side} = secrets[track];
+  return [{s, x:side*12}, {s:pad, x:-side*12}];
+}
+const entrances = secrets.map((_,t) => secretEntries(t));
+export function borePose(progress: number, track: number, offset = 0) {
+  const {s, side} = secrets[track];
+  const v = clamp(progress, 0, 1);
+  const p = pose(s + v*boreLength, side*(12+12*Math.sin(v*Math.PI/2)) + offset, track);
+  p.y += 6*v*v;
+  return p;
+}
+export function shotRange(power: number) {
+  return 60 + Math.round(54 * power / fullCharge);
+}
 export type Item = "Boost" | "Pulse" | "Shield";
 export type CueKind =
   | Item
@@ -213,6 +239,7 @@ export function controls(v: any): Input {
   };
 }
 export type Member = {
+  localTo?: string;
   design?: number;
   id: string;
   name: string;
@@ -220,6 +247,7 @@ export type Member = {
   ready: boolean;
   bot?: boolean;
 };
+export const secondSeat = (host: string) => `${host}:p2`;
 export function kartColor(member: Member, index: number) {
   return member.design === undefined ? colors[index] : paints[member.design % 3];
 }
@@ -248,7 +276,9 @@ export type Driver = Member & {
   lapStart: number;
   lastLap: number;
   bestLap: number;
-  flight?: { t: number; s: number; x: number; distance: number; exit: number };
+  found?: number;
+  flight?: { t: number; s: number; x: number; distance: number; exit: number;
+    kind?: "bore" | "shot" | "jump"; power?: number; released?: boolean };
 };
 export type State = {
   relay?: { owner: string; until: number; entry: number };
@@ -341,14 +371,29 @@ function cue(g: State, c: Driver, kind: CueKind, item?: Item) {
   if (g.cues.length >= 96) g.cues.shift();
   g.cues.push({ id: ++g.cueId, t: g.t, kind, who: c.id, s: c.s, x: c.x, item });
 }
-function advanceFlight(g: State, c: Driver) {
+function advanceFlight(g: State, c: Driver, u: Input) {
   const flight = c.flight!;
+  if (flight.kind === "bore") {
+    const ticks = g.t - flight.t;
+    const progress = Math.min(1, ticks / boreTicks);
+    if (!u.drift) flight.released = true;
+    if (!flight.released) flight.power = Math.min(fullCharge, ticks);
+    flight.exit = clamp(flight.exit + u.turn * .28, -7, 7);
+    c.s = flight.s + boreLength * progress;
+    c.v = progress < 1 ? 60 : 0;
+    if (ticks >= boreTicks && (flight.released || ticks >= fullCharge + 12)) {
+      c.flight = {kind:"shot", t:g.t, s:c.s, x:c.x, distance:shotRange(flight.power!), exit:flight.exit};
+      cue(g,c,"cannon");
+    }
+    return;
+  }
   const age = Math.min(1, (g.t - flight.t) / flightTicks);
   c.s = flight.s + flight.distance * age;
   c.x = flight.x + (flight.exit - flight.x) * age * age;
   c.v = flight.distance * (60 / flightTicks);
   c.a *= 0.88;
   if (age === 1) {
+    if (flight.kind) c.v = Math.min(c.v, 58);
     c.flight = undefined;
     c.boost = Math.max(c.boost, g.cfg.track === 1 ? 95 : 34);
     c.immunity = Math.max(c.immunity, 32);
@@ -362,7 +407,7 @@ export function drive(c: Driver, u: Input, cfg: Settings) {
   c.steering += (u.turn - c.steering) * (u.turn * c.steering <= 0 ? 0.32 : 0.2);
   c.braking = u.gas < -0.05;
   let release = 0;
-  const slip = u.drift && c.v > 14 && !c.braking && !off && c.stun <= 0;
+  const slip = u.drift && c.v > driftMinSpeed && !c.braking && !off && c.stun <= 0;
   if (slip) {
     if (Math.abs(c.steering) > 0.2)
       c.charge = Math.min(100, c.charge + (cfg.track === 2 ? 3.2 : 1.6) * Math.abs(c.steering));
@@ -402,26 +447,34 @@ export function drive(c: Driver, u: Input, cfg: Settings) {
   c.a += (c.steering * grip * (slip ? 0.47 : 0.19) - c.a) * 0.24;
   return release;
 }
+export const tankReload = 32;
+export const battleTicks = 90 * 60;
+const botReload = [210, 145, 90];
 function tank(g: State, c: Driver, u: Input) {
   if (c.stun > 0) return;
-  c.a += u.turn * 0.054;
+  // The overhead camera looks down with +Z toward the bottom of the screen.
+  c.a -= u.turn * 0.054;
   c.v = u.gas * 0.24;
   c.x = clamp(c.x + Math.sin(c.a) * c.v, -34, 34);
   c.s = clamp(c.s + Math.cos(c.a) * c.v, -34, 34);
   if (u.fire && c.cool <= 0) {
     g.shots.push({ x: c.x, s: c.s, a: c.a, id: c.id });
-    c.cool = 32;
+    c.cool = c.bot ? botReload[g.cfg.difficulty] : tankReload;
   }
 }
 function ai(g: State, c: Driver, i: number): Input {
   if (g.cfg.game === "tanks") {
+    const level = g.cfg.difficulty;
     const other = g.cars[(i + 1) % g.cars.length],
+      distance = Math.hypot(other.x - c.x, other.s - c.s),
       a = Math.atan2(other.x - c.x, other.s - c.s) - c.a;
     return {
       ...idle,
-      turn: clamp(Math.atan2(Math.sin(a), Math.cos(a)) * 6, -1, 1),
-      gas: 0.34,
-      fire: Math.cos(a) > 0.99,
+      turn: clamp(-Math.atan2(Math.sin(a), Math.cos(a)) * (3 + level * 1.5), -1, 1),
+      // Keep space to aim instead of driving through a stationary opponent.
+      gas: distance > 14 ? 0.24 + 0.1 * level : distance < 9 ? -0.25 : 0,
+      fire: other !== c && g.t >= (3 - level) * 20 + i * 5 &&
+        Math.cos(a) > 0.99 && other.immunity <= 0,
     };
   }
   return {
@@ -435,6 +488,17 @@ function ai(g: State, c: Driver, i: number): Input {
     fire: !!c.item && g.t % 23 === i,
   };
 }
+export function pulseTarget(source: Driver, rival: Driver) {
+  return rival !== source && !rival.finish && !rival.flight &&
+    rival.immunity <= 0 && Math.abs(rival.s - source.s) < 35;
+}
+
+export function raceTicksLeft(g: State) {
+  const first = Math.min(...g.cars.map(c => c.finish || Infinity));
+  // The full 20-second grace period is playable, including its last tick.
+  return Math.max(0, Math.min(18000, first + 1201) - g.t);
+}
+
 export function tick(g: State, inputs: Map<string, Input>) {
   if (g.done || ++g.t < 0) return;
   const { cfg, cars } = g;
@@ -452,9 +516,12 @@ export function tick(g: State, inputs: Map<string, Input>) {
       continue;
     }
     const previousS = c.s;
+    // A Pulse cannot be spent once the last rival has finished.
+    if (c.item === "Pulse" && !cars.some(b => b !== c && !b.finish))
+      c.item = "Boost";
     if (c.run && g.t === 0) applyEffect(c, c.run.effect);
     const airborne = !!c.flight;
-    if (airborne) advanceFlight(g, c);
+    if (airborne) advanceFlight(g, c, u);
     else {
       const release = drive(c, u, cfg);
       if (release && (c.bot || inputs.has(c.id))) {
@@ -465,6 +532,21 @@ export function tick(g: State, inputs: Map<string, Input>) {
         }
       }
       const lapStart = Math.floor(c.s / length) * length;
+      if (u.drift && !c.braking && !c.stun && c.v >= 17) {
+        for (const [i, gate] of entrances[cfg.track].entries()) {
+          const entry = lapStart + gate.s;
+          if (previousS >= entry || c.s < entry || Math.abs(c.x - gate.x) > 2.5) continue;
+          c.found = (c.found ?? 0) | (1 << i);
+          c.charge = c.steering = c.a = 0;
+          c.s = entry;
+          c.x = gate.x;
+          c.flight = i === 0
+            ? {kind:"bore", t:g.t, s:entry, x:c.x, distance:boreLength, exit:0, power:0}
+            : {kind:"jump", t:g.t, s:entry, x:c.x, distance:72, exit:0};
+          cue(g,c,i === 0 ? "portal" : "cannon");
+          break;
+        }
+      }
       const tunnel = lapStart + circuits[cfg.track].tunnel;
       if (cfg.track === 0 && c.v >= 17 && previousS < tunnel + tunnelLength && c.s >= tunnel + tunnelLength && Math.abs(c.x) <= 3) {
         c.boost = Math.max(c.boost, 64);
@@ -527,7 +609,7 @@ export function tick(g: State, inputs: Map<string, Input>) {
             continue;
           const behind = cars.some((b) => b.s - c.s > 40);
           const loot: Item[] = ["Boost", "Pulse", "Shield"];
-          c.item = behind
+          c.item = behind || cars.length === 1
             ? "Boost"
             : loot[(id + i + Math.floor(s / length)) % loot.length];
           g.boxes[id] = g.t + pickupReset;
@@ -537,14 +619,7 @@ export function tick(g: State, inputs: Map<string, Input>) {
     }
     if (c.run) tileCrossing(g, c, previousS, length);
     if (c.item && u.fire && !c.firing && !c.braking && !c.flight) {
-      const targets = cars.filter(
-        (b) =>
-          b !== c &&
-          !b.finish &&
-          !b.flight &&
-          Math.abs(b.s - c.s) < 35 &&
-          b.immunity <= 0,
-      );
+      const targets = cars.filter(b => pulseTarget(c, b));
       if (c.item !== "Pulse" || targets.length) {
         if (c.item === "Boost") {
           c.boost = 95;
@@ -605,20 +680,20 @@ export function tick(g: State, inputs: Map<string, Input>) {
     p.s += Math.cos(p.a) * 0.7;
     const hit = cars.find(
       (c) =>
-        c.id !== p.id && c.stun <= 0 && Math.hypot(p.x - c.x, p.s - c.s) < 2,
+        c.id !== p.id && c.stun <= 0 && c.immunity <= 0 && Math.hypot(p.x - c.x, p.s - c.s) < 2,
     );
     if (hit) {
       const shooter = cars.find((c) => c.id === p.id)!;
       shooter.score++;
-      hit.stun = 60;
+      hit.stun = 24;
+      hit.immunity = 90;
       announce(g, `${shooter.name} tagged ${hit.name}`);
       return false;
     }
     return Math.max(Math.abs(p.x), Math.abs(p.s)) < 36;
   });
-  const first = Math.min(...cars.map((c) => c.finish || Infinity));
   g.done =
     cfg.game === "tanks"
-      ? g.t >= 5400 || cars.some((c) => c.score >= 10)
-      : cars.every((c) => c.finish > 0) || g.t - first > 1200 || g.t >= 18000;
+      ? g.t >= battleTicks || cars.some((c) => c.score >= 10)
+      : cars.every((c) => c.finish > 0) || raceTicksLeft(g) === 0;
 }

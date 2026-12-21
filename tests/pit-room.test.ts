@@ -18,7 +18,7 @@ function arcade(
   id: string,
   action: "join" | "cpu" | "leave" | "move" | "again",
   options: {
-    kind?: "grid" | "take" | "neon";
+    kind?: "grid" | "take" | "neon" | "memory";
     value?: number;
     rev?: number;
   } = {},
@@ -30,6 +30,22 @@ function arcade(
     ...options,
   });
 }
+
+test("LAN host refresh preserves the first flip without broadcasting the deck", () => {
+  const { room } = lobby();
+  arcade(room, "host", "join", {kind: "memory"});
+  arcade(room, "guest", "join");
+  arcade(room, "host", "move", {value: 0});
+  const saved = JSON.parse(JSON.stringify(room.checkpoint()));
+  const pair = saved.memory.deck.indexOf(saved.memory.deck[0], 1);
+  const restored = lobby();
+  restored.room.restore(saved);
+  arcade(restored.room, "host", "move", {value: pair});
+  assert.equal(restored.room.arcade.left, 11);
+  assert.equal(restored.room.arcade.cells.filter(Boolean).length, 2);
+  assert.equal(restored.room.arcade.cells[0], restored.room.arcade.cells[pair]);
+  assert(!JSON.stringify(restored.events).includes('"deck"'));
+});
 
 function playCell(room: Room, value: number) {
   const rev = room.arcade.rev;

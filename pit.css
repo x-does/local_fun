@@ -208,6 +208,12 @@
 #pit-dialog [aria-disabled="false"]:hover {
   border-color: var(--gold);
 }
+#pit-dialog .pit-grid button.winning {
+  background: #17152a;
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 2px currentColor;
+  text-shadow: 0 0 14px currentColor;
+}
 .pit-take strong {
   font: 24px var(--display);
 }

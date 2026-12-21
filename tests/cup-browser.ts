@@ -82,6 +82,11 @@ try {
       );
       await guest.click("#cast");
       await host.waitForSelector('#prediction:has-text("Glass Islands")');
+      await guest.waitForSelector('#cast:has-text("Vote saved")');
+      await guest.locator(".cupRoutes button").nth(4).click();
+      assert.equal(await guest.textContent("#cast"), "Save changed vote");
+      await guest.locator(".cupRoutes button").nth(2).click();
+      assert.match(await guest.innerText("#cast"), /vote saved/i);
     } else {
       await host.locator(".cupRoutes button").nth(1).click();
       await host.selectOption("#cupEffect", "drag");

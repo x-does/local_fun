@@ -1,4 +1,4 @@
-import type { Arcade } from "./arcade.ts";
+import { gridLine, type Arcade } from "./arcade.ts";
 import type { Member } from "./game.ts";
 import "./pit.css";
 import { renderMemory } from "./memory-ui.ts";
@@ -120,7 +120,9 @@ function render(a: Arcade, people: Member[], id: string) {
     ? document.activeElement
     : null;
   get("#pit-title").textContent = empty ? "Pick a game" : games[kind][0];
-  get(".pit-rule").textContent = games[kind][1];
+  get(".pit-rule").textContent = kind === "take" && a.recap
+    ? a.recap.replace(/^P([12])/, (_, n) => name(Number(n)))
+    : games[kind][1];
   pick.hidden = !empty;
   for (const b of pick.querySelectorAll("button"))
     b.setAttribute("aria-pressed", String(b.dataset.kind === choice));
@@ -168,13 +170,16 @@ function render(a: Arcade, people: Member[], id: string) {
   }
   take.hidden = !playing || kind !== "take";
   if (!grid.hidden) {
+    const line = a.winner > 0 ? gridLine(a.cells, a.winner) : undefined;
     squares.forEach((button, i) => {
       const cell = a.cells[i];
+      const winning = !!line?.includes(i);
+      button.classList.toggle("winning", winning);
       button.textContent = marks[cell];
       button.dataset.mark = String(cell);
       button.setAttribute(
         "aria-label",
-        `Row ${Math.floor(i / 3) + 1}, column ${(i % 3) + 1}, ${["empty", "X", "O"][cell]}`,
+        `Row ${Math.floor(i / 3) + 1}, column ${(i % 3) + 1}, ${["empty", "X", "O"][cell]}${winning ? ", winning line" : ""}`,
       );
       button.setAttribute("aria-disabled", String(!canMove || !!cell));
     });

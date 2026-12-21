@@ -188,6 +188,12 @@ body:not(.tank) #stage:has(#pad:not([hidden])) #speed {
   bottom: calc(var(--bottom) + var(--btn) + 8px);
   transform: none;
 }
+@media (max-width: 440px) {
+  body:not(.tank) #stage:has(#telemetry:not([hidden])) #speed {
+    left: var(--left);
+    transform: none;
+  }
+}
 /* Touch already labels the action button with the held item. */
 body:not(.tank) #stage:has(#pad:not([hidden])) #inventory {
   display: none;
@@ -320,6 +326,29 @@ body:not(.tank) #stage:has(#pad:not([hidden])) #inventory {
   top: calc(var(--top) + clamp(138px, 14vw + 54px, 250px));
 }
 @media (max-width: 660px) and (orientation: portrait) {
+  /* Keep the driving prompts together, clear of the Cup board on the left. */
+  #stage {
+    --prompt-top: max(14%, calc(var(--top) + 86px));
+    --prompt-center: 50%;
+  }
+  #stage:has(#lineGame:not([hidden])) {
+    --prompt-center: calc(50% + 45px);
+  }
+  #stage #route {
+    left: var(--prompt-center);
+    top: var(--prompt-top);
+  }
+  #stage:has(#pad:not([hidden])):has(#route:not([hidden])) #feedback {
+    left: var(--prompt-center);
+    top: calc(var(--prompt-top) + 54px);
+  }
+  #stage:has(#lineGame:not([hidden])) #route {
+    max-width: calc(100vw - var(--left) - var(--right) - 90px);
+    font-size: 17px;
+  }
+  #stage:has(#feedback:not([hidden])) #message:not(.count) {
+    display: none;
+  }
   #lineGame {
     top: calc(var(--top) + 86px);
     flex-direction: column;

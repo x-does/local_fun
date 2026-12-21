@@ -1,4 +1,4 @@
-import { effects, tiles, type Choice } from "./cup.ts";
+import { defaultEffect, effects, targeted, tiles, trailing, type Choice } from "./cup.ts";
 import { tracks, length, ranking, type Driver, type State } from "./game.ts";
 import "./cup.css";
 
@@ -28,7 +28,7 @@ for (const [key, label] of Object.entries(effects))
   effect.add(
     new Option(
       label +
-        ({ none: "", boost: " · 1.25s", shield: " · 8s", drag: " · 1.75s" }[
+        ({ catchup: " · 1.25s", none: "", boost: " · 1.25s", shield: " · 8s", drag: " · 1.75s" }[
           key
         ] ?? ""),
       key,
@@ -105,46 +105,54 @@ export function showBreak(
         ).length;
         b.lastChild!.textContent = tracks[i] + (voting ? ` · ${count}` : "");
       });
-    track.onchange = markTrack;
+    const updateBallot = () => {
+      const saved = me && me.track === +track.value && me.effect === effect.value &&
+        (!targeted(effect.value) || me.target === target.value);
+      el("cast").textContent = !me ? "Cast vote" : saved ? "Vote saved ✓" : "Save changed vote";
+    };
+    track.onchange = () => {
+      markTrack();
+      updateBallot();
+    };
+    target.onchange = updateBallot;
     if (fresh) {
       track.value = String(me?.track ?? r.track);
       routes.forEach((b, i) => {
         if (!b.querySelector("svg"))
           b.prepend(document.querySelectorAll("#track svg")[i].cloneNode(true));
       });
-      effect.value = me?.effect ?? "none";
+      effect.value = me?.effect ?? defaultEffect(p.targets);
+      effect.querySelector<HTMLOptionElement>('[value=catchup]')!.disabled = p.targets.length < 2;
       target.replaceChildren(
         ...p.targets.map(
           (key) => new Option(name(key) + (key === id ? " · You" : ""), key),
         ),
       );
       if (me?.target) target.value = me.target;
-      effect.onchange = () => {
-        el("targetChoice").hidden = effect.value === "none";
-        for (const opt of target.options)
-          opt.disabled = effect.value === "drag" && opt.value === p.protectedId;
-        if (target.selectedOptions[0]?.disabled)
-          target.value =
-            [...target.options].find((o) => !o.disabled)?.value ?? "";
-        if (!target.value && target.options.length)
-          target.value =
-            [...target.options].find((o) => !o.disabled)?.value ?? "";
-        (el("cast") as HTMLButtonElement).disabled =
-          effect.value !== "none" && !target.value;
-      };
-      effect.dispatchEvent(new Event("change"));
+      el("catchupHelp").textContent = `Boost for ${trailing(p.targets).map(name).join(" & ")} · back of the field`;
       effect.querySelector<HTMLOptionElement>(
         'option[value="drag"]',
       )!.disabled = p.targets.every((key) => key === p.protectedId);
     }
     markTrack();
     el("cast").hidden = !voting;
-    el("cast").textContent = me ? "Vote saved · change vote" : "Cast vote";
+    effect.onchange = () => {
+      el("targetChoice").hidden = !targeted(effect.value);
+      el("catchupHelp").hidden = effect.value !== "catchup";
+      for (const opt of target.options)
+        opt.disabled = effect.value === "drag" && opt.value === p.protectedId;
+      if (!target.value || target.selectedOptions[0]?.disabled)
+        target.value = [...target.options].find(o => !o.disabled)?.value ?? "";
+      (el("cast") as HTMLButtonElement).disabled = targeted(effect.value) && !target.value;
+      updateBallot();
+    };
+    if (fresh) effect.dispatchEvent(new Event("change"));
+    else updateBallot();
     el("cast").onclick = () =>
       action("pick", {
         track: +track.value,
         effect: effect.value as Choice["effect"],
-        target: effect.value === "none" ? "" : target.value,
+        target: targeted(effect.value) ? target.value : "",
       });
     el("poll").onclick = () => action("poll");
     const next = el("nextRace") as HTMLButtonElement;
@@ -152,18 +160,18 @@ export function showBreak(
     next.textContent = p.lap ? "Resume race →" : "Start next race →";
     next.onclick = () => {
       if (!voting) {
-        if (effect.value !== "none" && !target.value) return;
+        if (targeted(effect.value) && !target.value) return;
         action("pick", {
           track: +track.value,
           effect: effect.value as Choice["effect"],
-          target: effect.value === "none" ? "" : target.value,
+          target: targeted(effect.value) ? target.value : "",
         });
       }
       action("next");
     };
     el("prediction").hidden = owner && !voting;
     el("prediction").textContent =
-      `${voting ? "Leading" : "Up next"} · ${tracks[r.track]} · ${effects[r.effect]} ${name(r.target)}`;
+      `${voting ? "Leading" : "Up next"} · ${tracks[r.track]} · ${effects[r.effect]} ${r.effect === "catchup" ? trailing(p.targets).map(name).join(" & ") : name(r.target)}`;
   }
   if (fresh) {
     const table = el("cupTable");
@@ -206,7 +214,7 @@ export function showBreak(
       table.prepend(badge);
     }
     el("cupRules").textContent =
-      (voting ? "Most votes win. Tied modifiers are skipped. " : "") +
+      (voting ? `${p.lap ? "" : "Tied circuits rotate. "}Tied modifiers: ${p.targets.length > 1 ? "catch-up boost" : "none"}. ` : "") +
       "Finish: 12 / 10 / 8 / 6 / 5 / 4 / 3 / 2 pts. +1 per star, +2 per line. Ties: wins, then lines.";
     modal.scrollTop = 0;
   }

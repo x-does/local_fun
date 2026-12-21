@@ -53,6 +53,7 @@
             Quick play <small>vs bots</small> <span>»</span>
           </button>
           <button id="restart" hidden class="link">Restore last setup</button>
+          <button id="rejoin" hidden class="wide"></button>
         </article>
       </section>
       <dialog id="joinPanel">
@@ -83,10 +84,11 @@
         <article class="ticket">
           <small id="kind"></small>
           <h2 id="invite"></h2>
-          <canvas id="qr"></canvas>
+          <canvas id="qr" role="button" tabindex="0" aria-label="Enlarge invite QR code"></canvas>
           <p id="scan">Scan to join or enter the code</p>
           <p id="info"></p>
-          <button id="copy">Copy invite</button>
+          <div class="inviteActions"><button id="copy">Copy invite</button>
+          <button id="splitSetup" hidden>Split screen</button></div>
           <button id="watch" hidden>Copy watch link</button>
           <button id="revoke" hidden>Revoke</button>
         </article>
@@ -108,6 +110,28 @@
         ><span>TOUCH &nbsp; / &nbsp; KEYBOARD &nbsp; / &nbsp; GAMEPAD</span>
       </footer>
     </main>
+    <dialog id="splitDialog" aria-labelledby="splitTitle">
+      <form id="splitForm">
+        <small>Shared TV / PC</small>
+        <h2 id="splitTitle">Split screen</h2>
+        <label>Second driver<input id="secondName" maxlength="16" value="Player 2" required /></label>
+        <label>Controllers<select id="splitPads">
+          <option value="second">First controller → Player 2</option>
+          <option value="first">First controller → Player 1</option>
+          <option value="both">Two controllers · 1 and 2</option>
+        </select></label>
+        <p id="padStatus" role="status"></p>
+        <div class="seatKeys"><b>1 · WASD</b> Space drift · E item</div>
+        <div class="seatKeys"><b>2 · Arrows</b> Right Shift drift · Enter item</div>
+        <p>Keyboard always works. On a controller use the left stick, triggers, A to drift and X for items. Both drivers share the host’s Cup vote.</p>
+        <button id="splitSave" class="primary wide">Add second driver</button>
+        <button id="splitRemove" type="button" class="wide" hidden>Remove second driver</button>
+        <button class="back wide" type="button">Cancel</button>
+      </form>
+    </dialog>
+    <dialog id="inviteZoom" aria-label="Room invite">
+      <canvas></canvas><button class="back wide">Close invite</button>
+    </dialog>
     <dialog id="garage" aria-labelledby="garageTitle">
       <div class="garageBar">
         <strong id="garageTitle">Garage</strong>
@@ -154,7 +178,7 @@
         </fieldset>
         <p id="modeHelp">Same Wi-Fi · approve drivers on this device.</p>
         <div id="racing">
-          <label
+          <label id="formatField"
             >Race format<select id="races">
               <option value="1">Single race</option>
               <option value="3">Party Cup · 3 races</option>
@@ -177,12 +201,12 @@
               for turbo. Unfinished grids carry over. Cup times are unranked.
             </p>
           </div>
-          <fieldset>
+          <fieldset id="circuitField">
             <legend>Circuit</legend>
             <div id="track" class="segments"></div>
             <p id="trackTip" aria-live="polite"></p>
           </fieldset>
-          <fieldset>
+          <fieldset id="rulesField">
             <legend>Rules</legend>
             <div class="segments">
               <label
@@ -200,7 +224,7 @@
             >Bot slots<input type="number" id="bots" min="0" max="7" value="3"
           /></label>
         </div>
-        <label
+        <label id="difficultyField"
           >Difficulty<select id="difficulty">
             <option>Easy</option>
             <option selected>Normal</option>
@@ -208,12 +232,14 @@
           </select></label
         ><label id="streamLabel" hidden
           ><input type="checkbox" id="stream" /> Allow remote viewers</label
-        ><button class="primary wide">Open room</button
+        ><div class="setupActions"><button class="primary wide">Open room</button
         ><button type="button" class="back wide">Cancel</button>
+        </div>
       </form>
     </dialog>
     <div id="stage" hidden>
       <canvas id="view"></canvas>
+      <div id="splitHud" hidden></div>
       <div id="hud">
         <b id="place"></b>
         <div>
@@ -246,6 +272,7 @@
       <div id="board"></div>
       <div id="message"></div>
       <div id="route" hidden><i></i><b></b><small></small></div>
+      <div id="sight" hidden><b></b><small></small></div>
       <div id="raceCue" hidden aria-live="polite">
         <svg aria-hidden="true" viewBox="0 0 32 32"><path /></svg><b></b
         ><small></small>
@@ -286,6 +313,7 @@
           >Next circuit<select id="cupTrack"></select
         ></label>
         <label>Opening modifier<select id="cupEffect"></select></label>
+        <p id="catchupHelp" hidden></p>
         <label id="targetChoice"
           >Give it to<select id="cupTarget"></select
         ></label>
@@ -307,8 +335,11 @@
       <p id="sunResult" hidden></p>
       <div id="scores"></div>
       <p id="reminder"></p>
-      <button id="again" class="primary wide">Rematch · back to grid</button
-      ><button class="exit wide">Leave</button>
+      <div id="resultActions">
+        <button id="replay" class="primary" hidden>Race again</button>
+        <button id="again">Back to grid</button>
+        <button class="exit">Leave</button>
+      </div>
     </dialog>
     <button id="gear" aria-label="Settings">
       <svg
@@ -327,14 +358,25 @@
     <dialog id="settings">
       <small>Pit lane</small>
       <h2>Settings</h2>
+      <div id="hostRace" hidden>
+        <button id="restartRace">Restart race</button>
+        <button id="backLobby">End race · Lobby</button>
+      </div>
+      <details id="drivingHelp"><summary>Controls &amp; driving tips</summary>
       <p id="helpText"></p>
       <p id="starHelp">
+        Hold Drift at speed over glowing shoulder chevrons for a secret jump or cannon. Steer to aim and release Drift to fire.<br />
         ★ Drive close for 2 seconds to earn a star together. Then gain more
         ground than your partner in 6 seconds for another. No partner? Stay on
         the road at 108+ km/h for 2 seconds, then cover 240 m in 6 seconds.
         Release a 75% drift for a third star. Stars never affect race position.
         Drive through all three gold arches across any laps for a gold trail.
       </p>
+      <p id="help">
+        WASD / arrows · Space drift · E item · M map<br />Gamepad: stick ·
+        triggers · A drift · X item
+      </p>
+      </details>
       <label
         >Phone controls<select id="control">
           <option>Auto-go</option>
@@ -357,10 +399,6 @@
       ><label><input id="showfps" type="checkbox" /> Show FPS</label
       ><label>Music<input id="music" type="range" value="20" /></label
       ><label>Effects<input id="fx" type="range" value="45" /></label>
-      <p id="help">
-        WASD / arrows · Space drift · E item · M map<br />Gamepad: stick ·
-        triggers · A drift · X item
-      </p>
       <button class="back primary wide">Done</button
       ><button class="exit wide">Leave room</button>
     </dialog>

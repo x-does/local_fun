@@ -21,6 +21,15 @@ export type Arcade = {
 const idleMs = 60_000;
 // Deck order stays with the room authority, never in the broadcast snapshot.
 const decks = new WeakMap<Arcade, Memory>();
+export function memoryCheckpoint(a: Arcade) {
+  return decks.get(a);
+}
+export function restoreMemory(a: Arcade, saved?: Memory) {
+  if (a.kind !== "memory" || !a.seats.length) return;
+  // Older checkpoints have no deck; release the table rather than guessing it.
+  if (!saved) return clearTable(a);
+  decks.set(a, { ...saved, visible: a.cells });
+}
 function shuffle(a: Arcade) {
   const game = newMemory();
   decks.set(a, game);
@@ -82,8 +91,8 @@ const lines = [
   [2, 4, 6],
 ];
 
-function wins(cells: number[], mark: number) {
-  return lines.some((line) => line.every((i) => cells[i] === mark));
+export function gridLine(cells: number[], mark: number) {
+  return lines.find((line) => line.every((i) => cells[i] === mark));
 }
 
 function play(a: Arcade, value: number) {
@@ -95,7 +104,7 @@ function play(a: Arcade, value: number) {
   if (a.kind === "grid") {
     if (a.cells[value] !== 0) return false;
     a.cells[value] = mark;
-    if (wins(a.cells, mark)) a.winner = mark;
+    if (gridLine(a.cells, mark)) a.winner = mark;
     else if (!a.cells.includes(0)) a.winner = 0;
   } else {
     if (value < 1 || value > 3 || value > a.left) return false;
@@ -116,7 +125,7 @@ function cpuChoice(a: Arcade) {
     for (let i = 0; i < cells.length; i++) {
       if (cells[i]) continue;
       cells[i] = mark;
-      if (wins(cells, mark)) return i;
+      if (gridLine(cells, mark)) return i;
       cells[i] = 0;
     }
   }
@@ -183,6 +192,7 @@ export function arcadeMove(
         pot = a.cells[2],
         player = a.turn;
       if (!play(a, m.value)) return false;
+      const afterMove = a.left;
       const cpuTurn = a.seats[a.turn] === "cpu";
       // Dice can roll repeatedly; every successful roll adds at least two.
       for (
@@ -191,7 +201,10 @@ export function arcadeMove(
         i++
       )
         if (!play(a, cpuChoice(a))) break;
-      if (a.kind === "dice") {
+      if (a.kind === "take") {
+        a.recap = `P${player + 1} took ${m.value}`;
+        if (cpuTurn) a.recap += ` · CPU took ${afterMove - a.left}`;
+      } else if (a.kind === "dice") {
         const gained = a.cells[1] - bank;
         a.recap =
           m.value === 1

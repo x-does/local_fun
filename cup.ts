@@ -6,6 +6,7 @@ export const lines = [
   0b001001001, 0b010010010, 0b100100100, 0b100010001, 0b001010100, 7, 56, 448,
 ];
 export const effects = {
+  catchup: "Catch-up boost",
   none: "No modifier",
   boost: "Launch boost",
   shield: "Shield",
@@ -57,6 +58,15 @@ export type Cup = {
   resume?: number;
   stage: number;
 };
+export function trailing(targets: string[]) {
+  return targets.slice(0, targets.length >= 4 ? 2 : targets.length >= 2 ? 1 : 0);
+}
+export function defaultEffect(targets: string[]): Effect {
+  return targets.length > 1 ? "catchup" : "none";
+}
+export function targeted(effect: string) {
+  return effect !== "none" && effect !== "catchup";
+}
 
 export function applyEffect(c: Driver, effect: Effect, t = 0) {
   if (effect === "boost") c.boost = Math.max(c.boost, 75);
@@ -180,7 +190,7 @@ export function validPick(p: Choice, targets: string[]) {
     p.track < tracks.length &&
     typeof p.effect === "string" &&
     Object.hasOwn(effects, p.effect) &&
-    (p.effect === "none" ? p.target === "" : targets.includes(p.target))
+    (targeted(p.effect) ? targets.includes(p.target) : p.target === "")
   );
 }
 export function tally(p: Break, fallback: number): Choice {
@@ -200,12 +210,12 @@ export function tally(p: Break, fallback: number): Choice {
   );
   const action = winner(
     votes.map((v) => `${v.effect}:${v.target}`),
-    "none:",
+    "",
   );
   const choice = votes.find((v) => `${v.effect}:${v.target}` === action);
   return {
     track,
-    effect: choice?.effect ?? "none",
+    effect: choice?.effect ?? defaultEffect(p.targets),
     target: choice?.target ?? "",
   };
 }

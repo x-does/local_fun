@@ -1,0 +1,38 @@
+.inviteActions { display: flex; justify-content: center; gap: 6px; }
+#splitSetup { color: #8cffe5; border-color: #69e9ce88; }
+#splitDialog p { margin: 8px 0; font-size: 14px; }
+#splitDialog label { margin-bottom: 8px; }
+.seatKeys { display: flex; justify-content: space-between; padding: 8px; background: #121126; font: 700 17px var(--sign); }
+.seatKeys b { color: var(--gold); }
+#stage.split > :not(#view,#splitHud,#map,#mapKey) { display:none !important; }
+#splitHud { inset: 0; display: flex; pointer-events: none; }
+.seatHud { position: relative; flex: 1; min-width: 0; }
+.seatHud + .seatHud { box-shadow: inset 3px 0 #120e24; }
+.seatHud > div, #secondMap { position:absolute; border-radius: 12px; background: #170f2aea; padding: 7px 12px; font-size: clamp(14px,1.5vw,25px); }
+.seatRank { top: var(--top); left: var(--left); border-left: 4px solid var(--paint); max-width: 54%; }
+.seatRank strong { color: var(--paint); font-size: 1.24em; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seatRank span { display:block; font-size: .9em; }
+.seatSpeed { bottom: var(--bottom); left: var(--left); }
+.seatSpeed b { font: italic 1.4em var(--display); }
+.seatHud .seatItem { bottom: var(--bottom); right: var(--right); border-bottom: 3px solid var(--paint); background: linear-gradient(90deg,#ff994d55,#ffce7055) left / var(--drift) 100% no-repeat,#170f2aea; }
+.seatCall,.seatCount { left: 50%; transform: translateX(-50%); top: 21%; color: #ffda84; white-space: nowrap; }
+.seatHud .seatCount { background: none; font: italic clamp(44px,7vw,100px) var(--display); top: 31%; text-shadow: 0 3px #20112e; }
+.seatHud div:empty { display: none; }
+#stage.split #map:not(.big), #secondMap { width: clamp(56px,8vw,130px); top: var(--top); border: 1px solid var(--coast); border-radius: 50%; padding: 0; }
+#stage.split #map:not(.big) { right: calc(50% + var(--right)); }
+#secondMap { right: calc(var(--right) + 52px); }
+@media (orientation: portrait) {
+  #splitHud { flex-direction: column; }
+  .seatHud + .seatHud { box-shadow: inset 0 3px #120e24; }
+  #stage.split #map:not(.big) { right: calc(var(--right) + 52px); }
+  #secondMap { right: var(--right); }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  #splitDialog { width: min(760px,var(--span)); }
+  #splitForm { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  #splitForm :is(h2,small) { display: none; }
+  #splitForm :is(button,p,label) { margin: 0; }
+  #splitForm p { font-size: 12px; }
+  #splitForm .seatKeys { font-size: 14px; }
+  .seatHud > div { padding: 4px 6px; }
+}
