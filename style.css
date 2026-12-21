@@ -1281,6 +1281,8 @@ body:not(.tank) #map.big {
   box-shadow: 0 0 0 100vmax #100d2070;
 }
 #mapKey {
+  flex-wrap: wrap;
+  justify-content: center;
   z-index: 4;
   top: calc(50% + min(40.5vw, 34.5vh));
   left: 50%;
@@ -1302,6 +1304,7 @@ body:not(.tank) #map.big {
 #mapKey span:nth-child(2) {
   color: #ffce73;
 }
+#mapKey span:last-child, #route[data-kind="sector"] i { color: #7dffdc; }
 body:not(.tank) #speed {
   --accent: #ffb364;
   min-width: 105px;

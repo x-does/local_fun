@@ -14,6 +14,7 @@ import { closeBreak, cupHud, showBreak } from "./cup-ui.ts";
 import { duelTicks, linkTicks, paceDistance } from "./challenges.ts";
 import "./mobile.css";
 import { drawSplit, splitInput } from "./split.ts";
+import { sectors } from "./sectors.ts";
 import {
   clamp,
   kartColor,
@@ -648,7 +649,7 @@ function event(m: any) {
         briefing.querySelector("svg")?.remove();
         briefing.prepend(document.querySelectorAll("#track svg")[index].cloneNode(true));
         text("perk", `${course.name} · ${course.perk}`);
-        text("driveTip", course.tip);
+        text("driveTip", `${course.tip} ◆ ${sectors[index].hint} for turbo.`);
         text("worldMusic", `♫ ${themes[index].title} · ${themes[index].bpm} BPM`);
         show("briefing");
       }
@@ -979,6 +980,11 @@ function objective(g: State, car: State["cars"][number]) {
   if (g.t < sunUntil && s.rival < 0 && s.partner < 0) {
     label = lastSun === 7 ? "☀ Gold trail!" : `☀ Sun Run · ${suns(lastSun)}/3`;
   }
+  if (g.cues.some(e => e.who === car.id && e.kind === "sector" && g.t - e.t < 72)) {
+    label = "◆ Sector turbo!";
+    banner.dataset.mode = "team";
+    banner.style.setProperty("--fill", "100%");
+  }
   text("mission", label);
   if (car.score > lastStars) {
     note(1318, 0.28);
@@ -1084,6 +1090,8 @@ function frame(now: number) {
     // Keep actionable drift guidance; suppress redundant status while a
     // pickup, route or impact already explains the same moment.
     const urgent = c.finish || c.stun > 0 || c.braking || tier !== "idle";
+    if (g.cfg.track === 2 && !$("route").hidden && $("route").dataset.kind === "sector" && tier !== "idle")
+      feedback = "Keep drifting";
     show(
       "feedback",
       !!feedback && (!!urgent || ($("raceCue").hidden && $("route").hidden)),

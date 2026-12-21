@@ -20,6 +20,8 @@ import {
 } from "./models.ts";
 import { Motion } from "./motion.ts";
 import { World } from "./worlds.ts";
+import { districts, sectorPaint } from "./districts.ts";
+import { sectors } from "./sectors.ts";
 import { routePose, secretRoutes } from "./secret-routes.ts";
 import { RaceEffects } from "./effects.ts";
 import { SunGates } from "./sun-gates.ts";
@@ -175,6 +177,7 @@ function kartMarker(role: "partner" | "rival") {
   return marker;
 }
 export class View {
+  private sectorLanes: T.Mesh[] = [];
   private cullPalms?: (camera: T.Camera) => void;
   private world?: World;
   private launch?: T.Group;
@@ -342,6 +345,9 @@ export class View {
     const t = this.g.cfg.track;
     const coast = coasts[t];
     this.world = new World(this.scene,t);
+    this.sectorLanes = [sectorPaint(t)];
+    if (t === 5) this.sectorLanes.push(sectorPaint(t, 1));
+    this.scene.add(districts(t), ...this.sectorLanes);
     this.scene.add(headlands(t), turnBoards(t), roadside(t), tunnel(t), secretRoutes(t));
     if (t < 3) this.scene.add(flotilla(t));
     if (t === 3) {
@@ -504,11 +510,19 @@ export class View {
       for (let i = 0; i < 20; i++)
         if ((row + i) % 2)
           box(gate, "#ffefcc", 1, 0.025, 1, i - 9.5, 0.09, row + 0.5);
-    for (const x of [-11, 11]) {
-      box(gate, "#251636", 0.7, 7, 0.8, x, 3.5, 0);
-      box(gate, coast.rim, 0.76, 5, 0.85, x, 3, 0);
+    for (const x of [-16, 16]) {
+      box(gate, "#251636", 1.1, 10, 1.2, x, 3, 0);
+      box(gate, coast.rim, 1.16, 5, 1.25, x, 3, 0);
+      for (let i=0; i<3; i++) {
+        const h = [2+i, 4-i, 4-Math.abs(1-i)*2, 1+i*2, 3-i*.6, 2+Math.sin(i*2)][t];
+        const column = x - Math.sign(x)*i*1.5;
+        box(gate, i===1 ? coast.light : coast.rim, 1.1,h,1,column,8+h/2,0)
+          .rotation.z = t===2 || t===5 ? (i-1)*.25 : 0;
+      }
     }
-    box(gate, "#18112d", 23, 2, 0.75, 0, 7, 0);
+    box(gate, "#18112d", 33, 2, 0.75, 0, 7, 0);
+    box(gate, coast.rim, 33, .24, .85, 0, 8, 0);
+    box(gate, coast.light, 33, .16, .85, 0, 6, 0);
     for (let i = 0; i < 28; i++)
       for (let row = 0; row < 2; row++)
         if ((i + row) % 2)
@@ -839,6 +853,11 @@ export class View {
       cam.lookAt(front.x, front.y + 1.15 - portrait * 1.25 + airborne + 7*sweep, front.z);
     }
     if (this.launch) this.launch.visible = !!g.relay && g.relay.until > g.t;
+    if (this.sectorLanes.length === 2) {
+      const lane = Math.floor(Math.max(0, c.s) / length) % 2;
+      this.sectorLanes[0].visible = lane === 0;
+      this.sectorLanes[1].visible = lane === 1;
+    }
     this.sky?.position.copy(cam.position);
     this.world?.update(this.motion ? 0 : (g.t+180)/60);
     this.effects?.render(g);
@@ -911,6 +930,14 @@ export class View {
         flag = project(p.x, p.z);
       ctx.fillStyle = "#fff4d8";
       ctx.fillRect(flag.x - 4, flag.y - 4, 8, 8);
+      const sector = point(sectors[g.cfg.track].start, g.cfg.track);
+      const pin = project(sector.x, sector.z);
+      ctx.save();
+      ctx.translate(pin.x, pin.y);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = "#7dffdc";
+      ctx.fillRect(-6, -6, 12, 12);
+      ctx.restore();
       for (const [i,entry] of secretEntries(g.cfg.track).entries()) {
         if (!((g.cars[this.focus].found ?? 0) & (1<<i))) continue;
         const p=pose(entry.s,entry.x,g.cfg.track), m=project(p.x,p.z);

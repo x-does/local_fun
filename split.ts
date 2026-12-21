@@ -1,5 +1,5 @@
 import { driftTier, fullCharge, kartColor, length, secondSeat, type Driver, type State } from "./game.ts";
-import { nextLandmark } from "./navigation.ts";
+import { nextLandmark, sectorCall } from "./navigation.ts";
 import { driftLabel, pulseStatus } from "./race-hud.ts";
 import "./split.css";
 
@@ -55,10 +55,13 @@ export function drawSplit(g:State, id:string, order:Driver[], drifting: boolean[
     const tier=driftTier(c);
     panel.querySelector(".seatItem")!.textContent=[c.item, driftLabel(c, drifting[index] && g.t >= 0)].filter(Boolean).join(" · ");
     const route=nextLandmark(g.cfg.track,at,c,false);
+    const challenge = sectorCall(g.cfg.track, c);
     const call=panel.querySelector<HTMLElement>(".seatCall")!;
     call.textContent=c.finish ? `Finished · ${(c.finish / 60).toFixed(2)}s` : c.flight?.kind === "bore" ?
       `${Math.round((c.flight.power ?? 0)*100/fullCharge)}% · Release to fire` :
-      c.flight ? "Airborne" : c.stun ? "Hit" : route ?
+      c.flight ? "Airborne" : c.stun ? "Hit" :
+      g.cues.some(e => e.kind === "sector" && e.who === c.id && g.t-e.t < 72) ? "◆ Sector turbo!" :
+      challenge && (!route || challenge.distance <= route.s-at) ? `◆ ${challenge.hint} · ${challenge.distance} m` : route ?
       `${route.x<0 ? "←" : "→"} ${route.kind==="portal" ? "Rift" : "Jump"} · ${Math.ceil(route.s-at)} m` :
       tier === "gold" ? "Release for gold!" : tier === "ready" ? "Release for boost" :
       pulseStatus(g,c) || (c.boost ? "Boost" : c.shield ? "Shield" : "");

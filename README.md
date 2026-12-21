@@ -33,6 +33,17 @@ Steer over the coral, mint or violet road lights to mark one dot per row. Comple
 
 ## Night Circuit courses
 
+Each circuit has a **◆ turbo sector** marked on the map. Cross the mint arrows above 61 km/h without braking for 1.2 seconds of turbo. Each sector pays once per lap. Missing it has no penalty.
+
+| Circuit | Where to look | Driving line |
+| --- | --- | --- |
+| Moonlit Quay | Lantern Market | Cross the left pad, then weave to the right pad. |
+| Ember Sound | Cooling Works | Pick either outer pad between the foundries. |
+| Glass Islands | Prism Garden | Hold a Ready or Gold drift across the crystal strip, then release. |
+| Relay Heights | Signal Station | Take the pink relay jump and cross the center pad after landing. |
+| Tidal Vault | Lock Channel | Stay between the mint lines for the full 40 metres. |
+| Aurora Knot | Polar Lights | Take the left pad on odd laps and the right pad on even laps. |
+
 Each world has two hidden routes. Look for glowing chevrons on the shoulders. Cross them above 61 km/h while holding Drift (Space, gamepad A or the touch button). A jump pad launches instantly. In a tunnel, steer to set the landing lane and release Drift to lock in the shot. Full charge takes one second; holding a little longer auto-fires. Discovered routes stay marked on your map for the rest of the race.
 
 All six circuits have a tunnel, shoulder rifts and slingshot jumps. Moonlit Quay rewards a centered tunnel exit, Ember Sound extends landing turbo and Glass Islands doubles drift charge. The three crossover circuits take you over a bridge, then underneath on the return leg. On Relay Heights, hold drift at speed across the pink strip to launch and leave a ramp for one follower for two seconds. Tidal Vault slows drivers outside the tunnel’s red lines; take the left rift to bypass it. Aurora Knot gives five seconds of shield after either rift.

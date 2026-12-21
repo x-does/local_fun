@@ -1,5 +1,6 @@
 import { challenges, newSide, type Side } from "./challenges.ts";
 import { collectSun } from "./sun.ts";
+import { sectorLine, sectorRun } from "./sectors.ts";
 import { botDesigns, botNames, paints } from "./designs.ts";
 import {
   applyEffect,
@@ -27,14 +28,14 @@ export const circuits = [
   { name: "Aurora Knot", perk: "Prism shield", tip: "Take either rift for a five-second shield against pulses.", tunnel: 735 },
 ];
 export const tracks = circuits.map(c => c.name);
-export const courseVersion = 4;
+export const courseVersion = 5;
 export const length = 900;
 export const clamp = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(max, n));
 const layouts = [
   [153, 111, 21, 12, 3],
   [122, 147, 25, -13, 2],
-  [139, 128, -24, 17, 4],
+  [139, 128, -18, 10, 4],
 ];
 function rawPoint(s: number, track: number) {
   const a = (s / length) * Math.PI * 2;
@@ -42,13 +43,13 @@ function rawPoint(s: number, track: number) {
   if (track === 3) return { x: 155 * Math.cos(a), z: 84 * Math.sin(2 * a) };
   if (track === 4) return { x: 74 * Math.sin(2 * a) + 13 * Math.sin(4 * a), z: -165 * Math.cos(a) };
   if (track === 5) {
-    const u = 154 * Math.cos(a) + 10 * Math.cos(5 * a), v = 82 * Math.sin(2 * a);
+    const u = 154 * Math.cos(a) + 7 * Math.cos(5 * a), v = 82 * Math.sin(2 * a);
     return { x: u - v, z: u + v };
   }
   const [width, depth, bay, sweep, rhythm] = layouts[track];
   return {
     x: width * Math.sin(a) + bay * Math.sin(rhythm * a),
-    z: depth * Math.cos(a) + sweep * Math.sin(2 * a) + 10 * Math.cos(3 * a),
+    z: depth * Math.cos(a) + sweep * Math.sin(2 * a) + (track === 2 ? 6 : 10) * Math.cos(3 * a),
   };
 }
 // Reparameterize by distance so the same speed doesn't surge on the lobes.
@@ -185,6 +186,7 @@ export type CueKind =
   | "cannon"
   | "land"
   | "emptyPulse"
+  | "sector"
   | "lap";
 export type Cue = {
   id: number;
@@ -264,6 +266,9 @@ export type Driver = Member & {
   item: Item | "";
   cool: number;
   finish: number;
+  sectorLap?: number;
+  sectorOpen?: boolean;
+  relayLap?: number;
   score: number;
   stun: number;
   braking: boolean;
@@ -404,7 +409,7 @@ export function drive(c: Driver, u: Input, cfg: Settings) {
   // 60 Hz simulation. Ease into a turn; unwind faster when counter-steering.
   const curve = bend(c.s, cfg.track),
     off = Math.abs(c.x) > roadEdge;
-  c.steering += (u.turn - c.steering) * (u.turn * c.steering <= 0 ? 0.32 : 0.2);
+  c.steering += (u.turn - c.steering) * (u.turn * c.steering <= 0 ? 0.38 : 0.24);
   c.braking = u.gas < -0.05;
   let release = 0;
   const slip = u.drift && c.v > driftMinSpeed && !c.braking && !off && c.stun <= 0;
@@ -439,7 +444,7 @@ export function drive(c: Driver, u: Input, cfg: Settings) {
       );
   }
   const grip = clamp(c.v / 9, -1, 1);
-  const lateral = c.steering * (slip ? 15 : 11.5) * grip;
+  const lateral = c.steering * (slip ? 16.5 : 13.5) * grip;
   const push =
     clamp((curve * c.v * Math.abs(c.v)) / 42, -10, 10) * (slip ? 0.52 : 0.85);
   c.x = clamp(c.x + (lateral + push) / 60, -shoulder, shoulder);
@@ -477,11 +482,14 @@ function ai(g: State, c: Driver, i: number): Input {
         Math.cos(a) > 0.99 && other.immunity <= 0,
     };
   }
+  const lap = Math.floor(c.s / length);
+  const line = (i + lap) % 3 < g.cfg.difficulty ? sectorLine(g.cfg.track, lap, c.s % length, i, relayMark) : undefined;
   return {
     ...idle,
+    drift: line?.drift ?? false,
     gas: 0.67 + 0.12 * g.cfg.difficulty + 0.06 * Math.sin(i + g.t / 130),
     turn: clamp(
-      (((i % 3) - 1) * 3 - c.x) * 0.5 - bend(c.s, g.cfg.track) * 2,
+      ((line?.x ?? ((i % 3) - 1) * 3) - c.x) * 0.5 - bend(c.s, g.cfg.track) * 2,
       -1,
       1,
     ),
@@ -560,6 +568,7 @@ export function tick(g: State, inputs: Map<string, Input>) {
       if (cfg.track === 3 && previousS < entry && c.s >= entry && c.v >= 17) {
         const shared = g.relay && g.relay.entry === entry && g.relay.until > g.t;
         if (shared ? g.relay!.owner !== c.id : u.drift) {
+          c.relayLap = lapStart / length;
           g.relay = shared ? undefined : { owner: c.id, until: g.t + 120, entry };
           c.flight = { t: g.t, s: c.s, x: c.x, distance: 68, exit: 0 };
           c.charge = 0;
@@ -598,6 +607,11 @@ export function tick(g: State, inputs: Map<string, Input>) {
         break;
       }
       collectSun(c, previousS, cfg.track, length);
+      if (sectorRun(c, cfg.track, lapStart / length, previousS - lapStart,
+        c.s - lapStart, driftTier(c) !== "idle")) {
+        c.boost = Math.max(c.boost, 72);
+        cue(g, c, "sector");
+      }
       if (cfg.chaos && !c.item && !c.flight && c.s - previousS < 2)
         for (const [id, pad] of pickups.entries()) {
           if (g.boxes[id] > g.t || Math.abs(c.x - pad.x) > 2.65) continue;

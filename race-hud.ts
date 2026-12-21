@@ -21,7 +21,8 @@ import {
 } from "./game.ts";
 import { cueColors } from "./effects.ts";
 import { suns } from "./sun.ts";
-import { nextLandmark } from "./navigation.ts";
+import { nextLandmark, sectorCall } from "./navigation.ts";
+import { sectors } from "./sectors.ts";
 
 const glyphs = {
   Boost: "M18 2 5 18h10l-2 12 14-17H17z",
@@ -39,6 +40,7 @@ const cues: Record<CueKind, [keyof typeof glyphs, string, string]> = {
   Pulse: ["Pulse", "Pulse fired", "Rivals disrupted"],
   Shield: ["Shield", "Shield active", "Blocks the next pulse"],
   drift: ["Boost", "Drift boost", "Clean release"],
+  sector: ["Boost", "Sector clear", "1.2s turbo"],
   hit: ["Pulse", "Pulse hit", "Stabilizing"],
   block: ["Shield", "Pulse blocked", "Shield spent"],
   portal: ["portal", "Rift gate", "Shortcut engaged"],
@@ -143,7 +145,8 @@ export function raceHud(
     cuePath.setAttribute("d", glyphs[icon]);
     setText(
       cueTitle,
-      latest.item && latest.kind === "pickup" ? latest.item + " loaded" : title,
+      latest.kind === "sector" ? sectors[g.cfg.track].name :
+        latest.item && latest.kind === "pickup" ? latest.item + " loaded" : title,
     );
     setText(
       cueDetail,
@@ -167,6 +170,7 @@ export function raceHud(
   const { tunnel, perk } = circuits[g.cfg.track];
   const driving = player && !car.finish && !car.flight && car.v >= 0 && g.t >= 45;
   const landmark = driving ? nextLandmark(g.cfg.track, lapS, car) : undefined;
+  const challenge = driving ? sectorCall(g.cfg.track, car) : undefined;
   const gate = landmark?.kind === "sun" ? landmark : undefined;
   const upcoming = landmark?.kind !== "sun" ? landmark : undefined;
   const secret = secrets[g.cfg.track];
@@ -182,7 +186,7 @@ export function raceHud(
   }
   const relay = driving && g.cfg.track === 3 && lapS >= relayMark - 65 && lapS < relayMark;
   const inside = driving && (g.cfg.track === 0 || g.cfg.track === 4) && lapS > tunnel - 30 && lapS < tunnel + tunnelLength;
-  route.hidden = !upcoming && !gate && !relay && !inside && !nearby && !bore;
+  route.hidden = !upcoming && !gate && !relay && !inside && !nearby && !bore && !challenge;
   if (bore || nearby) {
     route.dataset.kind = "secret";
     setText(routeIcon, "✦");
@@ -193,12 +197,17 @@ export function raceHud(
     route.dataset.kind = open ? "portal" : "relay";
     setText(routeIcon, "⇈");
     setText(routeTitle, open ? "Ramp open" : perk);
-    setText(routeDetail, `${open ? "Drive through" : "Hold drift"} · ${Math.ceil(relayMark - lapS)} m`);
+    setText(routeDetail, `${open ? "Jump" : "Drift"} → center · ${Math.ceil(relayMark - lapS)} m`);
   } else if (inside && !upcoming) {
     route.dataset.kind = g.cfg.track === 4 ? "danger" : "portal";
     setText(routeIcon, "⇥⇤");
     setText(routeTitle, perk);
     setText(routeDetail, g.cfg.track === 4 ? "Avoid red edges" : "Exit in center for turbo");
+  } else if (challenge && (!landmark || challenge.distance <= landmark.s - lapS)) {
+    route.dataset.kind = "sector";
+    setText(routeIcon, "◆");
+    setText(routeTitle, challenge.name);
+    setText(routeDetail, `${challenge.hint} · ${challenge.distance} m`);
   } else if (gate) {
     route.dataset.kind = "sun";
     setText(routeIcon, "☀");

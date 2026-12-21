@@ -13,6 +13,7 @@ export const cueColors: Record<CueKind, string> = {
   Pulse: "#ff81cb",
   Shield: "#84ecff",
   drift: "#ffa36a",
+  sector: "#79ffe0",
   hit: "#ff6d82",
   block: "#92eaff",
   portal: "#55ffe8",

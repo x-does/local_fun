@@ -8,6 +8,7 @@ type Tone = [
   wave?: OscillatorType,
 ];
 const cues: Record<CueKind, Tone[]> = {
+  sector: [[523, 659, 0, 0.13], [784, 1047, 0.09, 0.26, "triangle"]],
   pickup: [
     [540, 700, 0, 0.1],
     [800, 1160, 0.075, 0.23],
