@@ -409,7 +409,7 @@ export function drive(c: Driver, u: Input, cfg: Settings) {
   // 60 Hz simulation. Ease into a turn; unwind faster when counter-steering.
   const curve = bend(c.s, cfg.track),
     off = Math.abs(c.x) > roadEdge;
-  c.steering += (u.turn - c.steering) * (u.turn * c.steering <= 0 ? 0.38 : 0.24);
+  c.steering += (u.turn - c.steering) * (u.turn * c.steering <= 0 ? 0.35 : 0.22);
   c.braking = u.gas < -0.05;
   let release = 0;
   const slip = u.drift && c.v > driftMinSpeed && !c.braking && !off && c.stun <= 0;
@@ -444,7 +444,7 @@ export function drive(c: Driver, u: Input, cfg: Settings) {
       );
   }
   const grip = clamp(c.v / 9, -1, 1);
-  const lateral = c.steering * (slip ? 16.5 : 13.5) * grip;
+  const lateral = c.steering * (slip ? 15.75 : 12.5) * grip;
   const push =
     clamp((curve * c.v * Math.abs(c.v)) / 42, -10, 10) * (slip ? 0.52 : 0.85);
   c.x = clamp(c.x + (lateral + push) / 60, -shoulder, shoulder);

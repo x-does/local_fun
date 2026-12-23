@@ -260,8 +260,12 @@ click("calibrate", async () => {
       if (!tilting) zero = angle;
       tilting = true;
       tilt = clamp(((angle - zero) * +$("sens").value) / 75, -1, 1);
+      // Send fresh tilt samples between polls, capped at the simulation rate.
+      if (!split && $("control").value === "Tilt" && performance.now() - lastSent >= 16)
+        sendControls();
     };
     zero = angle;
+    tilt = 0;
     $("control").value = "Tilt";
     apply();
     text("calibrate", "Recenter · touch fallback available");
