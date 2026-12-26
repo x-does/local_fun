@@ -41,7 +41,11 @@ const text = (id: string, t: string) => {
 };
 const tank = location.pathname.includes("/tanks/"),
   key = location.pathname,
-  local = localStorage;
+  namespace = /^\/games\/kart-(st|dev[123])\/$/.test(key) ? key : '',
+  local = {
+    getItem: (id: string) => localStorage.getItem(namespace + id),
+    setItem: (id: string, value: string) => localStorage.setItem(namespace + id, value),
+  };
 let net: Network,
   view: View | undefined,
   state: State | undefined,
@@ -987,7 +991,7 @@ function event(m: any) {
       notice(m.text);
       break;
     case "error":
-      sessionStorage.setItem("notice", m.error);
+      sessionStorage.setItem(key + "notice", m.error);
       location.replace(location.pathname);
       break;
   }
@@ -1324,7 +1328,16 @@ else if (!tank && sessionStorage.getItem(key + "match")) {
   sessionStorage.removeItem(key + "match");
   matchGrid();
 }
-if (sessionStorage.notice) {
-  notice(sessionStorage.notice);
-  sessionStorage.removeItem("notice");
+if (sessionStorage.getItem(key + "notice")) {
+  notice(sessionStorage.getItem(key + "notice")!);
+  sessionStorage.removeItem(key + "notice");
 }
+void fetch('version').then(r=>r.json()).then(({environment, revision})=>{
+  const build = `${environment || 'local'} · ${revision.slice(0, 8)}`;
+  $('build').textContent = build;
+  const report = document.querySelector<HTMLAnchorElement>('#report')!;
+  report.onclick = () => {
+    const body = `Build: ${build}\nCircuit: ${$('raceTrack').textContent || 'Lobby'}\n\nWhat happened?\n\nSteps to reproduce:\n`;
+    report.href = 'https://github.com/x-does/local_fun/issues/new?' + new URLSearchParams({title:'[Kart] ', labels:'bug', body});
+  };
+}).catch(()=>{});
