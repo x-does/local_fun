@@ -26,16 +26,16 @@ Use a Pixel 3a with Android Chrome and an iPhone 8 with iOS Safari. Record the a
 
 ## Desktop evidence
 
-Chromium 158.0.8127.107, 844 × 390 touch viewport, Linux HP ProDesk. The measured candidate is 87397a9. At 140 m the original and updated vehicles were 0.29 m and 0.90 m from the centerline respectively. Screen capture was enabled on both runs. The candidate ran separately from other browser suites. These results establish desktop behavior only.
+Chromium 158.0.8127.107, 844 × 390 touch viewport, Linux HP ProDesk. The measured candidate is f98d398. At 140 m the original and updated vehicles were 0.29 m and 0.45 m from the centerline respectively. Screen capture was enabled on both runs. The candidate ran separately from other browser suites. These results establish desktop behavior only.
 
 | Segment | Original FPS | Updated FPS | Original peak ms | Updated peak ms |
 | --- | ---: | ---: | ---: | ---: |
 | Countdown–140 m | 60.0 | 60.0 | 16.8 | 16.8 |
-| 140–900 m | 60.0 | 59.5 | 16.8 | 83.5 |
-| 900–1800 m | 60.0 | 60.0 | 16.8 | 16.8 |
-| 1800–2670 m | 60.0 | 60.0 | 33.4 | 16.8 |
+| 140–900 m | 60.0 | 59.7 | 16.8 | 50.0 |
+| 900–1800 m | 60.0 | 60.0 | 16.8 | 33.3 |
+| 1800–2670 m | 60.0 | 59.8 | 33.4 | 49.9 |
 
-P95 was 16.7–16.8 ms on both builds. The candidate had one interval over 50 ms. The [original clip](before.mp4) and [updated clip](after.mp4) show the opening pass and first turn. Video encoding has its own cadence.
+P95 was 16.7–16.8 ms on both builds. The candidate had no intervals over 50 ms. The [original clip](before.mp4) and [updated clip](after.mp4) show the opening pass and first turn. Video encoding has its own cadence.
 
 During countdown, the candidate also checks that a synthetic pointerup for drift leaves steering captured and active after two emulated touches. This covers the event handler; physical independent thumb release still needs a device check.
 
