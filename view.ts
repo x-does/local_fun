@@ -18,6 +18,7 @@ import {
   landmark,
   model,
 } from "./models.ts";
+import { Resolution, ChaseSwing } from "./presentation.ts";
 import { Motion } from "./motion.ts";
 import { World } from "./worlds.ts";
 import { districts, sectorPaint } from "./districts.ts";
@@ -193,7 +194,8 @@ export class View {
   private surface?: T.Texture;
   private shadow = new T.Object3D();
   scale = 0;
-  adaptive = 1;
+  private resolution = new Resolution();
+  private swings: ChaseSwing[] = [];
   motion = false;
   mode = 0;
   focus = 0;
@@ -240,11 +242,12 @@ export class View {
     const tank = g.cfg.game === "tanks";
     this.scene.background = new T.Color("#17142d");
     if (!tank) this.scene.add((this.sky = sunset(g.cfg.track)));
-    this.scene.fog = new T.FogExp2(coasts[g.cfg.track].haze, 0.004);
+    this.scene.fog = new T.FogExp2(coasts[g.cfg.track].haze, 0.0052);
     this.scene.add(new T.HemisphereLight(0xfffaff, 0x699ec4, 1.9));
     const light = new T.DirectionalLight(0xffddaa, 1.65);
     light.position.set(-80, 120, 40);
     this.scene.add(light);
+    this.swings = g.cars.map(() => new ChaseSwing());
     this.cars = g.cars.map((c, i) => vehicle(i, tank, c.design));
     this.scene.add(...this.cars);
     const disc = new T.RingGeometry(0, 1, 24, 4);
@@ -252,7 +255,7 @@ export class View {
       points = disc.getAttribute("position");
     for (let i = 0; i < points.count; i++) {
       const r = Math.hypot(points.getX(i), points.getY(i));
-      shade.push(0.007, 0.002, 0.018, Math.max(0, 1 - r * r) * 0.81);
+      shade.push(0.007, 0.002, 0.018, Math.pow(Math.max(0, 1 - r * r), 2) * 0.94);
     }
     disc.setAttribute("color", new T.Float32BufferAttribute(shade, 4));
     disc.rotateX(-Math.PI / 2);
@@ -631,6 +634,7 @@ export class View {
       tank = g.cfg.game === "tanks",
       w = innerWidth,
       h = innerHeight;
+    const ceiling = Math.max(1, Math.min(1.5, Math.sqrt(800000 / (w * h))));
     if (!this.last) this.last = this.previous = now;
     this.peak = Math.max(this.peak, now - this.previous);
     this.previous = now;
@@ -639,23 +643,22 @@ export class View {
       this.fps = Math.round((this.frames * 1000) / (now - this.last));
       this.worst = Math.round(this.peak);
       this.peak = 0;
-      if (this.last)
-        this.adaptive = clamp(
-          this.adaptive + (this.fps < 40 ? -0.1 : this.fps > 56 ? 0.05 : 0),
-          0.5,
-          1,
-        );
+      if (!this.scale && now - this.last < 1500) {
+        // Spend headroom on subpixel road markings on small screens only.
+        this.resolution.update(this.fps, ceiling);
+      }
       this.frames = 0;
       this.last = now;
     }
     const scale =
-      (this.scale || this.adaptive) * Math.min(1, 1500 / Math.max(w, h));
+      (this.scale || Math.min(this.resolution.scale, ceiling)) * Math.min(1, 1500 / Math.max(w, h));
     if (
       this.canvas.width !== Math.floor(w * scale) ||
       this.canvas.height !== Math.floor(h * scale)
     ) {
       r.setSize(w * scale, h * scale, false);
     }
+    if (this.reflections) this.reflections.visible = scale > .625;
     const second = secondSeat(id);
     const split = g.cars.some(c => c.id === second && c.localTo === id);
     const stacked = h > w;
@@ -717,25 +720,27 @@ export class View {
       this.shadow.position.set(p.x, tank ? 0.28 : p.y + 0.12, p.z);
       this.shadow.rotation.set(tank ? 0 : pitch, mesh.rotation.y, 0, "YXZ");
       const contact = secret ? 0 : 1 - air * (1 - air) * 1.8;
-      this.shadow.scale.set(1.86 * contact, 1, 2.38 * contact);
+      this.shadow.scale.set(2.3 * contact, 1, 2.95 * contact);
       this.shadow.updateMatrix();
       this.shadows.setMatrixAt(i, this.shadow.matrix);
       if (!tank) {
-        const hot = c.boost > 0 || c.braking;
-        this.shadow.position.set(
-          p.x - Math.sin(mesh.rotation.y) * 1.45,
-          p.y + 0.135 + Math.sin(pitch) * 1.45,
-          p.z - Math.cos(mesh.rotation.y) * 1.45,
-        );
-        this.shadow.scale.set(1.48, 1, c.boost ? 3.8 : 1.75);
-        this.shadow.updateMatrix();
-        this.reflections!.setMatrixAt(i, this.shadow.matrix);
-        this.reflections!.setColorAt(
-          i,
-          this.glowTint
-            .set(c.braking ? "#ff3124" : c.boost ? "#ff9a37" : kartColor(c, i))
-            .multiplyScalar(air || secret ? 0 : hot ? 1 : 0.22),
-        );
+        if (this.reflections?.visible) {
+          const hot = c.boost > 0 || c.braking;
+          this.shadow.position.set(
+            p.x - Math.sin(mesh.rotation.y) * 1.45,
+            p.y + 0.135 + Math.sin(pitch) * 1.45,
+            p.z - Math.cos(mesh.rotation.y) * 1.45,
+          );
+          this.shadow.scale.set(1.48, 1, c.boost ? 3.8 : 1.75);
+          this.shadow.updateMatrix();
+          this.reflections.setMatrixAt(i, this.shadow.matrix);
+          this.reflections.setColorAt(
+            i,
+            this.glowTint
+              .set(c.braking ? "#ff3124" : c.boost ? "#ff9a37" : kartColor(c, i))
+              .multiplyScalar(air || secret ? 0 : hot ? 1 : 0.22),
+          );
+        }
         const jet = mesh.children[1];
         jet.visible = c.boost > 0 || !!c.flight;
         jet.scale.z = 1.8 + Math.sin(g.t * 0.73) * 0.43;
@@ -754,7 +759,7 @@ export class View {
       if (secret === "bore" && i === this.focus && this.mode !== 1) mesh.visible = false;
     });
     this.shadows.instanceMatrix.needsUpdate = true;
-    if (this.reflections) {
+    if (this.reflections?.visible) {
       this.reflections.instanceMatrix.needsUpdate = true;
       this.reflections.instanceColor!.needsUpdate = true;
     }
@@ -785,7 +790,7 @@ export class View {
       this.placeMarker(this.rival, side?.rival ?? -1);
     }
     const fog = this.scene.fog as T.FogExp2;
-    fog.density = tank || this.mode === 1 ? 0 : 0.004;
+    fog.density = tank || this.mode === 1 ? 0 : 0.0052;
     if (cam.far < 1800) {
       cam.far = 1800;
       cam.updateProjectionMatrix();
@@ -821,13 +826,13 @@ export class View {
       const finish =
         me < 0 && !this.mode && !this.motion && g.cfg.laps * length - c.s < 35;
       const portrait = side || finish ? 0 : clamp((1 - cam.aspect) * 2, 0, 1);
-      const yaw = side || finish || this.motion ? 0 : clamp(c.a * 4, -1.35, 1.35);
+      const yaw = side || finish || this.motion ? 0 : this.swings[this.focus].sample(now, c.warp, c.a);
       const back = pose(
-          finish ? g.cfg.laps * length + 5 : c.s - (side ? -12 : 8 + portrait),
+          finish ? g.cfg.laps * length + 5 : c.s - (side ? -12 : 8.6 + portrait),
           finish ? -12 : side ? 13 : c.x - yaw,
           t,
         ),
-        front = pose(c.s + (side || finish ? 0 : 9), c.x + yaw, t);
+        front = pose(c.s + (side || finish ? 0 : 12), c.x + yaw, t);
       const airborne = this.cars[this.focus].position.y - elevation(c.s, t);
       // Settle into the normal chase view before the last countdown beep.
       const reveal = this.motion || side || finish ? 0 : clamp((-g.t - 48) / 132, 0, 1);
@@ -845,12 +850,12 @@ export class View {
       this.mapHeading = Math.atan2(front.x - back.x, front.z - back.z);
       cam.position.set(
         back.x,
-        (side || finish ? 5 : this.motion ? 4.7 : 4.2) +
+        (side || finish ? 5 : this.motion ? 5.1 : 4.85) +
           portrait * 1.6 +
           back.y + airborne * 0.75 + 10*sweep,
         back.z,
       );
-      cam.lookAt(front.x, front.y + 1.15 - portrait * 1.25 + airborne + 7*sweep, front.z);
+      cam.lookAt(front.x, front.y + 0.3 - portrait * 1.25 + airborne + 7*sweep, front.z);
     }
     if (this.launch) this.launch.visible = !!g.relay && g.relay.until > g.t;
     if (this.sectorLanes.length === 2) {

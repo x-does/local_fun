@@ -229,9 +229,11 @@ export function asphalt(track: number) {
   const base = ctx.createLinearGradient(0, 0, 512, 0);
   for (const [at, shade] of [
     [0, "#969299"],
-    [0.12, "#cbc5ca"],
+    [0.09, "#b2b5c5"],
+    [0.29, "#e3e3ed"],
     [0.5, "#fffaf5"],
-    [0.88, "#cbc5ca"],
+    [0.71, "#e3e3ed"],
+    [0.91, "#b2b5c5"],
     [1, "#969299"],
   ] as const)
     base.addColorStop(at, shade);
@@ -241,12 +243,12 @@ export function asphalt(track: number) {
   const random = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   for (let i = 0; i < 24000; i++) {
-    ctx.fillStyle = i % 4 ? "#11122828" : "#ffffff50";
+    ctx.fillStyle = i % 4 ? "#11122816" : "#ffffff32";
     ctx.fillRect(
       random() * 512,
       random() * 512,
-      1 + random() * 2,
-      random() * 4,
+      1 + random(),
+      1 + random() * 3,
     );
   }
   for (const x of [80, 196, 316, 432]) {
@@ -255,7 +257,13 @@ export function asphalt(track: number) {
       ctx.fillRect(x + random() * 32 - 16, 0, random() * 6, 512);
     }
   }
+  // Fade the illuminated boundary into the road without a second decal pass.
   for (const x of [0, 512]) {
+    const spill = ctx.createLinearGradient(x, 0, x ? 450 : 62, 0);
+    spill.addColorStop(0, coasts[track].light + "85");
+    spill.addColorStop(1, coasts[track].light + "00");
+    ctx.fillStyle = spill;
+    ctx.fillRect(0, 0, 512, 512);
     const glow = ctx.createRadialGradient(x, 256, 0, x, 256, 104);
     glow.addColorStop(0, coasts[track].rim);
     glow.addColorStop(1, coasts[track].rim + "00");
@@ -306,7 +314,10 @@ export function headlands(track: number) {
         u = corner(j, true),
         v = corner(j + 1, true);
       positions.push(...p, ...q, ...u, ...q, ...v, ...u);
-      const shade = palette[(i + j) % 3];
+      // Orient summit highlights toward the sun at (317, 46, 212).
+      const facing = Math.cos((j + 0.5) * Math.PI / 3 + a - 0.59);
+      const shade = palette[0].clone().lerp(palette[1], 1 - Math.abs(facing));
+      if (facing > 0) shade.lerp(palette[2], facing);
       for (const bright of [false, false, true, false, true, true]) {
         const c = bright ? shade : palette[0];
         colors.push(c.r, c.g, c.b);

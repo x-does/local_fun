@@ -4,7 +4,7 @@ import { colors } from "./game.ts";
 import { helmets, paints, parts, visors } from "./designs.ts";
 import workshop from "./assets/workshop.json";
 
-// Flatten Blender's material batches to one flat-shaded mesh, tinting the
+// Combine Blender's material batches in one indexed mesh, tinting the
 // livery in linear space. Positions in the export are integer millimetres.
 export function model(
   name: keyof typeof workshop,
@@ -19,11 +19,15 @@ export function model(
   const lens = new T.Color(visors[visor]);
   if (custom) paint = paints[body];
   const positions: number[] = [],
+    faces: number[] = [],
     tints: number[] = [];
   for (const [material, [points, indices]] of Object.entries(workshop[name])) {
     const color = new T.Color(material === "paint" ? paint : `#${material}`);
-    for (const index of indices) {
-      const i = index * 3;
+    // Retain the shared vertices so the helmet, tyres and bevels catch
+    // continuous highlights. Material seams remain separate.
+    const start = positions.length / 3;
+    for (const index of indices) faces.push(start + index);
+    for (let i = 0; i < points.length; i += 3) {
       const x = points[i] / 1000,
         y = points[i + 1] / 1000,
         z = points[i + 2] / 1000;
@@ -39,10 +43,13 @@ export function model(
       const tint = custom && y > 1 && Math.abs(z) < 0.7
         ? material === "paint" ? shell : material === "16254a" || material === "ffb439" ? lens : color
         : color;
-      tints.push(tint.r, tint.g, tint.b);
+      // Bake occlusion along the undertray into the existing colour stream.
+      const light = name === "kart" ? 0.62 + 0.38 * Math.min(1, y / 0.9) : 1;
+      tints.push(tint.r * light, tint.g * light, tint.b * light);
     }
   }
   if (name === "kart") {
+    const detailStart = positions.length / 3;
     // Conform the racing stripes to the helmet and side pods, in the same
     // mesh as the paint so that a full grid costs no extra draw calls.
     const accent = new T.Color(custom ? ["#241538", "#fff6bb", "#251836"][pattern] : driver % 2 ? "#201634" : "#fff0bf");
@@ -96,8 +103,11 @@ export function model(
         }
       }
     }
+    // Stripes and accessories above are already arranged in triangle order.
+    for (let i = detailStart; i < positions.length / 3; i++) faces.push(i);
   }
   const geometry = new T.BufferGeometry();
+  geometry.setIndex(faces);
   geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new T.Float32BufferAttribute(tints, 3));
   geometry.computeVertexNormals();
@@ -106,8 +116,8 @@ export function model(
     name === "kart"
       ? new T.MeshPhongMaterial({
           vertexColors: true,
-          specular: 0x49405b,
-          shininess: 28,
+          specular: 0x60677e,
+          shininess: 38,
         })
       : new T.MeshLambertMaterial({ vertexColors: true }),
   );

@@ -1,0 +1,39 @@
+import { clamp } from "./game.ts";
+
+// Require sustained headroom before growing the drawing buffer. A single
+// compilation stall or a backgrounded tab shouldn't start a resize cycle.
+export class Resolution {
+  scale = 1;
+  private good = 0;
+  private slow = 0;
+  update(fps: number, ceiling: number) {
+    this.scale = Math.min(this.scale, ceiling);
+    this.good = fps >= 57 ? this.good + 1 : 0;
+    this.slow = fps < 43 ? this.slow + 1 : 0;
+    if (this.slow >= 2 || fps < 27) {
+      this.scale = Math.max(0.5, this.scale - (fps < 27 ? 0.25 : 0.125));
+      this.slow = 0;
+    } else if (this.good >= 3) {
+      this.scale = Math.min(ceiling, this.scale + 0.125);
+      this.good = 0;
+    }
+    return this.scale;
+  }
+}
+
+// Filter only the camera's lateral swing. Driver pose and input stay live.
+// Each split-screen driver owns a separate history.
+export class ChaseSwing {
+  private last = -Infinity;
+  private warp = -1;
+  private value = 0;
+  sample(now: number, warp: number, angle: number) {
+    const target = clamp(angle * 3.6, -1.2, 1.2);
+    const dt = now - this.last;
+    if (this.warp !== warp || dt > 200 || dt < 0) this.value = target;
+    else this.value += (target - this.value) * (1 - Math.exp(-dt / 85));
+    this.last = now;
+    this.warp = warp;
+    return this.value;
+  }
+}
