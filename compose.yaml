@@ -1,15 +1,20 @@
 services:
   backend:
-    image: ${IMAGE:-local-fun:release}
-    build: .
+    image: ${KART_IMAGE:?Supply the verified Kart image ID}
     restart: unless-stopped
     environment:
       PUBLIC_ORIGIN: https://dev.xdoes.space
       DB_TLS_REQUIRED_ONLY: ${DB_TLS_REQUIRED_ONLY:-0}
     env_file: /root/.config/cloud-o/apps/local_fun/runtime.env
-    ports: ['127.0.0.1:3100:3000']
+    ports: ['127.0.0.1:${KART_PORT:-3100}:3000']
+  preview:
+    image: ${KART_IMAGE:?Supply the verified Kart image ID}
+    restart: unless-stopped
+    environment:
+      PUBLIC_ORIGIN: https://dev.xdoes.space
+    ports: ['127.0.0.1:${PREVIEW_PORT:-3107}:3000']
   migrate:
-    image: ${IMAGE:-local-fun:release}
+    image: ${KART_IMAGE:?Supply the verified Kart image ID}
     profiles: [migration]
     environment:
       DB_TLS_REQUIRED_ONLY: ${DB_TLS_REQUIRED_ONLY:-0}

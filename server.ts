@@ -5,6 +5,7 @@ import rate from "@fastify/rate-limit";
 import { WebSocketServer, WebSocket } from "ws";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 import { accounts, identity, save } from "./db.ts";
 import { Room, clean, clock } from "./room.ts";
 import { settings, tracks } from "./game.ts";
@@ -30,6 +31,11 @@ app.addHook("onRequest", async (req, res) => {
     return res.code(403).send();
 });
 app.get("/health", () => ({ game, ok: true }));
+const revision = existsSync("REVISION") ? readFileSync("REVISION", "utf8").trim() : "development";
+app.get(base + "version", (_, reply) => {
+  reply.header("Cache-Control", "no-store");
+  return { game, revision, tracks };
+});
 app.get(base + "health", () => ({
   game,
   ok: true,
