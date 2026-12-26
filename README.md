@@ -2,6 +2,8 @@
 
 # Tideway / local_fun
 
+[T3 Code: start or resume work](docs/T3.md) · [Project board](https://github.com/users/x-does/projects/1) · [Testing environments](https://dev.xdoes.space/games/kart-dev/) · [Release guide](docs/OPERATIONS.md)
+
 Two standalone games share a TypeScript simulation, lobby, browser controls and networking. Use Node 22.12+ and `npm ci`, `npm run build`, `npm start`. Open `http://127.0.0.1:3000/games/kart/`. Run `GAME=tanks PORT=3001 npm start` for Basin Blitz on `/games/tanks/`. Rebuild after client edits. Guests need no DB. No third-party game servers, CDN or TURN service.
 
 ### Vehicle and scenery workshop
