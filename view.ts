@@ -157,7 +157,7 @@ export class View {
       renderer ??
       new T.WebGLRenderer({
         canvas,
-        antialias: false,
+        antialias: true,
         powerPreference: "high-performance",
       });
     const tank = g.cfg.game === "tanks";
@@ -170,13 +170,32 @@ export class View {
     this.scene.add(light);
     this.swings = g.cars.map(() => new ChaseSwing());
     this.cars = g.cars.map((c, i) => vehicle(i, tank, c.design));
+    if (this.sky) {
+      const clouds = this.sky.material.map;
+      for (const car of this.cars) {
+        const body = car.children[0] as T.Mesh<T.BufferGeometry,T.MeshPhongMaterial>;
+        // Reuse the sky panorama for moving highlights without a cubemap pass.
+        body.material.onBeforeCompile = (shader) => {
+          shader.uniforms.clouds = { value: clouds };
+          shader.fragmentShader = "uniform sampler2D clouds;\n" + shader.fragmentShader.replace(
+            "#include <opaque_fragment>", `
+            vec3 eye = normalize(vViewPosition);
+            vec3 ray = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
+            vec2 skyUv = vec2(atan(ray.z,-ray.x)/PI, asin(clamp(ray.y,-1.,1.))*1.4);
+            float fresnel = 1. - max(0., dot(eye,normal));
+            float gloss = smoothstep(-.06,.22,ray.y) * (.13 + .36*fresnel*fresnel);
+            outgoingLight = mix(outgoingLight,texture2D(clouds,skyUv).rgb,gloss);
+            #include <opaque_fragment>`);
+        };
+      }
+    }
     this.scene.add(...this.cars);
     const disc = new T.RingGeometry(0, 1, 24, 4);
     const shade = [],
       points = disc.getAttribute("position");
     for (let i = 0; i < points.count; i++) {
       const r = Math.hypot(points.getX(i), points.getY(i));
-      shade.push(0.007, 0.002, 0.018, Math.pow(Math.max(0, 1 - r * r), 2) * 0.94);
+      shade.push(0.007, 0.002, 0.018, Math.pow(Math.max(0, 1 - r * r), tank ? 2 : 1.35) * 0.94);
     }
     disc.setAttribute("color", new T.Float32BufferAttribute(shade, 4));
     disc.rotateX(-Math.PI / 2);
@@ -374,6 +393,15 @@ export class View {
       const span = 10 + (i % 11);
       add(x, h / 2 - 2, z, span, h, span, i % 3 ? "#958d82" : "#627181");
       add(x, h - 1.5, z, span * 0.63, 2.5, span * 0.64, "#696866");
+      if (t === 0) {
+        // Set the low hotels on a quay with a recessed band of glazing per floor.
+        add(x,-.78,z,span+5,1.8,span+5,"#766e62");
+        for (let floor=1.6;floor<h-2;floor+=2.9) {
+          add(x,floor,z,span+.1,1.36,span+.1,i%2 ? "#42505a" : "#585859");
+          add(x,floor-.76,z,span+.75,.18,span+.75,"#dfd0ba");
+        }
+        continue;
+      }
       for (let j = 0; j < 3; j++)
         add(
           x,
@@ -709,13 +737,21 @@ export class View {
       const portrait = side || finish ? 0 : clamp((1 - cam.aspect) * 2, 0, 1);
       const yaw = side || finish || this.motion ? 0 : this.swings[this.focus].sample(now, c.warp, c.a);
       const back = pose(
-          finish ? g.cfg.laps * length + 5 : c.s - (side ? -12 : 14.5 + portrait),
+          finish ? g.cfg.laps * length + 5 : c.s - (side ? -12 : 14.5 + portrait * 3.2),
           finish ? -12 : side ? 13 : c.x - yaw,
           t,
         ),
         front = pose(c.s + (side || finish ? 0 : 18),
           c.x + yaw - portrait * .45 * (c.x - clamp(c.x, -6, 6)), t);
       const airborne = this.cars[this.focus].position.y - elevation(c.s, t);
+      if (portrait) {
+        // Aim closer to the car on tight bends; the chord between the two
+        // camera anchors can otherwise push it to the edge of a narrow view.
+        const target = pose(c.s, c.x, t);
+        const ratio = 18 / (14.5 + 3.2 * portrait);
+        front.x += (target.x + (target.x-back.x)*ratio - front.x) * portrait * .72;
+        front.z += (target.z + (target.z-back.z)*ratio - front.z) * portrait * .72;
+      }
       // Settle into the normal chase view before the last countdown beep.
       const reveal = this.motion || side || finish ? 0 : clamp((-g.t - 48) / 132, 0, 1);
       const sweep = reveal * reveal * (3 - 2 * reveal);
@@ -733,7 +769,7 @@ export class View {
       cam.position.set(
         back.x,
         (side || finish ? 5 : this.motion ? 7.5 : 7.3) +
-          portrait * .95 +
+          portrait * 1.95 +
           back.y + airborne * 0.75 + 2*sweep,
         back.z,
       );

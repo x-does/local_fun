@@ -23,6 +23,9 @@ try {
       recordVideo: track === 0 ? { dir, size: viewport } : undefined,
     });
     p.on("pageerror", (e) => errors.push(e.message));
+    p.on("console", (m) => {
+      if (m.type() === "error" && /shader|WebGL/i.test(m.text())) errors.push(m.text());
+    });
     let state;
     p.on("websocket", (s) =>
       s.on("framereceived", ({ payload }) => {

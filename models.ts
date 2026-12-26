@@ -165,7 +165,7 @@ export function box(
 }
 export function vehicle(i: number, tank: boolean, design?: number) {
   const car = new T.Group();
-  car.add(tank ? model("tank", colors[i], i, design) : sportsCar(colors[i], design));
+  car.add(tank ? model("tank", colors[i], i, design) : sportsCar(i === 0 ? "#717984" : colors[i], design));
   if (!tank) {
     const exhaust = new T.Group();
     exhaust.position.set(0, 0.33, -2.03);

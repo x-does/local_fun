@@ -1476,7 +1476,7 @@ body:not(.tank) #map.big {
 body:not(.tank) #stage {
   --speed-size: clamp(36px, min(10vw, 12vh), 68px);
   --cluster-width: calc(2 * var(--speed-size));
-  --readout-shadow: 0 1px 4px #030c1cbd, 0 0 12px #030c1c50;
+  --readout-shadow: 0 1px 3px #030c1c, 0 0 9px #030c1ca8;
 }
 body:not(.tank) #stage #speed {
   top: var(--top);

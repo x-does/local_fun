@@ -11,7 +11,7 @@ export class DriveGuide extends T.Mesh<T.BufferGeometry, T.MeshBasicMaterial> {
     for (let i = 0; i <= 16; i++) {
       const fade = Math.min(1, (16 - i) / 5);
       for (const x of [-1, -0.9, 0.9, 1]) {
-        colors.push(0.002, 0.19, 1, Math.abs(x) === 1 ? 0 : 0.82 * fade);
+        colors.push(0.002, 0.15, 1, Math.abs(x) === 1 ? 0 : 0.63 * fade);
       }
       if (i < 16)
         for (let j = 0; j < 3; j++) {

@@ -133,7 +133,7 @@ function palm() {
     const geometry = new T.BufferGeometry();
     const xyz: number[] = [],
       indices: number[] = [];
-    const reach = leaf < 8 ? 3.9 : 2.55;
+    const reach = (leaf < 8 ? 3.9 : 2.55) + .55 * Math.sin(leaf*4.7);
     for (let i = 0; i <= 5; i++) {
       const t = i / 5,
         w = 0.45 * Math.sin(Math.PI * t) + 0.012;
@@ -304,7 +304,7 @@ export function harbor(track: number): T.Group {
     2 * length,
   );
   const tones = ["#817669", "#b0a393", "#998675", "#736c64", "#c2b9a2"];
-  for (let s = 0; s < length; s += 1.68)
+  for (let s = 0; s < length; s += 1.25 + .86 * random())
     for (const side of [-1, 1]) {
       if (besideBore(s, side, track)) continue;
       const distance = (side === 1 ? 15 : 23) + random() * 0.95 + 0.45;

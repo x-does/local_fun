@@ -253,12 +253,30 @@ export function asphalt(track: number) {
   }
   for (const x of [80, 196, 316, 432]) {
     for (let i = 0; i < 40; i++) {
-      ctx.fillStyle = "#1c112809";
+      ctx.fillStyle = "#1c112805";
       ctx.fillRect(x + random() * 32 - 16, 0, random() * 6, 512);
     }
   }
-  // Fade the illuminated boundary into the road without a second decal pass.
-  for (const x of [0, 512]) {
+  // Patch seams and mottled wear on the waterfront; keep the fantasy
+  // circuits' illuminated edge paint on their own tiles.
+  if (track === 0) {
+    for (let i=0; i<90; i++) {
+      const x=random()*512, y=48+random()*416;
+      const stain=ctx.createRadialGradient(x,y,0,x,y,12+random()*35);
+      stain.addColorStop(0, i%3 ? '#3d312f13' : '#fff3ce15');
+      stain.addColorStop(1, '#766d6200');
+      ctx.fillStyle=stain;
+      ctx.fillRect(x-48,y-48,96,96);
+    }
+    ctx.strokeStyle='#35292042';
+    ctx.lineWidth=1.3;
+    for (let i=0;i<5;i++) {
+      let x=random()*460, y=70+random()*370;
+      ctx.beginPath(); ctx.moveTo(x,y);
+      for (let k=0;k<12;k++) ctx.lineTo(x+=random()*9,y+=random()*8-4);
+      ctx.stroke();
+    }
+  } else for (const x of [0, 512]) {
     const spill = ctx.createLinearGradient(x, 0, x ? 450 : 62, 0);
     spill.addColorStop(0, coasts[track].light + "85");
     spill.addColorStop(1, coasts[track].light + "00");
