@@ -1,0 +1,19 @@
+name: Bug or regression
+description: Report a reproducible problem or a feature that disappeared
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Environment and build from Settings
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps, device, game mode and track
+      description: This repository is public. Omit private data, invite codes and credentials.
+    validations: {required: true}
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior, last working version
+    validations: {required: true}

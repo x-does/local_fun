@@ -1,0 +1,12 @@
+name: Research or experiment
+description: Set a hypothesis, limits and a decision
+labels: [research]
+body:
+  - type: textarea
+    id: hypothesis
+    attributes: {label: Question and decision to make}
+    validations: {required: true}
+  - type: textarea
+    id: method
+    attributes: {label: Test environment, budget and success criteria}
+    validations: {required: true}
