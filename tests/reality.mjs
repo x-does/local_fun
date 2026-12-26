@@ -39,10 +39,38 @@ try {
     await p.click("#setup .primary");
     await p.click("#start");
     await p.waitForSelector("#stage");
-    await p.keyboard.down("w");
-    let steering = "",
-      drifting = false,
-      charged = false;
+    await p.waitForSelector("#pad");
+    const touch = await p.context().newCDPSession(p);
+    const centers = await p.locator("#pad button").evaluateAll((buttons) =>
+      Object.fromEntries(
+        buttons.map((b, id) => {
+          const r = b.getBoundingClientRect();
+          return [
+            b.dataset.key,
+            { id, x: r.x + r.width / 2, y: r.y + r.height / 2 },
+          ];
+        }),
+      ),
+    );
+    let held = "",
+      charged = false,
+      fired = false;
+    async function press(keys) {
+      const signature = keys.join(",");
+      if (held === signature) return;
+      if (held)
+        await touch.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+      if (keys.length)
+        await touch.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: keys.map((k) => centers[k]),
+        });
+      held = signature;
+    }
+    const measure = track === 0 && !process.env.SHORT;
     async function reach(s) {
       const until = Date.now() + 60000;
       while (!state || state.cars[0].s < s) {
@@ -54,34 +82,21 @@ try {
           // Correct against snapshots so contact with bots cannot strand
           // a run on the shoulder. Use real inputs, never mutate game state.
           const drift = distance >= 58 && distance < 95;
-          const target = distance < 58 ? -3 : drift ? 4 : 0;
+          const target = drift ? 6 : 0;
           const error = target - car.x - car.steering * 1.1;
           const key =
             error < -0.7 ? "ArrowLeft" : error > 0.7 ? "ArrowRight" : "";
-          if (key !== steering) {
-            if (steering) await p.keyboard.up(steering);
-            if (key) await p.keyboard.down(key);
-            steering = key;
-          }
-          if (drift !== drifting) {
-            if (drift) await p.keyboard.down("Space");
-            else await p.keyboard.up("Space");
-            drifting = drift;
-          }
+          const keys = key ? [key] : [];
+          if (drift) keys.push("Space");
+          if (car.item && !fired && !drift) keys.push("KeyE");
+          if (car.firing) fired = true;
+          await press(keys);
           if (car.charge > 0) charged = true;
         }
         await p.waitForTimeout(40);
       }
     }
-    await reach(1);
-    assert.equal(state.cfg.track, track);
-    assert.equal(state.cars.length, 8);
-    await p.screenshot({ path: dir + "/grid-" + track + ".png" });
-    await reach(140);
-    assert(charged, "Steering and drift did not register");
-    console.log("Turn", track, "lateral position", state.cars[0].x.toFixed(2));
-    await p.screenshot({ path: dir + "/turn-" + track + ".png" });
-    if (track === 0 && !process.env.SHORT) {
+    if (measure) {
       await p.evaluate(() => {
         window.framesMs = [];
         let last;
@@ -91,7 +106,17 @@ try {
           requestAnimationFrame(tick);
         });
       });
-      for (const s of [900, 1800, 2670]) {
+    }
+    await reach(1);
+    assert.equal(state.cfg.track, track);
+    assert.equal(state.cars.length, 8);
+    await p.screenshot({ path: dir + "/grid-" + track + ".png" });
+    await reach(140);
+    assert(charged, "Steering and drift did not register");
+    console.log("Turn", track, "lateral position", state.cars[0].x.toFixed(2));
+    await p.screenshot({ path: dir + "/turn-" + track + ".png" });
+    if (measure) {
+      for (const s of [140, 900, 1800, 2670]) {
         await reach(s);
         console.log(
           s,
@@ -107,6 +132,8 @@ try {
         );
       }
     }
+    await press([]);
+    if (measure) assert(fired, "Item button did not register");
     await p.setViewportSize({ width: 390, height: 844 });
     await p.waitForTimeout(500);
     await p.screenshot({ path: dir + "/portrait-" + track + ".png" });

@@ -1,0 +1,305 @@
+import * as T from "three";
+import { helmets, paints, parts, visors } from "./designs.ts";
+
+// Longitudinal stations of the coupe, in metres from the rear towards the nose.
+// Each cross section gives half-width, shoulder height and crown height.
+const stations = [
+  [-2, 0.79, 0.84, 0.93],
+  [-1.96, 0.91, 0.91, 0.98],
+  [-1.85, 0.99, 0.95, 1],
+  [-1.68, 1.02, 0.97, 1.02],
+  [-1.56, 1.03, 0.965, 1.04],
+  [-1.42, 1.04, 0.96, 1.11],
+  [-1.27, 1.04, 0.95, 1.21],
+  [-1.1, 1.03, 0.94, 1.31],
+  [-0.94, 1.01, 0.93, 1.39],
+  [-0.82, 1, 0.92, 1.435],
+  [-0.72, 0.99, 0.91, 1.46],
+  [-0.55, 0.98, 0.9, 1.48],
+  [-0.35, 0.97, 0.89, 1.49],
+  [0.03, 0.96, 0.88, 1.48],
+  [0.23, 0.96, 0.87, 1.45],
+  [0.43, 0.97, 0.86, 1.39],
+  [0.76, 0.99, 0.85, 1.17],
+  [0.84, 1, 0.85, 1.11],
+  [0.96, 1, 0.85, 1.02],
+  [1.1, 1, 0.85, 0.94],
+  [1.27, 1, 0.85, 0.9],
+  [1.44, 0.99, 0.84, 0.88],
+  [1.61, 0.98, 0.82, 0.85],
+  [1.73, 0.96, 0.79, 0.82],
+  [1.89, 0.91, 0.73, 0.76],
+  [1.98, 0.8, 0.68, 0.71],
+  [2.02, 0.62, 0.62, 0.66],
+];
+
+type Vertex = [number, number, number, T.Color];
+
+// The tyres, glazing, paint and lamps share a single indexed draw. Varying
+// vertex colours carry sky reflections and recess shading even on low detail.
+export function sportsCar(paint: string, design?: number) {
+  const [body, wing, pattern, helmet, visor, gear] = parts(design ?? 0);
+  const base = new T.Color(design === undefined ? paint : paints[body]);
+  const enamel = base.clone().multiplyScalar(0.64);
+  const highlight = base.clone().lerp(new T.Color("#effaff"), 0.32);
+  const shade = base.clone().multiplyScalar(0.22);
+  const rubber = new T.Color("#171921"),
+    trim = new T.Color("#101723");
+  const metal = new T.Color("#bdc6d4"),
+    alloy = new T.Color("#535f70");
+  const glass = new T.Color("#1b2737").lerp(new T.Color(visors[visor]), 0.105);
+  const stripe = new T.Color(helmets[helmet]);
+  const skyTint = new T.Color("#9bb4d3");
+  const positions: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [];
+  function panel(rows: Vertex[][]) {
+    const stride = rows[0].length;
+    rows.forEach((row, i) =>
+      row.forEach(([x, y, z, color], j) => {
+        const k = positions.length / 3;
+        positions.push(x, y, z);
+        colors.push(color.r, color.g, color.b);
+        if (i && j)
+          indices.push(k - stride - 1, k - stride, k, k - stride - 1, k, k - 1);
+      }),
+    );
+  }
+
+  for (const sign of [-1, 1]) {
+    const shell: Vertex[][] = [],
+      windows: Vertex[][] = [],
+      roof: Vertex[][] = [];
+    for (const [z, w, belt, crown] of stations) {
+      const x = w * sign;
+      const gap = Math.abs(Math.abs(z) - 1.27);
+      const arch = gap > 0.42 ? 0.17 : 0.37 + Math.sqrt(0.42 ** 2 - gap ** 2);
+      const rise = crown - belt;
+      const sill = x * (0.88 - rise * 0.04);
+      const rail = x * (0.79 - rise * 0.28);
+      shell.push([
+        [x * 0.74, 0.17, z, trim],
+        [x * 0.955, arch, z, trim],
+        [x * 0.975, arch + 0.04, z, shade],
+        [x * 0.983, arch * 0.6 + belt * 0.4, z, enamel],
+        [x, belt - 0.065, z, base],
+        [x * 0.986, belt - 0.015, z, highlight],
+        [x * 0.95, belt, z, enamel],
+        [sill, belt + rise * 0.05, z, base],
+      ]);
+      const glazed = z >= -1.1 && z <= 0.96;
+      const pillar = z === -0.35;
+      windows.push([
+        [sill, belt + rise * 0.05, z, glazed ? trim : base],
+        [sill - sign * 0.02, belt + rise * 0.12, z, glazed ? glass : base],
+        [
+          rail + sign * 0.045,
+          belt + rise * 0.83,
+          z,
+          glazed ? (pillar ? trim : alloy) : highlight,
+        ],
+        [rail, belt + rise * 0.91, z, glazed ? trim : base],
+      ]);
+      const panoramic = z >= -1.56 && z <= 1.1;
+      const sky = glass
+        .clone()
+        .lerp(skyTint, 0.04 + 0.36 * Math.exp(-((z + 0.9) ** 2) * 7));
+      roof.push([
+        [rail, belt + rise * 0.91, z, base],
+        [rail * 0.93, belt + rise * 0.96, z, panoramic ? trim : enamel],
+        [rail * 0.85, crown - 0.012, z, panoramic ? sky : base],
+        [0, crown, z, panoramic ? sky.clone().multiplyScalar(1.35) : base],
+      ]);
+    }
+    panel(shell);
+    panel(windows);
+    panel(roof);
+    // Close the end faces with rolled edges and a contrasting lower diffuser.
+    for (const row of [0, stations.length - 1]) {
+      const [z] = stations[row];
+      const edge = [
+        ...shell[row],
+        ...windows[row].slice(1),
+        ...roof[row].slice(1),
+      ];
+      panel(
+        edge.map(([x, y, , color]) => [
+          [x, y, z, color],
+          [0, y, z, y < 0.4 ? trim : enamel],
+        ]),
+      );
+    }
+    // Turn the rim, sidewall and tyre shoulder together around the axle.
+    for (const axle of [-1.27, 1.27]) {
+      const rings: [number, number, T.Color][] = [
+        [0.79, 0.35, rubber],
+        [0.85, 0.37, rubber],
+        [0.985, 0.37, rubber],
+        [1.01, 0.345, rubber],
+        [1.013, 0.282, trim],
+        [1.014, 0.276, metal],
+        [1.015, 0.253, alloy],
+        [1, 0.245, trim],
+        [1, 0.055, trim],
+        [1.018, 0.05, metal],
+        [1.018, 0, alloy],
+      ];
+      const rim = (angle: number, x: number, r: number, c: T.Color): Vertex => [
+        sign * x,
+        0.37 + r * Math.cos(angle),
+        axle + r * Math.sin(angle),
+        c,
+      ];
+      panel(
+        Array.from({ length: 25 }, (_, j) =>
+          rings.map(([x, r, color]) => rim((j * Math.PI) / 12, x, r, color)),
+        ),
+      );
+      for (let j = 0; j < 8; j++) {
+        const a = (j * Math.PI) / 4;
+        panel(
+          [-0.06, 0.06].map((d) => [
+            rim(a + d * 2, 1.016, 0.045, alloy),
+            rim(a + d + 0.2, 1.016, 0.26, metal),
+          ]),
+        );
+      }
+    }
+    // A flush door pull, lower sill and teardrop mirror with a silver lens.
+    panel(
+      [0, 0.025].map((d) => [
+        [sign * 0.973, 0.74 + d, -0.57, alloy],
+        [sign * 0.966, 0.74 + d, -0.36, trim],
+      ]),
+    );
+    panel(
+      [0, 0.08].map((d) => [
+        [sign * 0.97, 0.175 + d, -0.81, trim],
+        [sign * 0.968, 0.175 + d, 0.81, trim],
+      ]),
+    );
+    panel(
+      Array.from({ length: 13 }, (_, j) => {
+        const a = (j * Math.PI) / 6;
+        const x = Math.cos(a) * 0.11,
+          y = Math.sin(a) * 0.056;
+        return [
+          [sign * 0.83, 0.91, 0.665, trim],
+          [sign * (0.99 + x * 0.87), 0.973 + y * 0.74, 0.605, metal],
+          [sign * (0.99 + x), 0.973 + y, 0.62, trim],
+          [sign * (0.99 + x * 0.94), 0.973 + y, 0.68, base],
+          [sign * 0.99, 0.973, 0.75, enamel],
+        ];
+      }),
+    );
+    const led = new T.Color("#ff1832").multiplyScalar(3);
+    const white = new T.Color("#e5faff").multiplyScalar(2);
+    panel(
+      [0, 0.105].map((d) => [
+        [0, 0.69 + d, -2.004, trim],
+        [sign * 0.46, 0.71 + d, -2.004, trim],
+        [sign * 0.78, 0.745 + d, -2.004, trim],
+        [sign * 0.92, 0.775 + d, -1.957, trim],
+      ]),
+    );
+    panel(
+      [0, 0.035].map((d) => [
+        [0, 0.72 + d, -2.006, led],
+        [sign * 0.46, 0.74 + d, -2.006, led],
+        [sign * 0.78, 0.77 + d * 2, -2.006, led],
+        [sign * 0.92, 0.8 + d, -1.96, led],
+      ]),
+    );
+    panel(
+      [0, 0.06].map((d) => [
+        [sign * 0.41, 0.545 + d, 2.025, white],
+        [sign * 0.66, 0.58 + d, 2.018, white],
+        [sign * 0.86, 0.65 + d, 1.97, white],
+      ]),
+    );
+    // Rocker vents and the recessed lower grille.
+    for (const end of [-1, 1])
+      panel(
+        [0, 0.12].map((d) => [
+          [0, 0.29 + d, end * 2.03, trim],
+          [sign * 0.54, 0.29 + d, end * 2.03, trim],
+          [sign * 0.79, 0.26 + d * 1.45, end * 2, alloy],
+        ]),
+      );
+    panel(
+      [0, 0.024].map((d) => [
+        [0, 0.207 + d, -2.035, alloy],
+        [sign * 0.58, 0.207 + d, -2.035, metal],
+        [sign * 0.8, 0.238 + d, -2.005, alloy],
+      ]),
+    );
+    // Integrated ducktail. The outer profile follows the garage wing setting.
+    panel(
+      [0, 0.052].map((d) => [
+        [0, 0.97 + d, -1.99, trim],
+        [sign * 0.65, 0.97 + d, -1.99, alloy],
+        [
+          sign * 0.93,
+          0.97 + d + wing * 0.055,
+          -1.93 + (wing === 1 ? 0.12 : 0),
+          trim,
+        ],
+      ]),
+    );
+  }
+  // Inset rear plate and its dark bezel.
+  for (const [width, height, z, color] of [
+    [0.25, 0.085, -2.008, trim],
+    [0.224, 0.068, -2.012, metal],
+  ] as const)
+    panel(
+      [-1, 1].map((s) => [
+        [-width, 0.55 + s * height, z, color],
+        [width, 0.55 + s * height, z, color],
+      ]),
+    );
+  for (let i = -3; i <= 3; i++)
+    panel(
+      [-0.04, 0.04].map((d) => [
+        [i * 0.052 - 0.015, 0.55 + d, -2.015, trim],
+        [i * 0.052 + 0.015, 0.55 + d, -2.015, trim],
+      ]),
+    );
+  // Body stripes stop at the glass. Driver colours carry through to the
+  // decals and window tint, with an optional single or twin roof fin.
+  for (let i = 0; i <= pattern; i++) {
+    const x = (i - pattern / 2) * 0.14;
+    for (const rows of [
+      stations.filter(([z]) => z < -1.56),
+      stations.filter(([z]) => z > 1.1),
+    ]) {
+      panel(
+        rows.map(([z, , , h]) => [
+          [x - 0.04, h + 0.004, z, stripe],
+          [x + 0.04, h + 0.004, z, stripe],
+        ]),
+      );
+    }
+  }
+  for (const x of gear === 1 ? [-0.35, 0.35] : gear === 2 ? [0] : [])
+    panel(
+      [-0.05, 0.05].map((d) => [
+        [x + d, 1.405, -0.82, trim],
+        [x + d * 0.2, 1.61, -0.69, enamel],
+        [x + d, 1.46, -0.43, trim],
+      ]),
+    );
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const material = new T.MeshPhongMaterial({
+    vertexColors: true,
+    side: T.DoubleSide,
+    specular: 0x8792a3,
+    shininess: 54,
+  });
+  material.forceSinglePass = true;
+  return new T.Mesh(geometry, material);
+}

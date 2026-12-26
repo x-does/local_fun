@@ -146,6 +146,7 @@ export class World {
     const anchor=new T.Object3D();
     batch.count=0;
     for(let i=0;i<30;i++) {
+      if (track === 0 && i !== 9) continue;
       const p=pose(i*30+23,(i%2?1:-1)*(34+i%4*6),track);
       if(Math.hypot(site.position.x-p.x,site.position.z-p.z)<45 || path.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<28)) continue;
       anchor.position.set(p.x,0,p.z);

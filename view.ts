@@ -1,9 +1,10 @@
 import * as T from "three";
+import { harbor } from "./harbor.ts";
+import { DriveGuide } from "./drive-guide.ts";
 import {
   asphalt,
   besideBore,
   coasts,
-  flotilla,
   headlands,
   roadside,
   tunnel,
@@ -16,7 +17,6 @@ import {
   vehicle,
   trackFeature,
   landmark,
-  model,
 } from "./models.ts";
 import { Resolution, ChaseSwing, followerOpacity } from "./presentation.ts";
 import { Motion } from "./motion.ts";
@@ -48,101 +48,20 @@ import {
   type State,
 } from "./game.ts";
 function chaseFov(aspect: number) {
-  return 62 + clamp((1 - aspect) * 23, 0, 16);
+  return 54 + clamp((1 - aspect) * 22, 0, 12);
 }
 
-// Three normally culls one sphere around the entire batch. For detailed props
-// spread around the circuit, compact only the visible transforms per camera.
-function cullInstances(batch: T.InstancedMesh) {
-  const frustum = new T.Frustum();
-  const clip = new T.Matrix4();
-  batch.geometry.computeBoundingSphere();
-  const instances = Array.from({ length: batch.count }, (_, i) => {
-    const matrix = new T.Matrix4();
-    batch.getMatrixAt(i, matrix);
-    return { matrix, bounds: batch.geometry.boundingSphere!.clone().applyMatrix4(matrix) };
-  });
-  batch.frustumCulled = false;
-  batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  const visible: number[] = [];
-  return (camera: T.Camera) => {
-    camera.updateMatrixWorld();
-    clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    frustum.setFromProjectionMatrix(clip);
-    let count = 0;
-    let changed = false;
-    for (let i = 0; i < instances.length; i++) {
-      const { matrix, bounds } = instances[i];
-      if (!frustum.intersectsSphere(bounds)) continue;
-      if (visible[count] !== i) {
-        batch.setMatrixAt(count, matrix);
-        visible[count] = i;
-        changed = true;
-      }
-      count++;
-    }
-    batch.count = count;
-    if (changed) batch.instanceMatrix.needsUpdate = true;
-  };
-}
 function sunset(track: number) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 4096;
-  canvas.height = 512;
-  const ctx = canvas.getContext("2d")!,
-    gradient = ctx.createLinearGradient(0, 0, 0, 512);
-  coasts[track].sky.forEach((color, i) =>
-    gradient.addColorStop([0, 0.16, 0.29, 0.4][i], color),
-  );
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, canvas.width, 512);
-  if (track === 5 || track === 2) {
-    for (let x = 0; x < canvas.width; x += 2) {
-      const a = x * Math.PI * 2 / canvas.width;
-      const y = 110 + 28 * Math.sin(6*a) + 10 * Math.cos(13*a);
-      const curtain = ctx.createLinearGradient(0, y-85, 0, y);
-      curtain.addColorStop(0, "#7262f500");
-      curtain.addColorStop(.85, track === 5 ? "#70ffbf90" : "#8ddaff55");
-      curtain.addColorStop(1, "#abffe200");
-      ctx.globalAlpha=.72+.25*Math.sin(a*143);
-      ctx.fillStyle=curtain;
-      ctx.fillRect(x,y-85,2,85);
-    }
-    ctx.globalAlpha=1;
-  }
-  for (let i = 0; i < [60,130,22,44,160,12][track]; i++) {
-    const x = (i * 317) % canvas.width,
-      y = 54 + ((i * 47) % 115),
-      w = 36 + ((i * 59) % 161);
-    ctx.fillStyle = i % 2 ? "#ffd7bc36" : "#ffafbb28";
-    for (let left = x; left + w > 0; left -= canvas.width) {
-      ctx.beginPath();
-      ctx.moveTo(left, y);
-      ctx.lineTo(left + w * 0.69, y - 2 - (i % 6));
-      ctx.lineTo(left + w, y - 2);
-      ctx.lineTo(left + w * 0.4, y + 2);
-      ctx.fill();
-    }
-  }
-  for (let i = 1; i <= 720; i++) {
-    const x = (i * 719) % canvas.width,
-      // Leave a gutter for clamped sky UVs above steep bridge approaches.
-      // Stars in the top mip rows otherwise stretch into vertical streaks.
-      y = 8 + (i * i * 31) % 113;
-    ctx.fillStyle = `rgba(255,244,215,${0.85 - y / 165})`;
-    ctx.fillRect(x, y, i % 9 ? 1 : 2, 1);
-    if (!(i % 9)) ctx.fillRect(x + 0.5, y - 1, 1, 3);
-  }
-  const texture = new T.CanvasTexture(canvas);
+  const texture = new T.TextureLoader().load(new URL("./assets/clouds.webp", import.meta.url).href);
   texture.colorSpace = T.SRGBColorSpace;
-  texture.wrapS = T.RepeatWrapping;
-  // Map the warm band to the horizon, independent of chase pitch and FOV.
+  texture.wrapS = T.MirroredRepeatWrapping;
   const dome = new T.SphereGeometry(1350, 96, 48);
   const uv = dome.attributes.uv;
   for (let i = 0; i < uv.count; i++)
-    uv.setXY(i, 1 - uv.getX(i), 0.6 + (uv.getY(i) - 0.5) * 3.5);
+    uv.setXY(i, 2 * uv.getX(i), (uv.getY(i) - .5) * 4.4);
   return new T.Mesh(dome, new T.MeshBasicMaterial({
     map: texture, side: T.BackSide, fog: false, depthWrite: false,
+    color: ["#ffffff","#ffd3ac","#d1e6ff","#e1bdd6","#c3dfed","#9faed6"][track],
   }));
 }
 function kartMarker(role: "partner" | "rival") {
@@ -181,7 +100,7 @@ function kartMarker(role: "partner" | "rival") {
 }
 export class View {
   private sectorLanes: T.Mesh[] = [];
-  private cullPalms?: (camera: T.Camera) => void;
+  private guide?: DriveGuide;
   private world?: World;
   private launch?: T.Group;
   private sky?: ReturnType<typeof sunset>;
@@ -244,10 +163,10 @@ export class View {
     const tank = g.cfg.game === "tanks";
     this.scene.background = new T.Color("#17142d");
     if (!tank) this.scene.add((this.sky = sunset(g.cfg.track)));
-    this.scene.fog = new T.FogExp2(coasts[g.cfg.track].haze, 0.0052);
-    this.scene.add(new T.HemisphereLight(0xfffaff, 0x699ec4, 1.9));
+    this.scene.fog = new T.FogExp2(coasts[g.cfg.track].haze, 0.0065);
+    this.scene.add(new T.HemisphereLight(0xfffaff, 0x92929a, 1.65));
     const light = new T.DirectionalLight(0xffddaa, 1.65);
-    light.position.set(-80, 120, 40);
+    light.position.set(317, 230, 212);
     this.scene.add(light);
     this.swings = g.cars.map(() => new ChaseSwing());
     this.cars = g.cars.map((c, i) => vehicle(i, tank, c.design));
@@ -313,7 +232,7 @@ export class View {
       bake(arena);
       this.scene.add(arena);
     } else {
-      const rim = new T.DirectionalLight(coasts[g.cfg.track].rim, 0.94);
+      const rim = new T.DirectionalLight(0xb3d4ff, 0.64);
       rim.position.set(65, 24, -45);
       this.scene.add(rim);
       const reflection = this.shadows.material as T.MeshBasicMaterial;
@@ -352,9 +271,11 @@ export class View {
     this.world = new World(this.scene,t);
     this.sectorLanes = [sectorPaint(t)];
     if (t === 5) this.sectorLanes.push(sectorPaint(t, 1));
-    this.scene.add(districts(t), ...this.sectorLanes);
-    this.scene.add(headlands(t), turnBoards(t), roadside(t), tunnel(t), secretRoutes(t));
-    if (t < 3) this.scene.add(flotilla(t));
+    this.guide = new DriveGuide();
+    this.scene.add(this.guide, ...this.sectorLanes);
+    if (t >= 3) this.scene.add(districts(t), roadside(t));
+    else this.scene.add(harbor(t));
+    this.scene.add(headlands(t), turnBoards(t), tunnel(t), secretRoutes(t));
     if (t === 3) {
       const p = pose(relayMark, 0, t);
       const strip = new T.Group();
@@ -368,69 +289,24 @@ export class View {
       this.launch.rotation.set(-.22, p.a, 0, "YXZ");
       this.scene.add(strip, this.launch);
     }
-    box(this.scene, coast.sea, 1300, 0.1, 1300, 0, -1.65, 0);
-    const disc = document.createElement("canvas");
-    disc.width = disc.height = 512;
-    const ctx = disc.getContext("2d")!;
-    const halo = ctx.createRadialGradient(256, 256, 110, 256, 256, 256);
-    halo.addColorStop(0, coast.light + "aa");
-    halo.addColorStop(1, coast.light + "00");
-    ctx.fillStyle = halo;
-    ctx.fillRect(0, 0, 512, 512);
-    ctx.translate(128, 128);
-    const glow = ctx.createLinearGradient(0, 0, 0, 256);
-    glow.addColorStop(0, "#fffada");
-    glow.addColorStop(0.52, coast.light);
-    glow.addColorStop(1, coast.sky[2]);
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(128, 128, 127, 0, Math.PI * 2);
-    ctx.fill();
-    if (t === 0 || t === 5) {
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.beginPath();
-      ctx.arc(174,100,107,0,Math.PI*2);
-      ctx.fill();
-    } else if (t === 3 || t === 1) {
-      for (let i = 0; i < 7; i++) ctx.clearRect(0, 132 + i * 17, 256, 2 + i);
-    } else if (t === 2) {
-      ctx.strokeStyle = coast.light;
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.ellipse(128,128,220,38,-.3,0,Math.PI*2);
-      ctx.stroke();
-    }
-    const texture = new T.CanvasTexture(disc);
-    texture.colorSpace = T.SRGBColorSpace;
-    const sun = new T.Sprite(
-      new T.SpriteMaterial({ map: texture, fog: false, depthWrite: false }),
-    );
-    sun.scale.setScalar([205,320,235,272,168,190][t]);
-    sun.position.set(317, 46, 212);
-    this.scene.add(sun);
+    if (t >= 3) box(this.scene, coast.sea, 1300, 0.1, 1300, 0, -1.65, 0);
     const road: number[] = [],
       uv: number[] = [],
       tints: number[] = [];
-    // A continuous guide through corners, baked into the road draw. Keep
-    // the whole width driveable and the brighter pickup markings distinct.
-    const pavement = ["#605574", "#745461", "#535f88", "#584069", "#3e6777", "#636ca0"][t];
-    const guide = new T.Color(pavement).lerp(new T.Color("#429aff"), .32);
+    const pavement = ["#948e88","#94827b","#818892","#817980","#757f84","#777b8a"][t];
     for (let s = 0; s < length; s += 3) {
       for (const [l, r, color] of [
-        [-15, 15, ["#281e39", "#321b30", "#202647", "#351c49", "#102f41", "#243252"][t]],
-        [-10.2, -1.65, pavement],
-        [-1.65, -1.35, pavement],
-        [-1.35, 1.35, pavement],
-        [1.35, 1.65, pavement],
-        [1.65, 10.2, pavement],
-        [-14.75, -14.55, coast.rim],
-        [14.55, 14.75, coast.light],
-        [-11, -10, s % 12 < 6 ? coast.rim : "#fff0ce"],
-        [10, 11, s % 12 < 6 ? coast.rim : "#fff0ce"],
-        [-0.1, 0.1, s % 12 < 6 ? "#a2c5e1" : ""],
-        [-9.2, -9, coast.light],
-        [9, 9.2, coast.light],
-        [-10, 10, s === 0 ? "#18142e" : ""],
+        [-15, 15, "#736e69"],
+        [-10.2, 10.2, pavement],
+        [-14.95, -14.6, "#dad2c5"],
+        [14.6, 14.95, "#dad2c5"],
+        [-10.25, -10, "#e5bf74"],
+        [10, 10.25, "#e5bf74"],
+        [-3.1,-2.94,s % 12 < 6 ? "#e6e1d8" : ""],
+        [2.94,3.1,s % 12 < 6 ? "#e6e1d8" : ""],
+        [-9.2, -9, "#fff9e9"],
+        [9, 9.2, "#fff9e9"],
+        [-10, 10, s === 0 ? "#34363c" : ""],
       ] as const) {
         if (!color) continue;
         const c = new T.Color(color);
@@ -448,8 +324,7 @@ export class View {
             p.y + (l === -15 ? -0.07 : color === pavement ? 0 : l === -10 ? 0.07 : 0.03),
             p.z,
           );
-          const tint = color === pavement && Math.abs(x) === 1.35 ? guide : c;
-          tints.push(tint.r, tint.g, tint.b);
+          tints.push(c.r, c.g, c.b);
           if (color === pavement) uv.push((x + 10.2) / 20.4, i / 18);
           else uv.push(0.5, 0);
         }
@@ -492,13 +367,13 @@ export class View {
     for (let i = 0; i < [86, 44, 0, 76, 24, 12][t]; i++) {
       const a = i * 2.4,
         r = 234 + (63 * (1 + Math.sin(i * 5.3))) / 2,
-        h = 9 + ((i * 17) % (t === 1 ? 36 : 25)),
+        h = t === 0 ? 3 + (i * 17) % 10 : 9 + ((i * 17) % (t === 1 ? 36 : 25)),
         x = r * Math.sin(a),
         z = r * Math.cos(a);
       if (Math.cos(a - 0.98) > 0.84) continue;
       const span = 10 + (i % 11);
-      add(x, h / 2 - 2, z, span, h, span, i % 3 ? "#291c3c" : "#462644");
-      add(x, h - 1.5, z, span * 0.63, 2.5, span * 0.64, "#271831");
+      add(x, h / 2 - 2, z, span, h, span, i % 3 ? "#958d82" : "#627181");
+      add(x, h - 1.5, z, span * 0.63, 2.5, span * 0.64, "#696866");
       for (let j = 0; j < 3; j++)
         add(
           x,
@@ -507,10 +382,10 @@ export class View {
           span + 0.18,
           0.27,
           span + 0.18,
-          j % 2 ? "#ff975f" : coast.light,
+          j % 2 ? "#a79686" : "#bcbab2",
         );
     }
-    for (let i = 0; i < length; i += 9)
+    if (t >= 3) for (let i = 0; i < length; i += 9)
       for (const x of [-15.2, 15.2]) {
         if (besideBore(i,x,t)) continue;
         const p = pose(i, x, t);
@@ -558,25 +433,7 @@ export class View {
     const path = Array.from({length: length / 3}, (_,i) => point(i * 3, t));
     const clear = (p: {x:number; z:number}, radius:number) =>
       !path.some(q => Math.hypot(p.x-q.x, p.z-q.z) < radius);
-    if (t === 0) {
-      const palm = model("palm");
-      const palms = new T.InstancedMesh(palm.geometry, palm.material, Math.ceil(length / 36));
-      palms.count = 0;
-      for (let i = 0; i < length; i += 36) {
-        const p = pose(i, -21, t);
-        if (besideBore(i, -21, t) || !clear(p, 19)) continue;
-        const height = 9 + 3 * Math.sin(i);
-        o.position.set(p.x, -1.7, p.z);
-        o.rotation.set(0, i, 0);
-        o.scale.setScalar((height + 1.7) / 10);
-        o.updateMatrix();
-        palms.setMatrixAt(palms.count++, o.matrix);
-      }
-      this.cullPalms = cullInstances(palms);
-      this.scene.add(palms);
-    }
-    o.rotation.set(0, 0, 0);
-    for (let i = 0; i < 800; i++) {
+    if (t >= 3) for (let i = 0; i < 800; i++) {
       const x = Math.sin(i * 12.9898) * (190 + (i % 7) * 36),
         z = Math.cos(i * 8.762) * (182 + (i % 8) * 27);
       const sunReflection = x > 150 && Math.abs(z - x * 0.67) < 70;
@@ -597,9 +454,9 @@ export class View {
     for (const [i, s] of [86, 215, 400, 550, 690].entries()) {
       const p = pose(s, 40, t);
       if (besideBore(s,40,t) || !clear(p, 29)) continue;
-      if (t >= 3) continue;
+      if (t === 0 || t >= 3) continue;
       const prop = landmark(t);
-      if (i === 1 || i === 3) prop.scale.setScalar(t === 1 ? 1.28 : 1.55);
+      prop.scale.setScalar(i % 2 ? .72 : .5);
       prop.position.set(p.x, 0, p.z);
       prop.rotation.y = p.a + i * 0.65;
       this.scene.add(prop);
@@ -744,7 +601,7 @@ export class View {
       this.shadow.position.set(p.x, tank ? 0.28 : p.y + 0.12, p.z);
       this.shadow.rotation.set(tank ? 0 : pitch, mesh.rotation.y, 0, "YXZ");
       const contact = secret ? 0 : 1 - air * (1 - air) * 1.8;
-      this.shadow.scale.set(2.3 * contact, 1, 2.95 * contact);
+      this.shadow.scale.set(2.3 * contact, 1, 3.65 * contact);
       this.shadow.updateMatrix();
       this.shadows.setMatrixAt(i, this.shadow.matrix);
       if (!tank) {
@@ -814,7 +671,7 @@ export class View {
       this.placeMarker(this.rival, side?.rival ?? -1);
     }
     const fog = this.scene.fog as T.FogExp2;
-    fog.density = tank || this.mode === 1 ? 0 : 0.0052;
+    fog.density = tank || this.mode === 1 ? 0 : 0.0065;
     if (cam.far < 1800) {
       cam.far = 1800;
       cam.updateProjectionMatrix();
@@ -852,11 +709,12 @@ export class View {
       const portrait = side || finish ? 0 : clamp((1 - cam.aspect) * 2, 0, 1);
       const yaw = side || finish || this.motion ? 0 : this.swings[this.focus].sample(now, c.warp, c.a);
       const back = pose(
-          finish ? g.cfg.laps * length + 5 : c.s - (side ? -12 : 8.6 + portrait),
+          finish ? g.cfg.laps * length + 5 : c.s - (side ? -12 : 14.5 + portrait),
           finish ? -12 : side ? 13 : c.x - yaw,
           t,
         ),
-        front = pose(c.s + (side || finish ? 0 : 12), c.x + yaw, t);
+        front = pose(c.s + (side || finish ? 0 : 18),
+          c.x + yaw - portrait * .45 * (c.x - clamp(c.x, -6, 6)), t);
       const airborne = this.cars[this.focus].position.y - elevation(c.s, t);
       // Settle into the normal chase view before the last countdown beep.
       const reveal = this.motion || side || finish ? 0 : clamp((-g.t - 48) / 132, 0, 1);
@@ -874,12 +732,12 @@ export class View {
       this.mapHeading = Math.atan2(front.x - back.x, front.z - back.z);
       cam.position.set(
         back.x,
-        (side || finish ? 5 : this.motion ? 5.1 : 4.85) +
-          portrait * 1.6 +
-          back.y + airborne * 0.75 + 3*sweep,
+        (side || finish ? 5 : this.motion ? 7.5 : 7.3) +
+          portrait * .95 +
+          back.y + airborne * 0.75 + 2*sweep,
         back.z,
       );
-      cam.lookAt(front.x, front.y + 0.3 - portrait * 1.25 + airborne + 1.5*sweep, front.z);
+      cam.lookAt(front.x, front.y + (side || finish ? .35 : -1.15 + portrait * .8) + airborne + 1.5*sweep, front.z);
     }
     if (this.launch) this.launch.visible = !!g.relay && g.relay.until > g.t;
     if (this.sectorLanes.length === 2) {
@@ -892,7 +750,10 @@ export class View {
     this.effects?.render(g);
     this.sun?.render(g, this.focus, this.cars);
     this.lanes?.render(c, g.t);
-    this.cullPalms?.(cam);
+    if (this.guide) {
+      this.guide.visible = me >= 0 && !this.mode && !c.flight && !c.finish && !g.done;
+      if (this.guide.visible) this.guide.follow(c,t);
+    }
     r.render(this.scene, cam);
     if (now - this.lastMap >= 38) {
       this.lastMap = now;

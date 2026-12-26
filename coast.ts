@@ -8,21 +8,21 @@ export const coasts = [
     light: "#ffe5a0",
     rim: "#74ebff",
     sea: "#312a5b",
-    haze: "#be678d",
+    haze: "#cbbbab",
   },
   {
     sky: ["#310e36", "#aa315a", "#ff8746", "#ffce71"],
     light: "#fff7cc",
     rim: "#ff8650",
     sea: "#48243f",
-    haze: "#d45c50",
+    haze: "#d8a185",
   },
   {
     sky: ["#091435", "#3943a2", "#a471df", "#ffb1ad"],
     light: "#7affef",
     rim: "#8eaaff",
     sea: "#192e60",
-    haze: "#716ac2",
+    haze: "#a5bacd",
   },
   { sky: ["#181335", "#902d83", "#ff6799", "#ffe092"], light: "#fff09f", rim: "#ff82c9", sea: "#372149", haze: "#b95590" },
   { sky: ["#061e39", "#18567d", "#41c2bd", "#ffdfaa"], light: "#dcffbf", rim: "#54ffe1", sea: "#133954", haze: "#428994" },
@@ -283,7 +283,7 @@ export function headlands(track: number) {
   const positions: number[] = [],
     colors: number[] = [];
   const palette = [
-    ["#433062", "#563c79", "#815287"],
+    ["#424944", "#63685d", "#958773"],
     ["#44203b", "#79314a", "#c85246"],
     ["#282a70", "#494da9", "#62d3e2"],
     ["#44244c", "#913970", "#ee7eac"],
@@ -296,7 +296,7 @@ export function headlands(track: number) {
     if (Math.cos(a - 0.98) > 0.93) continue;
     const x = r * Math.sin(a),
       z = r * Math.cos(a);
-    const h = [26, 54, 76, 43, 61, 93][track] * (0.48 + (0.65 * ((i * 13) % 19)) / 18);
+    const h = [11, 54, 76, 43, 61, 93][track] * (0.48 + (0.65 * ((i * 13) % 19)) / 18);
     const width = [39, 48, 18, 30, 43, 23][track] + (i % 9);
     const summit = [.02,.35,.02,.72,.56,.05][track];
     const corner = (j: number, top: boolean) => {
@@ -355,7 +355,7 @@ export function turnBoards(track: number) {
     if (path.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 15.8)) continue;
     const a = p.a - side * 0.86;
     const entry = Math.abs(bend(s - 12, track)) < 0.075;
-    const size = entry ? 1.55 : 1.13;
+    const size = track === 0 ? (entry ? .93 : .67) : entry ? 1.55 : 1.13;
     function panel(
       left: number,
       right: number,

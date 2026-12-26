@@ -1,5 +1,6 @@
 import * as T from "three";
 import { model } from "./models.ts";
+import { sportsCar } from "./sports-car.ts";
 import { botNames, designCount, helmets, options, paints, parts, validDesign, visors } from "./designs.ts";
 import "./garage.css";
 
@@ -29,7 +30,7 @@ function render() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  const target = driver ? 1.65 : 1.15;
+  const target = driver ? 1.65 : .77;
   const distance = driver ? 3.65 : Math.max(6.7, 8.6 / camera.aspect);
   const a = (driver ? 0.48 : 3.86) + rotation;
   camera.position.set(Math.sin(a)*distance, target + distance * (driver ? .15 : .42), Math.cos(a)*distance);
@@ -74,7 +75,7 @@ function refresh() {
   button("kartTab").setAttribute("aria-pressed", String(!driver));
   button("driverTab").setAttribute("aria-pressed", String(driver));
   clear();
-  kart = model("kart", undefined, 0, code);
+  kart = driver ? model("kart", undefined, 0, code) : sportsCar(paints[selected[0]], code);
   scene.add(kart);
   render();
 }

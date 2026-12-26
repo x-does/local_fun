@@ -114,40 +114,62 @@
 #cupBreak #nextRace:disabled {
   display: none;
 }
-/* Keep the race glass light enough to see the verge through each group. */
-body:not(.tank) #stage :is(#speed, #telemetry, #route, #raceCue, #feedback,
-  #challenge, #board, #fps, #cam, #hud) {
-  border-radius: 12px;
-}
-body:not(.tank) #stage :is(#telemetry, #board:not(:empty), #fps, #cam) {
+/* Touch controls share a continuous glass surface on each thumb side. */
+body:not(.tank) #stage :is(#telemetry, #feedback, #board:not(:empty), #fps, #cam) {
   background: var(--glass);
-  border: 1px solid var(--edge);
+  border: 1px solid #ffffff20;
+  border-radius: 9px;
 }
 body:not(.tank) #stage #map:not(.big) {
-  border-radius: 50%;
+  border-radius: 16px;
+  background: #10192354;
+  border-color: #ffffff30;
 }
 body:not(.tank) #stage #map.big {
   border-radius: 24px;
 }
-body:not(.tank) #stage #place {
-  font: 750 clamp(24px, 3vw, 44px)/1 system-ui, sans-serif;
-  letter-spacing: -.06em;
-}
 body:not(.tank) #hud::after {
   content: "";
   position: absolute;
-  inset: auto 10px 2px;
+  inset: auto 0 -6px;
   height: 2px;
   border-radius: 2px;
-  background: linear-gradient(var(--coast) 0 0) left / var(--lap-fill, 0%) 100% no-repeat, #ffffff24;
+  background: linear-gradient(#65b2ff 0 0) left / var(--lap-fill, 0%) 100% no-repeat, #ffffff42;
+}
+body:not(.tank) #pad > div {
+  padding: 3px;
+  gap: 2px;
+  background: var(--glass);
+  border: 1px solid #ffffff25;
+  border-radius: 13px;
 }
 body:not(.tank) #pad button {
-  background: linear-gradient(#26384ac7, #0b1421db);
-  border: 1px solid #e6f4ff85;
-  border-radius: 32%;
-  box-shadow: inset 0 1px #effaff26;
+  background: #ffffff08;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: none;
+  font: 550 clamp(11px, calc(var(--btn) * .22), 18px)/1.15 var(--ui);
   text-shadow: none;
   transition: none;
+}
+body:not(.tank) #stage #pad button + button {
+  box-shadow: inset 1px 0 #ffffff17;
+}
+body:not(.tank) #stage:has(#inventory.target) #pad [data-key="KeyE"] {
+  box-shadow: inset 0 0 0 2px #c2efff;
+}
+/* Auto-go needs only five controls. Keep them on one row below the car.
+   A manual accelerator still gets a full-size second row. */
+@media (orientation: portrait) and (max-width: 660px) {
+  body:not(.tank) #stage:has(#pad [data-key="ArrowUp"][hidden]) {
+    --btn: clamp(45px, (100vw - var(--left) - var(--right) - 36px) / 5, 76px);
+  }
+  body:not(.tank) #pad > div:last-child:has([data-key="ArrowUp"][hidden]) {
+    display: flex;
+  }
+  body:not(.tank) #stage:has(#pad:not([hidden]) [data-key="ArrowUp"][hidden]) #telemetry {
+    bottom: calc(var(--bottom) + var(--btn) + 16px);
+  }
 }
 #pad svg {
   display: block;
@@ -197,13 +219,19 @@ body:not(.tank) #stage #lineTiles {
 body:not(.tank) #stage #feedback {
   transform: translateX(-50%);
   text-transform: none;
+  font: 550 clamp(12px, 1.4vw, 16px)/1.3 var(--ui);
+  padding: 5px 10px;
 }
+body:not(.tank) #driftMeter {
+  font: 550 clamp(12px, 1.4vw, 16px)/1.3 var(--ui);
+}
+body:not(.tank) #stage #charge { height: 5px; }
 /* Non-navigation status sits above the driver's controls, off the horizon. */
 body:not(.tank) #stage:has(#pad:not([hidden])) #feedback {
   left: auto;
   right: var(--right);
   top: auto;
-  bottom: calc(var(--bottom) + var(--btn) + 44px);
+  bottom: calc(var(--bottom) + var(--btn) + 50px);
   transform: none;
   max-width: 46vw;
   white-space: normal;
@@ -213,19 +241,8 @@ body:not(.tank) #stage:has(#pad:not([hidden])) #feedback {
   body:not(.tank) #stage:has(#pad:not([hidden])) #feedback {
     left: var(--left);
     right: auto;
-    bottom: calc(var(--bottom) + var(--btn) + 50px);
+    bottom: calc(var(--bottom) + var(--btn) + 16px);
     padding-inline: 8px;
-  }
-}
-body:not(.tank) #stage:has(#pad:not([hidden])) #speed {
-  left: var(--left);
-  bottom: calc(var(--bottom) + var(--btn) + 8px);
-  transform: none;
-}
-@media (max-width: 440px) {
-  body:not(.tank) #stage:has(#telemetry:not([hidden])) #speed {
-    left: var(--left);
-    transform: none;
   }
 }
 /* Touch already labels the action button with the held item. */

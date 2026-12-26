@@ -2,6 +2,7 @@ import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { colors } from "./game.ts";
 import { helmets, paints, parts, visors } from "./designs.ts";
+import { sportsCar } from "./sports-car.ts";
 import workshop from "./assets/workshop.json";
 
 // Combine Blender's material batches in one indexed mesh, tinting the
@@ -164,10 +165,10 @@ export function box(
 }
 export function vehicle(i: number, tank: boolean, design?: number) {
   const car = new T.Group();
-  car.add(model(tank ? "tank" : "kart", colors[i], i, design));
+  car.add(tank ? model("tank", colors[i], i, design) : sportsCar(colors[i], design));
   if (!tank) {
     const exhaust = new T.Group();
-    exhaust.position.set(0, 0.39, -1.74);
+    exhaust.position.set(0, 0.33, -2.03);
     for (const x of [-0.51, 0.51])
       for (const core of [true, false]) {
         const size = core ? 0.68 : 1.25;
@@ -189,10 +190,10 @@ export function vehicle(i: number, tank: boolean, design?: number) {
     exhaust.name = "jet";
     exhaust.visible = false;
     const light = new T.Mesh(
-      new T.BoxGeometry(1.61, 0.12, 0.08),
+      new T.BoxGeometry(1.45, 0.07, 0.04),
       new T.MeshBasicMaterial({ color: "#ff3925" }),
     );
-    light.position.set(0, 0.71, -1.64);
+    light.position.set(0, 0.77, -2.02);
     car.add(light);
     light.name = "brake";
     light.visible = false;
@@ -240,7 +241,7 @@ export function vehicle(i: number, tank: boolean, design?: number) {
     topper.add(badge);
     bake(topper);
     topper.name = "star";
-    topper.position.set(0.82, 1.2, -1.2);
+    topper.position.set(0.82, 0.95, -1.35);
     topper.visible = false;
     car.add(topper);
   }

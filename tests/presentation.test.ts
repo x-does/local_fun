@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Resolution, ChaseSwing, followerOpacity } from "../presentation.ts";
-import { model } from "../models.ts";
+import { sportsCar } from "../sports-car.ts";
 
 test("buffer grows slowly, sheds load quickly and respects the ceiling", () => {
   const r = new Resolution();
@@ -12,6 +12,8 @@ test("buffer grows slowly, sheds load quickly and respects the ceiling", () => {
   assert.equal(r.update(45, 1), 1);
   assert.equal(r.update(24, 1), 0.75);
   for (let i = 0; i < 10; i++) r.update(30, 1);
+  assert.equal(r.scale, 0.75);
+  for (let i = 0; i < 4; i++) r.update(28, 1);
   assert.equal(r.scale, 0.5);
 });
 
@@ -28,9 +30,9 @@ test("chase swing is frame-rate independent and snaps after warps or pauses", ()
   assert.equal(a.sample(400, 1, 1), 1.2);
 });
 
-test("all indexed kart triangles address finite normals and paint", () => {
+test("all indexed coupe triangles address finite normals and paint", () => {
   for (const design of [0, 364, 728]) {
-    const { geometry: g } = model("kart", undefined, 0, design);
+    const { geometry: g } = sportsCar("#ffffff", design);
     const n = g.attributes.position.count;
     assert.equal(g.attributes.color.count, n);
     assert.equal(g.attributes.normal.count, n);

@@ -33,7 +33,8 @@ body:not(.tank) {
   --dim: #c3ceda;
   --action: #2867e0;
   --sky: #91c6ff;
-  --glass: #0b1421d9;
+  --glass: #10161eb8;
+  --ui: system-ui, -apple-system, sans-serif;
   --edge: #e0efff40;
   color: #f7fbff;
   background: var(--ink);
@@ -215,63 +216,14 @@ body:not(.tank) :is(.primary, #ready):hover:not(:disabled) {
   padding: max(24px, var(--top)) max(var(--gutter), var(--right)) var(--bottom)
     max(var(--gutter), var(--left));
 }
-#heroKart {
-  position: absolute;
-  width: min(55vw, 95vh, calc(100vw - 460px - var(--gutter) - 48px));
-  right: 1%;
-  top: 56%;
-  transform: translateY(-50%);
-  pointer-events: none;
-  z-index: -1;
-}
-.tank #heroKart {
-  display: none;
-}
-@media (max-width: 1024px) {
-  #heroKart {
-    width: 44vw;
-    right: 0;
-    top: 50%;
-  }
-  #intro:has(#heroKart) {
-    width: 48vw;
-  }
-}
-@media (max-width: 660px) and (orientation: portrait) {
-  #heroKart {
-    position: static;
-    width: min(97%, 49vh);
-    transform: none;
-    align-self: center;
-    order: 1;
-    margin: auto;
-  }
-  #intro:has(#heroKart) {
-    gap: 0;
-    width: 100%;
-  }
-  .menu {
-    order: 2;
-  }
-}
-@media (max-height: 500px) and (orientation: landscape) {
-  #heroKart {
-    width: 40vw;
-    right: 0;
-  }
-  #intro:has(#heroKart) {
-    width: min(52vw, 400px);
-  }
-}
 #home:before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(90deg, #0d0b21f5 0%, #100d24c9 26%, transparent 60%),
-    linear-gradient(0deg, #0e0d20 0%, transparent 22%),
-    url("/circuit.svg") center/cover;
+    linear-gradient(180deg, #0a162ab0, #15233350 26%, transparent 48%, #09121c47 70%, #08101bcb),
+    url("/coast-drive.webp") center 55% / cover;
 }
 .tank #home:before {
   background:
@@ -327,6 +279,133 @@ header button {
   place-items: center;
   padding: 0;
   z-index: 4;
+}
+/* Keep the coastline visible between the title and the driver controls. */
+body:not(.tank) #home #intro {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  width: 100%;
+  gap: 24px;
+  padding: clamp(14px, 5dvh, 68px) 0 0;
+  margin: 0;
+}
+body:not(.tank) #home header b {
+  font: 650 clamp(14px, 1.4vw, 22px) var(--ui);
+  letter-spacing: .16em;
+}
+body:not(.tank) #home .hero {
+  color: white;
+  text-shadow: 0 1px 9px #0f182780;
+}
+body:not(.tank) #home #tag {
+  font: 600 12px var(--ui);
+  color: #e7f2ff;
+  letter-spacing: .16em;
+}
+body:not(.tank) #tag::before { display: none; }
+body:not(.tank) #home h1 {
+  font: 450 clamp(36px, min(6vw, 9dvh), 78px)/1.08 var(--ui);
+  transform: none;
+  margin: 6px 0;
+  letter-spacing: -.055em;
+  text-shadow: inherit;
+}
+body:not(.tank) #desc {
+  display: block;
+  font: 500 clamp(13px, 1.5vw, 17px) var(--ui);
+  margin: 8px 0 0;
+  color: white;
+  letter-spacing: 0;
+}
+body:not(.tank) #home #intro .menu {
+  display: grid;
+  width: min(100%, 980px);
+  align-self: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+  border: 1px solid #ffffff2e;
+  background: #121920dd;
+  box-shadow: 0 8px 26px #050b1633;
+}
+body:not(.tank) #home #intro .menu :is(.identity, .choices, .playModes) {
+  grid-column: auto;
+  margin: 0;
+  gap: 8px;
+  min-width: 0;
+}
+body:not(.tank) #home #intro .menu .identity {
+  grid-column: 1/-1;
+  font: 500 14px var(--ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+body:not(.tank) #home #intro .menu #name {
+  background: #05080c42;
+  border-color: #ffffff21;
+  font-weight: 500;
+}
+body:not(.tank) #home #intro .menu button,
+body:not(.tank) #home header button,
+body:not(.tank) :is(#config, #settings) button {
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 10px;
+  font: 550 clamp(13px, 1.4vw, 16px)/1.2 var(--ui);
+  text-align: center;
+  letter-spacing: -.015em;
+  text-transform: none;
+  border-radius: 10px;
+}
+body:not(.tank) #home #intro .menu button:not(.primary, .link) {
+  background: #ffffff12;
+  border-color: #ffffff16;
+}
+body:not(.tank) #home #intro .menu button:not(.primary, .link):hover {
+  background: #ffffff27;
+}
+body:not(.tank) #home header button:not(.primary),
+body:not(.tank) #gear {
+  background: #11192260;
+  border: 1px solid #ffffff24;
+  text-shadow: 0 1px 4px #07142976;
+}
+body:not(.tank) #home footer {
+  margin-top: 12px;
+}
+body:not(.tank) #config #setup .segments label,
+body:not(.tank) #config #setup #track label {
+  font: 550 clamp(12px, 1.6vw, 15px)/1.15 var(--ui);
+  letter-spacing: -.025em;
+}
+body:not(.tank) #config #setup #track label {
+  padding: 6px 1px;
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  body:not(.tank) #home #intro .menu { padding: 10px; gap: 8px; }
+  body:not(.tank) #home #intro .menu :is(.choices, .playModes) {
+    grid-column: 1/-1;
+    flex-direction: row;
+  }
+  body:not(.tank) #home header button { padding-inline: 5px; }
+  body:not(.tank) #home header b { letter-spacing: .08em; }
+}
+@media (max-width: 365px) {
+  body:not(.tank) #home header b { font-size: 0; }
+  body:not(.tank) #home #intro .menu .identity label { display: none; }
+}
+@media (orientation: landscape) and (max-height: 620px) {
+  body:not(.tank) #home #intro { padding-block: 4px 0; gap: 8px; }
+  body:not(.tank) #home #tag { display: none; }
+  body:not(.tank) #home h1 { font-size: clamp(26px, 8dvh, 40px); }
+  body:not(.tank) #home #intro .menu { padding: 7px; gap: 6px; }
+  body:not(.tank) #home #intro .menu button { padding-inline: 4px; }
+  body:not(.tank) #home #intro .menu .identity label { display: block; }
+  body:not(.tank) #home #intro .menu #garageHome { width: 24%; }
 }
 #intro {
   margin: auto 0;
@@ -958,7 +1037,7 @@ output {
   #driver {
     font-size: 14px;
   }
-  #stage:has(#pad:not([hidden])) #speed {
+  .tank #stage:has(#pad:not([hidden])) #speed {
     bottom: calc(var(--bottom) + var(--btn) + 8px);
     font-size: 17px;
   }
@@ -997,12 +1076,6 @@ output {
   header {
     gap: 4px;
     padding-right: 50px;
-  }
-  #home:before {
-    background:
-      linear-gradient(0deg, #0d0b20 0%, #0d0b20 28%, transparent 58%),
-      linear-gradient(#0c0b21a8, transparent 32%),
-      url("/circuit.svg") 76% 0 / auto 77% no-repeat;
   }
   #intro {
     width: 100%;
@@ -1088,7 +1161,7 @@ output {
   #stage:has(#pad:not([hidden])) #telemetry {
     bottom: calc(var(--bottom) + 2 * var(--btn) + 18px);
   }
-  #stage:has(#pad:not([hidden])) #speed {
+  .tank #stage:has(#pad:not([hidden])) #speed {
     bottom: calc(var(--bottom) + 2 * var(--btn) + 18px);
     left: var(--left);
     transform: none;
@@ -1152,7 +1225,7 @@ output {
   #message {
     top: 20%;
   }
-  #stage:has(#pad:not([hidden])) #speed {
+  .tank #stage:has(#pad:not([hidden])) #speed {
     bottom: calc(var(--bottom) + var(--btn) + 8px);
   }
   #hud {
@@ -1324,13 +1397,13 @@ header button {
   #pad > div {
     gap: 4px;
   }
-  #stage:has(#pad:not([hidden])) #speed {
+  .tank #stage:has(#pad:not([hidden])) #speed {
     left: var(--left);
     transform: none;
   }
 }
 @media (min-width: 851px) and (max-width: 1080px) {
-  #stage:has(#pad:not([hidden])) #speed {
+  .tank #stage:has(#pad:not([hidden])) #speed {
     bottom: calc(var(--bottom) + var(--btn) + 10px);
   }
 }
@@ -1399,27 +1472,129 @@ body:not(.tank) #map.big {
   color: #ffce73;
 }
 #mapKey span:last-child, #route[data-kind="sector"] i { color: #7dffdc; }
-body:not(.tank) #speed {
-  min-width: 98px;
-  background:
-    linear-gradient(90deg, #438dff, var(--sky)) 0 100% / var(--speed-fill, 0%) 3px no-repeat,
-    var(--glass);
-  transform: translateX(-50%);
-  border: 1px solid var(--edge);
-  font: 650 clamp(22px, 2.3vw, 38px)/1 system-ui, sans-serif;
+/* Reserve space for three digits so the lap text never shifts with speed. */
+body:not(.tank) #stage {
+  --speed-size: clamp(36px, min(10vw, 12vh), 68px);
+  --cluster-width: calc(2 * var(--speed-size));
+  --readout-shadow: 0 1px 4px #030c1cbd, 0 0 12px #030c1c50;
+}
+body:not(.tank) #stage #speed {
+  top: var(--top);
+  left: var(--left);
+  bottom: auto;
+  transform: none;
+  border: 0;
+  background: none;
+  font: 400 var(--speed-size)/1 var(--ui);
+  color: white;
   font-variant-numeric: tabular-nums;
-  padding: 6px 12px 9px;
+  text-align: left;
+  letter-spacing: -.065em;
+  padding: 0;
+  text-shadow: var(--readout-shadow);
 }
 body:not(.tank) #unit {
-  font: 700 13px var(--sign);
-  color: var(--dim);
+  display: block;
+  margin: 2px 0 0 2px;
+  font: 600 11px/1.1 var(--ui);
+  letter-spacing: .07em;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
-body:not(.tank) #velocity {
-  display: inline-block;
-  min-width: 2.05em;
-  text-align: right;
+body:not(.tank) #stage:not(:has(#speed[hidden])) #hud {
+  left: calc(var(--left) + var(--cluster-width));
+}
+body:not(.tank) #stage #hud {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  align-items: baseline;
+  gap: 1px 5px;
+  width: max-content;
+  padding: 0;
+  border: 0;
+  min-height: 0;
+  color: white;
+  background: none;
+  text-shadow: var(--readout-shadow);
+  font: 550 clamp(12px, 1.7vw, 16px)/1.3 var(--ui);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.025em;
+}
+body:not(.tank) #hud > div { display: contents; }
+body:not(.tank) #hud #driver { grid-column: 1/-1; }
+body:not(.tank) #raceTrack {
+  grid-area: 1/1/2/-1;
+  font: 550 clamp(12px, 1.7vw, 16px)/1.3 var(--ui);
+  color: white;
+  letter-spacing: -.015em;
+  text-transform: none;
+  margin: 3px 0 0;
+}
+body:not(.tank) #place {
+  display: block;
+  grid-area: 2/1;
+  font: 650 clamp(14px, 1.8vw, 20px)/1.2 var(--ui);
+  /* The driver's paint is also encoded on the mini-map. */
+  color: white !important;
+}
+body:not(.tank) #hud #split:not(:empty) {
+  margin-left: 0;
+  padding-left: 5px;
+  font-size: .95em;
+  color: #e5eef7;
+}
+@media (max-width: 365px) {
+  body:not(.tank) #stage:not(.split) #map:not(.big) {
+    width: 54px;
+    right: calc(var(--right) + 49px);
+  }
+  body:not(.tank) #stage #hud { gap: 1px 3px; }
+  body:not(.tank) #hud #split:not(:empty) { padding-left: 3px; }
+}
+body:not(.tank) #stage #challenge {
+  top: calc(var(--top) + var(--speed-size) + 22px);
+  border-radius: 0;
+  padding: 2px 0 6px;
+  background: none;
+  font: 600 clamp(12px, 1.4vw, 16px)/1.2 var(--ui);
+  width: max-content;
+  max-width: 45vw;
+  text-shadow: var(--readout-shadow);
+}
+body:not(.tank) #challenge #mission { color: white; }
+body:not(.tank) #challenge i { height: 2px; }
+body:not(.tank) #stage :is(#route, #raceCue) {
+  background: none;
+  border: none;
+  color: white;
+  text-shadow: var(--readout-shadow);
+  font: 550 clamp(14px, 1.8vw, 20px)/1.22 var(--ui);
+  padding: 0;
+  min-width: 0;
+}
+body:not(.tank) #stage :is(#route, #raceCue) small {
+  color: white;
+  text-transform: none;
+  font: 500 clamp(12px, 1.4vw, 16px)/1.4 var(--ui);
+  letter-spacing: 0;
+}
+body:not(.tank) #stage #route i { color: white; }
+@media (orientation: landscape) and (min-width: 700px) {
+  body:not(.tank) #stage :is(#route, #raceCue) {
+    top: calc(var(--top) + 4px);
+  }
+}
+@media (orientation: portrait) and (max-width: 660px) {
+  body:not(.tank) #stage {
+    --prompt-top: max(14%, calc(var(--top) + var(--speed-size) + 55px));
+  }
+  body:not(.tank) #stage #raceCue { top: var(--prompt-top); }
+}
+@media (orientation: landscape) and (max-width: 699px) {
+  body:not(.tank) #stage :is(#route, #raceCue) {
+    top: var(--top);
+    left: 55%;
+    max-width: 35vw;
+  }
 }
 body:not(.tank) #stage::before {
   content: "";
@@ -1427,7 +1602,9 @@ body:not(.tank) #stage::before {
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  background: linear-gradient(#060d1b40, transparent 19% 75%, #060d1b50);
+  background:
+    linear-gradient(#0815238a, transparent clamp(130px, 27vh, 280px)),
+    linear-gradient(0deg, #08111e63, transparent 25%);
 }
 body:not(.tank) #view {
   z-index: -1;
@@ -1436,7 +1613,9 @@ body:not(.tank) #stage {
   isolation: isolate;
 }
 body:not(.tank) #stage[data-effect="boost"]::before {
-  background: radial-gradient(ellipse, transparent 59%, #ff8e3540);
+  background:
+    linear-gradient(#0815238a, transparent clamp(130px, 27vh, 280px)),
+    radial-gradient(ellipse, transparent 59%, #ff8e3540);
 }
 #telemetry {
   width: clamp(137px, 17vw, 238px);
