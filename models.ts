@@ -264,18 +264,18 @@ export function trackFeature(kind: "portal" | "cannon" | "exit") {
         box(prop, glow, 1.48, 0.1, 0.27, side * 0.57, 0.08, z).rotation.y =
           side * 0.61;
   if (portal) {
-    const radius = kind === "exit" ? 1.94 : 2.45;
-    for (let i = 0; i < 12; i++) {
-      const a = (i * Math.PI) / 6;
+    const radius = kind === "exit" ? 1.94 : 2.15;
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12;
       const x = Math.sin(a) * radius,
-        y = 2.38 + Math.cos(a) * radius;
-      box(prop, "#243453", 1.4, 0.52, 0.72, x, y, 0).rotation.z = -a;
+        y = 2.18 + Math.cos(a) * radius;
+      box(prop, "#46545d", .59, 0.25, 0.42, x, y, 0).rotation.z = -a;
       box(
         prop,
         i % 3 === 0 ? "#fff5cf" : glow,
-        1.04,
-        0.16,
-        0.77,
+        .49,
+        0.09,
+        0.45,
         x,
         y,
         0,

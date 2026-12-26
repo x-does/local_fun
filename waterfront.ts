@@ -44,6 +44,7 @@ export const inBay = (s: number, track: number) =>
 // Compact the visible transforms per split camera. A single sphere around the
 // whole circuit would submit every leaf and every parked wheel on every frame.
 export class Waterfront extends T.Group {
+  dirty=false;
   private batches: {
     mesh: T.InstancedMesh;
     instances: { matrix: T.Matrix4; bounds: T.Sphere }[];
@@ -151,6 +152,10 @@ export class Waterfront extends T.Group {
             matrices.length,
           );
           mesh.frustumCulled = false;
+          mesh.castShadow=true;
+          mesh.receiveShadow=true;
+          this.dirty=true;
+          if (name === "marina") mesh.layers.enable(1);
           mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
           const instances = matrices.map((matrix) => ({
             matrix,
@@ -164,7 +169,7 @@ export class Waterfront extends T.Group {
         });
     }
   }
-  prepare(camera: T.Camera, reduced: boolean) {
+  prepare(camera: T.Camera, reduced: boolean, bake=false) {
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(
       this.projection.multiplyMatrices(
@@ -176,9 +181,9 @@ export class Waterfront extends T.Group {
       mesh.count = 0;
       for (const { matrix, bounds } of instances) {
         if (
-          !this.frustum.intersectsSphere(bounds) ||
+          !bake && (!this.frustum.intersectsSphere(bounds) ||
           bounds.center.distanceToSquared(camera.position) >
-            (reduced ? 110 : 220) ** 2
+            (reduced ? 110 : 220) ** 2)
         )
           continue;
         mesh.setMatrixAt(mesh.count++, matrix);

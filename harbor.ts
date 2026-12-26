@@ -24,19 +24,26 @@ export function water(track: number, random: () => number) {
   const surface = new T.ShaderMaterial({
     uniforms: {
       waves: { value: noise },
+      mirror: { value: null },
+      reflected: { value: false },
       deep: { value: new T.Color(["#426578", "#695858", "#32647b", "#534d68", "#205569", "#374663"][track]) },
       haze: { value: new T.Color(coasts[track].haze) },
     },
     vertexShader: `
       varying vec3 world;
+      varying vec4 clip;
       void main() {
         world = (modelMatrix * vec4(position,1.)).xyz;
         gl_Position = projectionMatrix * viewMatrix * vec4(world,1.);
+        clip = gl_Position;
       }
     `,
     fragmentShader: `
       varying vec3 world;
       uniform sampler2D waves;
+      varying vec4 clip;
+      uniform sampler2D mirror;
+      uniform bool reflected;
       uniform vec3 deep, haze;
       void main() {
         vec3 delta = world - cameraPosition;
@@ -52,6 +59,11 @@ export function water(track: number, random: () => number) {
         vec3 sea = mix(deep,sky,.68*grazing*grazing);
         float glitter = max(0.,dot(normalize(ray + vec3(0.,slope,0.)),vec3(.824,-.12,.55)));
         sea += vec3(1.,.79,.52)*(.22*pow(glitter,24.) + 1.65*pow(glitter,400.));
+        if(reflected){
+          vec2 uv=.5+.5*clip.xy/clip.w*vec2(1.,-1.);
+          vec4 sampleColor=texture2D(mirror,uv+vec2(chop*.009,slope*.12));
+          sea=mix(sea,sampleColor.rgb,.64*sampleColor.a);
+        }
         gl_FragColor = vec4(mix(sea, haze, smoothstep(80.,390.,length(delta))),1.);
         #include <colorspace_fragment>
       }
@@ -348,6 +360,7 @@ export function harbor(track: number): T.Group {
     );
   }
   group.add(boats);
+  boats.layers.enable(1);
   // Project mirrored hulls and masts onto the water from each camera. This
   // keeps reflections clipped by the shore without a second scene render.
   const reflection = new T.InstancedMesh(boats.geometry,new T.ShaderMaterial({

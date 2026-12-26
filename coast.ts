@@ -311,6 +311,9 @@ export function headlands(track: number) {
       positions.push(Math.sin(a)*r,-2+height*t*(1+.18*fold*(1-t)),Math.cos(a)*r);
       const c=palette[0].clone().lerp(palette[1],t).lerp(palette[2],t*t*(layer?.84:.35));
       c.multiplyScalar(.84+.19*Math.cos(49*b+t)+.12*Math.cos(118*b-3*t)+.18*Math.sin(b));
+      // The race fog saturates beyond the far bend. Keep ridge relief visible
+      // through a separate atmospheric gradient, with haze pooling at sea level.
+      c.lerp(new T.Color(coasts[track].haze),.58+.18*layer-.19*t);
       colors.push(c.r,c.g,c.b);
       if(j&&k)indices.push(i-7,i-6,i,i-7,i,i-1);
     }
@@ -321,7 +324,7 @@ export function headlands(track: number) {
   geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   return new T.Mesh(
     geo,
-    new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true }),
+    new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true, fog:false }),
   );
 }
 

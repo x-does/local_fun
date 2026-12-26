@@ -239,6 +239,7 @@ export class World {
     if(track===0)site.scale.setScalar(.78);
     moving.position.y=this.height;
     site.add(fixed,moving);
+    site.traverse(o=>o.layers.enable(1));
     scene.add(site);
 
     const part=kit.children[0] as T.Mesh;
@@ -256,6 +257,7 @@ export class World {
       anchor.updateMatrix();
       batch.setMatrixAt(batch.count++,anchor.matrix);
     }
+    batch.layers.enable(1);
     scene.add(batch);
     const dots = new T.BufferGeometry();
     const positions=[];

@@ -104,6 +104,10 @@ export class View {
   private guide?: DriveGuide;
   private world?: World;
   private waterfront?: Waterfront;
+  private mirror?: T.WebGLRenderTarget;
+  private sunlight?: T.DirectionalLight;
+  private mirrorCamera = new T.PerspectiveCamera();
+  private sea?: ReturnType<typeof water>;
   private launch?: T.Group;
   private sky?: ReturnType<typeof sunset>;
   scene = new T.Scene();
@@ -170,6 +174,19 @@ export class View {
     const light = new T.DirectionalLight(0xffddaa, 1.65);
     light.position.set(317, 230, 212);
     this.scene.add(light);
+    if(!tank){
+      this.sunlight=light;
+      this.renderer.shadowMap.enabled=true;
+      this.renderer.shadowMap.type=T.PCFShadowMap;
+      light.castShadow=true;
+      light.shadow.mapSize.set(1024,1024);
+      Object.assign(light.shadow.camera,{left:-215,right:215,bottom:-215,top:215,near:100,far:800});
+      light.shadow.camera.updateProjectionMatrix();
+      light.shadow.bias=-.00035;
+      light.shadow.normalBias=.09;
+      light.shadow.autoUpdate=false;
+      light.shadow.needsUpdate=true;
+    }
     this.swings = g.cars.map(() => new ChaseSwing());
     this.cars = g.cars.map((c, i) => vehicle(i, tank, c.design));
     if (this.sky) {
@@ -295,12 +312,23 @@ export class View {
     const t = this.g.cfg.track;
     const coast = coasts[t];
     this.world = new World(this.scene,t);
+    this.scene.traverse(o=>{
+      if(o instanceof T.Light) o.layers.enable(1);
+    });
     this.sectorLanes = [sectorPaint(t)];
     if (t === 5) this.sectorLanes.push(sectorPaint(t, 1));
     this.guide = new DriveGuide();
     this.scene.add(this.guide, ...this.sectorLanes);
-    if (t >= 3) this.scene.add(districts(t), roadside(t));
-    else this.scene.add(harbor(t), (this.waterfront = new Waterfront(t)));
+    if (t >= 3) {
+      const district=districts(t);
+      district.traverse(o=>{o.layers.enable(1);o.castShadow=true;o.receiveShadow=true;});
+      this.scene.add(district, roadside(t));
+    } else {
+      const port=harbor(t);
+      port.children.forEach(o=>{if(o instanceof T.InstancedMesh && o.material instanceof T.MeshLambertMaterial)o.castShadow=true;});
+      this.sea=port.children[0] as ReturnType<typeof water>;
+      this.scene.add(port, (this.waterfront = new Waterfront(t)));
+    }
     this.scene.add(headlands(t), turnBoards(t), tunnel(t), secretRoutes(t));
     if (t === 3) {
       const p = pose(relayMark, 0, t);
@@ -319,6 +347,7 @@ export class View {
       let seed=431;
       const sea=water(t,()=>((seed=Math.imul(seed,16807)>>>0)/4294967296));
       sea.position.y=-1.6;
+      this.sea=sea;
       this.scene.add(sea);
     }
     const road: number[] = [],
@@ -363,10 +392,11 @@ export class View {
     }
     const geo = new T.BufferGeometry();
     geo.setAttribute("position", new T.Float32BufferAttribute(road, 3));
+    geo.computeVertexNormals();
     geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
     this.surface = asphalt(t);
     geo.setAttribute("color", new T.Float32BufferAttribute(tints, 3));
-    const asphaltMaterial = new T.MeshBasicMaterial({
+    const asphaltMaterial = new T.MeshLambertMaterial({
       map: this.surface, vertexColors: true, side: T.DoubleSide,
     });
     // Broad sunset sheen on worn aggregate, including across painted lines.
@@ -383,7 +413,9 @@ export class View {
         #include <opaque_fragment>`);
     };
     this.surface.wrapS = T.MirroredRepeatWrapping;
-    this.scene.add(new T.Mesh(geo,asphaltMaterial));
+    const surface=new T.Mesh(geo,asphaltMaterial);
+    surface.receiveShadow=true;
+    this.scene.add(surface);
     // One instanced draw for the skyline, illuminated windows and track markers.
     const blocks = new T.InstancedMesh(block, new T.MeshLambertMaterial(), 2100),
       o = new T.Object3D();
@@ -552,7 +584,7 @@ export class View {
       this.fps = Math.round((this.frames * 1000) / (now - this.last));
       this.worst = Math.round(this.peak);
       this.peak = 0;
-      if (!this.scale && now - this.last < 1500) {
+      if (!this.scale && now - this.last < 1500 && g.t>=0) {
         // Spend headroom on subpixel road markings on small screens only.
         this.resolution.update(this.fps, ceiling);
       }
@@ -560,7 +592,7 @@ export class View {
       this.last = now;
     }
     const scale =
-      (this.scale || Math.min(this.resolution.scale, ceiling)) * Math.min(1, 1500 / Math.max(w, h));
+      (this.scale || Math.max(w*h<=280000 ? 1 : .75, Math.min(this.resolution.scale, ceiling))) * Math.min(1, 1500 / Math.max(w, h));
     if (
       this.canvas.width !== Math.floor(w * scale) ||
       this.canvas.height !== Math.floor(h * scale)
@@ -625,8 +657,8 @@ export class View {
         const body = mesh.children[0] as T.Mesh<T.BufferGeometry, T.MeshPhongMaterial>;
         const paint = body.material;
         const behind = driver.s - c.s;
-        paint.opacity = me === this.focus && !this.mode && !driver.flight && !c.flight
-          ? followerOpacity(behind, c.x - driver.x)
+        paint.opacity = g.t>0 && me === this.focus && !this.mode && !driver.flight && !c.flight
+          ? 1 - (1-followerOpacity(behind, c.x - driver.x))*clamp((driver.v-9)/12,0,1)
           : 1;
         if (paint.transparent !== (paint.opacity < 1)) {
           paint.transparent = paint.opacity < 1;
@@ -762,7 +794,7 @@ export class View {
         // ahead in view while centering the car even in narrow viewports.
         const target = pose(c.s, c.x, t);
         const dx = front.x-back.x, dz = front.z-back.z;
-        const shift = ((target.x-back.x)*dz-(target.z-back.z)*dx) / Math.max(1,dx*dx+dz*dz) * (.87+.08*portrait);
+        const shift = ((target.x-back.x)*dz-(target.z-back.z)*dx) / Math.max(1,dx*dx+dz*dz) * (.79+.15*portrait);
         back.x += dz*shift;
         front.x += dz*shift;
         back.z -= dx*shift;
@@ -806,7 +838,34 @@ export class View {
       this.guide.visible = me >= 0 && !this.mode && !c.flight && !c.finish && !g.done;
       if (this.guide.visible) this.guide.follow(c,t);
     }
-    this.waterfront?.prepare(cam, this.canvas.width < innerWidth * .9);
+    if(this.waterfront && this.sunlight && this.waterfront.dirty){
+      this.sunlight.shadow.needsUpdate=true;
+      this.waterfront.dirty=false;
+    }
+    this.waterfront?.prepare(cam, this.canvas.width < innerWidth * .9, !!this.sunlight?.shadow.needsUpdate);
+    if(this.sea){
+      const u=this.sea.material.uniforms;
+      u.reflected.value=false;
+      if(!this.sunlight?.shadow.needsUpdate && !r.getScissorTest() && this.canvas.width>=innerWidth && this.resolution.scale>=1 && cam.position.y<45){
+        const mirror=this.mirror??=new T.WebGLRenderTarget(320,192);
+        const eye=this.mirrorCamera.copy(cam);
+        eye.layers.set(1);
+        eye.position.y=2*this.sea.position.y-cam.position.y;
+        const direction=cam.getWorldDirection(new T.Vector3());
+        direction.y*=-1;
+        eye.lookAt(direction.add(eye.position));
+        const bg=this.scene.background,alpha=r.getClearAlpha();
+        this.scene.background=null;
+        r.setClearAlpha(0);
+        r.setRenderTarget(mirror);
+        r.render(this.scene,eye);
+        r.setRenderTarget(null);
+        r.setClearAlpha(alpha);
+        this.scene.background=bg;
+        u.mirror.value=mirror.texture;
+        u.reflected.value=true;
+      }
+    }
     r.render(this.scene, cam);
     if (now - this.lastMap >= 38) {
       this.lastMap = now;
@@ -944,6 +1003,8 @@ export class View {
   }
   dispose(keepRenderer = false) {
     this.waterfront?.cancel();
+    this.mirror?.dispose();
+    this.sunlight?.shadow.dispose();
     this.lanes?.dispose();
     this.effects?.dispose();
     this.surface?.dispose();
