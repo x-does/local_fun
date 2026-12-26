@@ -26,16 +26,16 @@ Use a Pixel 3a with Android Chrome and an iPhone 8 with iOS Safari. Record the a
 
 ## Desktop evidence
 
-Chromium 158.0.8127.107, 844 × 390 touch viewport, Linux HP ProDesk. The measured candidate is f902aa9. At 140 m the original and updated vehicles were 0.29 m and 0.88 m from the centerline respectively. Screen capture was enabled on both runs. These are single runs on a shared machine. These results establish desktop behavior only.
+Chromium 158.0.8127.107, 844 × 390 touch viewport, Linux HP ProDesk. The measured candidate is d378434. At 140 m the original and updated vehicles were 0.29 m and 0.48 m from the centerline respectively. Screen capture was enabled on both runs. These are single runs on a shared machine. These results establish desktop behavior only.
 
 | Segment | Original FPS | Updated FPS | Original peak ms | Updated peak ms |
 | --- | ---: | ---: | ---: | ---: |
-| Countdown–140 m | 60.0 | 60.0 | 16.8 | 16.8 |
-| 140–900 m | 60.0 | 59.9 | 16.8 | 33.4 |
-| 900–1800 m | 60.0 | 59.8 | 16.8 | 66.7 |
+| Countdown–140 m | 60.0 | 59.9 | 16.8 | 33.4 |
+| 140–900 m | 60.0 | 60.0 | 16.8 | 16.8 |
+| 900–1800 m | 60.0 | 60.0 | 16.8 | 16.8 |
 | 1800–2670 m | 60.0 | 60.0 | 33.4 | 16.8 |
 
-P95 was 16.7–16.8 ms throughout. One interval exceeded 50 ms on the candidate and none on the baseline. A separate earlier run with concurrent browser suites peaked at 83.4 ms. The [original clip](before.mp4) and [updated clip](after.mp4) show the opening pass and first turn. Video encoding has its own cadence.
+P95 was 16.7–16.8 ms throughout. Neither run exceeded 50 ms. Earlier builds recorded a 66.7 ms interval and, with concurrent browser suites, an 83.4 ms interval. The [original clip](before.mp4) and [updated clip](after.mp4) show the opening pass and first turn. Video encoding has its own cadence.
 
 [Home](home.png) · [Circuit selection](setup.png) · [Settings](settings.png) · [Starting grid](grid-0.png) · [Phone portrait](portrait.png)
 
