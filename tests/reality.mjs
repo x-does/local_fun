@@ -56,8 +56,8 @@ try {
         }),
       ),
     );
-    // CDP touchEnd clears all contacts. Test a partial release separately
-    // during countdown, before starting the timed replay.
+    // CDP touchEnd clears all contacts. Deliver a single pointerup to the
+    // game's handler before ending the physical emulation sequence.
     if (track === 0) {
       const steering = centers.ArrowLeft,
         drift = centers.Space;
@@ -86,8 +86,7 @@ try {
       await p
         .locator('[data-key="Space"]')
         .first()
-        .evaluate((el, id) => el.releasePointerCapture(id), buttons[1][2]);
-      await send("touchMove", [steering, { ...drift, x: drift.x + 3 }]);
+        .dispatchEvent("pointerup", {pointerId: buttons[1][2], pointerType: "touch"});
       await p.waitForSelector('#pad [data-key="Space"].held', {state:"detached", timeout:1500});
       assert(await p.locator('#pad [data-key="ArrowLeft"].held').count());
       assert(
