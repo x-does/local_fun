@@ -41,6 +41,12 @@ def checked_main():
 
 def reconcile():
     # The operator installs this reviewed client outside all PR worktrees.
+    try: call('monitor')
+    except subprocess.CalledProcessError:
+        title='Kart environment monitor needs attention'
+        if not any(i['title']==title for i in api('issues?state=open&labels=regression&per_page=100')):
+            api('issues',dict(title=title,labels=['deployment','regression','P1-high'],body='Check the protected dashboard and operator service logs. Confirm release identity, database health, disk space and active containers.'))
+        raise
     state=call('status')
     reservations={v['pr']:v for k,v in state.items() if k.startswith('dev')}
     reservations.update({v['pr']:v for v in state['queue']})

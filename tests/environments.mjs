@@ -15,7 +15,7 @@ try {
     await p.goto(origin+v.path);
     await p.click('#gear');
     await p.waitForSelector('#build:not(:empty)');
-    assert.equal(await p.innerText('#build'),env+' · '+v.revision.slice(0,8));
+    assert.equal(await p.textContent('#build'),env+' · '+v.revision.slice(0,8));
     await p.keyboard.press('Escape');
     await p.click('#create');
     assert.equal(await p.locator('#track label').count(),6);
