@@ -1,5 +1,6 @@
 import * as T from "three";
-import { harbor } from "./harbor.ts";
+import { harbor, water } from "./harbor.ts";
+import { Waterfront } from "./waterfront.ts";
 import { DriveGuide } from "./drive-guide.ts";
 import {
   asphalt,
@@ -102,6 +103,7 @@ export class View {
   private sectorLanes: T.Mesh[] = [];
   private guide?: DriveGuide;
   private world?: World;
+  private waterfront?: Waterfront;
   private launch?: T.Group;
   private sky?: ReturnType<typeof sunset>;
   scene = new T.Scene();
@@ -184,9 +186,11 @@ export class View {
             vec3 ray = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
             vec2 skyUv = vec2(atan(ray.z,-ray.x)/PI, asin(clamp(ray.y,-1.,1.))*1.4);
             float fresnel = 1. - max(0., dot(eye,normal));
-            float gloss = smoothstep(-.06,.22,ray.y) * (.23 + .38*fresnel*fresnel);
+            float glass = 1. - smoothstep(.055,.19,max(max(vColor.r,vColor.g),vColor.b));
+            float gloss = smoothstep(-.14,.16,ray.y) * (.31 + .23*glass + .32*fresnel*fresnel);
             vec3 reflectedSky = texture2D(clouds,skyUv).rgb * skyTint;
             reflectedSky += vec3(1.,.78,.53)*pow(max(0.,dot(ray,normalize(vec3(.83,.25,.55)))),24.);
+            reflectedSky *= mix(vec3(1.13),vec3(.59,.73,.85),glass);
             outgoingLight = mix(outgoingLight,reflectedSky,gloss);
             #include <opaque_fragment>`);
         };
@@ -296,7 +300,7 @@ export class View {
     this.guide = new DriveGuide();
     this.scene.add(this.guide, ...this.sectorLanes);
     if (t >= 3) this.scene.add(districts(t), roadside(t));
-    else this.scene.add(harbor(t));
+    else this.scene.add(harbor(t), (this.waterfront = new Waterfront(t)));
     this.scene.add(headlands(t), turnBoards(t), tunnel(t), secretRoutes(t));
     if (t === 3) {
       const p = pose(relayMark, 0, t);
@@ -311,7 +315,12 @@ export class View {
       this.launch.rotation.set(-.22, p.a, 0, "YXZ");
       this.scene.add(strip, this.launch);
     }
-    if (t >= 3) box(this.scene, coast.sea, 1300, 0.1, 1300, 0, -1.65, 0);
+    if (t >= 3) {
+      let seed=431;
+      const sea=water(t,()=>((seed=Math.imul(seed,16807)>>>0)/4294967296));
+      sea.position.y=-1.6;
+      this.scene.add(sea);
+    }
     const road: number[] = [],
       uv: number[] = [],
       tints: number[] = [];
@@ -464,24 +473,6 @@ export class View {
     const path = Array.from({length: length / 3}, (_,i) => point(i * 3, t));
     const clear = (p: {x:number; z:number}, radius:number) =>
       !path.some(q => Math.hypot(p.x-q.x, p.z-q.z) < radius);
-    if (t >= 3) for (let i = 0; i < 800; i++) {
-      const x = Math.sin(i * 12.9898) * (190 + (i % 7) * 36),
-        z = Math.cos(i * 8.762) * (182 + (i % 8) * 27);
-      const sunReflection = x > 150 && Math.abs(z - x * 0.67) < 70;
-      add(
-        x,
-        -1.59,
-        z,
-        3 + (i % 16) + (sunReflection ? 14 : 0),
-        0.04,
-        0.22,
-        sunReflection
-          ? coast.light
-          : i % 11 === 0
-            ? coast.haze
-            : ["#64558a", "#b24642", "#395695", "#994b93", "#317b89", "#6367a8"][t],
-      );
-    }
     for (const [i, s] of [86, 215, 400, 550, 690].entries()) {
       const p = pose(s, 40, t);
       if (besideBore(s,40,t) || !clear(p, 29)) continue;
@@ -794,6 +785,7 @@ export class View {
       this.guide.visible = me >= 0 && !this.mode && !c.flight && !c.finish && !g.done;
       if (this.guide.visible) this.guide.follow(c,t);
     }
+    this.waterfront?.prepare(cam, this.canvas.width < innerWidth * .9);
     r.render(this.scene, cam);
     if (now - this.lastMap >= 38) {
       this.lastMap = now;
@@ -930,6 +922,7 @@ export class View {
     }
   }
   dispose(keepRenderer = false) {
+    this.waterfront?.cancel();
     this.lanes?.dispose();
     this.effects?.dispose();
     this.surface?.dispose();

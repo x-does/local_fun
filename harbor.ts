@@ -2,14 +2,14 @@ import * as T from "three";
 import { besideBore, coasts } from "./coast.ts";
 import { length, point, pose } from "./game.ts";
 import { bake, box } from "./models.ts";
-import { sportsCar } from "./sports-car.ts";
+import { bays, inBay, piers } from "./waterfront.ts";
 
 const waterline = -1.05;
 
 // A tiled field of small waves, filtered by distance. The reflected sky and
 // sun depend on the eye position, so both split-screen views get their own
 // reflection without rendering the scene into a second framebuffer.
-function water(track: number, random: () => number) {
+export function water(track: number, random: () => number) {
   const noise = new T.DataTexture(
     Uint8Array.from({ length: 128 * 128 }, () => random() * 256),
     128,
@@ -117,71 +117,6 @@ function sailboat() {
   return boat.children[0] as T.Mesh;
 }
 
-function palm() {
-  const group = new T.Group();
-  const trunk = new T.Mesh(
-    new T.CylinderGeometry(0.13, 0.29, 10, 6, 4),
-    new T.MeshLambertMaterial({ color: "#786351" }),
-  );
-  const points = trunk.geometry.attributes.position;
-  for (let i = 0; i < points.count; i++)
-    points.setX(i, points.getX(i) + Math.pow((points.getY(i) + 5) / 10, 2));
-  trunk.position.y = 5;
-  group.add(trunk);
-  // Bent, tapering fronds in two layers. Each blade has a folded midrib.
-  for (let leaf = 0; leaf < 13; leaf++) {
-    const geometry = new T.BufferGeometry();
-    const xyz: number[] = [],
-      indices: number[] = [];
-    const reach = (leaf < 8 ? 3.9 : 2.55) + .55 * Math.sin(leaf*4.7);
-    for (let i = 0; i <= 5; i++) {
-      const t = i / 5,
-        w = 0.45 * Math.sin(Math.PI * t) + 0.012;
-      const h =
-        t * (leaf < 8 ? 3.7 : 5.7) - t * t * (4.6 + 0.5 * Math.sin(leaf));
-      xyz.push(
-        reach * t,
-        h - w * 0.58,
-        -w,
-        reach * t,
-        h,
-        0,
-        reach * t,
-        h - w * 0.58,
-        w,
-      );
-      if (i)
-        for (let j = 0; j < 2; j++) {
-          const a = 3 * (i - 1) + j;
-          indices.push(a, a + 1, a + 3, a + 1, a + 4, a + 3);
-        }
-    }
-    geometry.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
-    geometry.setAttribute(
-      "uv",
-      new T.Float32BufferAttribute(new Float32Array((xyz.length / 3) * 2), 2),
-    );
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    const blade = new T.Mesh(
-      geometry,
-      new T.MeshLambertMaterial({
-        color: ["#475a38", "#65754a", "#859054", "#516744"][leaf % 4],
-      }),
-    );
-    blade.position.set(1, 9.85, 0);
-    blade.rotation.y = leaf * 2.4;
-    group.add(blade);
-  }
-  bake(group);
-  const mesh = group.children[0] as T.Mesh<
-    T.BufferGeometry,
-    T.MeshLambertMaterial
-  >;
-  mesh.material.side = T.DoubleSide;
-  return mesh;
-}
-
 function lamp() {
   const group = new T.Group();
   const steel = "#566068";
@@ -278,13 +213,10 @@ export function harbor(track: number): T.Group {
   const path = Array.from({ length: length / 3 }, (_, i) =>
     point(i * 3, track),
   );
-  const bays = track === 0 ? [8, 105, 163, 322, 522, 764] : [];
-  const inBay = (s: number) =>
-    bays.some((start) => s >= start - 2 && s <= start + 31);
   const clear = (x: number, z: number, r: number) =>
     !path.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r);
   const transform = new T.Object3D();
-  const rock = new T.IcosahedronGeometry(1, 0);
+  const rock = new T.IcosahedronGeometry(1, 1);
   // Blend hard facets into worn edges and darken the base where stones meet.
   const normals = rock.attributes.normal,
     points = rock.attributes.position;
@@ -295,7 +227,9 @@ export function harbor(track: number): T.Group {
       .lerp(new T.Vector3().fromBufferAttribute(points, i), 0.55)
       .normalize();
     normals.setXYZ(i, n.x, n.y, n.z);
-    const v = 0.72 + 0.28 * points.getY(i);
+    const grain = Math.sin(points.getX(i)*27+points.getZ(i)*13+points.getY(i)*7);
+    points.setY(i,points.getY(i)*(.87+grain*.14));
+    const v = 0.62 + 0.36 * points.getY(i)+.11*grain;
     tint.push(v, v, v);
   }
   rock.setAttribute("color", new T.Float32BufferAttribute(tint, 3));
@@ -304,7 +238,7 @@ export function harbor(track: number): T.Group {
     2 * length,
   );
   const tones = ["#817669", "#b0a393", "#998675", "#736c64", "#c2b9a2"];
-  for (let s = 0; s < length; s += 1.25 + .86 * random())
+  for (let s = 0; s < length; s += 1.25 + 0.86 * random())
     for (const side of [-1, 1]) {
       if (besideBore(s, side, track)) continue;
       const distance = (side === 1 ? 15 : 23) + random() * 0.95 + 0.45;
@@ -323,59 +257,38 @@ export function harbor(track: number): T.Group {
       );
       stones.setMatrixAt(stones.count++, transform.matrix);
     }
-  // Low planting clusters share the stone batch and stay behind the pavement.
-  const leaves = ["#819052", "#525e38", "#928557", "#5a764b"];
-  for (let s = 13; s < length; s += 17) {
-    if (besideBore(s, -1, track) || inBay(s + 2)) continue;
-    for (let i = 0; i < 5; i++) {
-      const p = pose(s + i * 0.91, -19 - random() * 2.9, track);
-      if (!clear(p.x, p.z, 18)) continue;
-      transform.position.set(p.x, 0.17, p.z);
-      transform.rotation.set(0.03, p.a + random() * 0.5, 0.07);
-      transform.scale.set(
-        0.55 + random() * 0.66,
-        0.32 + random() * 0.84,
-        0.97 + random() * 0.32,
-      );
-      transform.updateMatrix();
-      stones.setColorAt(
-        stones.count,
-        new T.Color(leaves[Math.floor(random() * 4)]),
-      );
-      stones.setMatrixAt(stones.count++, transform.matrix);
-    }
-  }
   group.add(stones);
 
-  const trees = instances(palm(), 40),
-    lights = instances(lamp(), 40);
-  for (let s = 6; s < length; s += 24)
-    for (const batch of [trees, lights]) {
-      const tree = batch === trees;
-      const at = s + (tree ? 6 : 0);
-      if (inBay(at)) continue;
-      const p = pose(at, tree ? -20.5 : -16, track);
-      if (besideBore(at, -1, track) || !clear(p.x, p.z, tree ? 19 : 15.8))
-        continue;
-      transform.position.set(p.x, 0.08, p.z);
-      transform.rotation.set(0, tree ? random() * Math.PI * 2 : p.a, 0);
-      transform.scale.setScalar(tree ? 0.71 + random() * 0.62 : 1);
-      transform.updateMatrix();
-      batch.setMatrixAt(batch.count++, transform.matrix);
-      shadow(
-        p.x - 0.5,
-        0.1,
-        p.z - 0.34,
-        tree ? 1.8 : 0.48,
-        tree ? 3.3 : 1.55,
-        0.98,
-        0.46,
-      );
+  const lights = instances(lamp(), 40);
+  for (let at = 6; at < length; at += 24) {
+    if (inBay(at, track)) continue;
+    const p = pose(at, -16, track);
+    if (besideBore(at, -1, track) || !clear(p.x, p.z, 15.8)) continue;
+    transform.position.set(p.x, 0.08, p.z);
+    transform.rotation.set(0, p.a, 0);
+    transform.scale.setScalar(1);
+    transform.updateMatrix();
+    lights.setMatrixAt(lights.count++, transform.matrix);
+    shadow(p.x - 0.5, 0.1, p.z - 0.34, 0.48, 1.55, 0.98, 0.46);
+  }
+  group.add(lights);
+  if (track < 3)
+    for (let i = 0; i < 68; i++) {
+      const s = i * 13.2 + 4 + 3 * Math.sin(i * 17),
+        p = pose(s, -20.3 + Math.sin(i * 11), track);
+      if (
+        !inBay(s, track) &&
+        !besideBore(s, -1, track) &&
+        clear(p.x, p.z, 18.5)
+      )
+        shadow(p.x - 1, 0.105, p.z - 0.6, 3.8, 1.9, -0.55, 0.65);
     }
-  group.add(trees, lights);
   // Parking bays along the inner quay. Keep the outside open to the water.
   if (track === 0) {
-    const parked = instances(sportsCar("#ffffff"), bays.length * 6);
+    for (const s of piers) {
+      const p = pose(s, -39, track);
+      shadow(p.x, waterline + 0.04, p.z, 15, 26, p.a, 0.89);
+    }
     const concrete = new T.Color("#8b8177"),
       line = new T.Color("#dbcdb6");
     for (const start of bays) {
@@ -399,27 +312,23 @@ export function harbor(track: number): T.Group {
         if (i === 2 || i === 5) continue;
         const p = pose(s + 1.8, -18, track);
         if (!clear(p.x, p.z, 17.8) || besideBore(s, -1, track)) continue;
-        transform.position.set(p.x, 0.13, p.z);
-        transform.rotation.set(0, p.a + Math.PI * (i % 2 ? 0.5 : -0.5), 0);
-        transform.scale.setScalar(0.96);
-        transform.updateMatrix();
-        parked.setColorAt(
-          parked.count,
-          new T.Color(
-            ["#535863", "#ede7df", "#939ca2", "#525967", "#a39080"][i % 5],
-          ),
-        );
-        parked.setMatrixAt(parked.count++, transform.matrix);
         shadow(p.x - 0.4, 0.14, p.z - 0.3, 3.8, 1.8, p.a, 0.95);
       }
     }
-    group.add(parked);
   }
   const boats = instances(sailboat(), 30);
   for (let i = 0; i < 30; i++) {
     const s = i * 30 + 26,
       offset = (i % 4 === 3 ? -1 : 1) * (33 + random() * 48);
     const p = pose(s, offset, track);
+    if (
+      track === 0 &&
+      piers.some((at) => {
+        const q = pose(at, -39, track);
+        return Math.hypot(p.x - q.x, p.z - q.z) < 30;
+      })
+    )
+      continue;
     if (!clear(p.x, p.z, 31) || besideBore(s, offset, track)) continue;
     const scale = 0.62 + random() * 0.53,
       angle = p.a + random() * 1.7;

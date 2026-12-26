@@ -12,7 +12,7 @@ export class Resolution {
     // Hold detail on power-saving browsers paced at 30 Hz.
     this.slow = fps < 29 || (fps > 31 && fps < 43) ? this.slow + 1 : 0;
     if (this.slow >= 2 || fps < 27) {
-      this.scale = Math.max(0.5, this.scale - (fps < 27 ? 0.25 : 0.125));
+      this.scale = Math.max(0.75, this.scale - (fps < 27 ? 0.25 : 0.125));
       this.slow = 0;
     } else if (this.good >= 3) {
       this.scale = Math.min(ceiling, this.scale + 0.125);

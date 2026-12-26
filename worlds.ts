@@ -28,7 +28,16 @@ export class World {
     switch(track) {
       case 0: { // A seaside wheel and lantern piers
         this.height = 22;
-        box(fixed,metal,38,3,12,0,0,0);
+        box(fixed,"#896952",43,.65,17,0,.98,0);
+        for(const z of [-7,0,7]) for(let x=-20;x<=20;x+=4) {
+          box(fixed,"#544438",.72,5,.72,x,-1,z);
+          box(fixed,"#e6d3ad",.8,.34,.8,x,.42,z);
+          if(x<20) box(fixed,"#675342",.32,4.7,.32,x+2,-.55,z).rotation.z=1.04;
+        }
+        for(const z of [-8,8]) {
+          for(let x=-21;x<=21;x+=2)box(fixed,"#cec0a3",.11,1.3,.11,x,1.9,z);
+          box(fixed,"#faf2d1",42,.12,.12,0,2.52,z);
+        }
         for (const sign of [-1,1]) {
           box(fixed,rim,1.3,25,1.3,sign*5,11,2).rotation.z=sign*.43;
           box(fixed,light,37,.6,.4,0,1.5,sign*6);
@@ -136,6 +145,7 @@ export class World {
     site.rotation.y=grid.a;
     site.position.set(grid.x,0,grid.z);
     site.translateZ(105).translateX(-side*25);
+    if(track===0)site.scale.setScalar(.78);
     moving.position.y=this.height;
     site.add(fixed,moving);
     scene.add(site);

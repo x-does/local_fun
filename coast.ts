@@ -307,31 +307,26 @@ export function headlands(track: number) {
     ["#124557", "#236878", "#93d1ac"],
     ["#252c65", "#778fc8", "#edfff8"],
   ][track].map((hex) => new T.Color(hex));
-  for (let i = 0; i < 48; i++) {
-    const a = i * 2.4,
-      r = 256 + (i % 5) * 12;
-    if (Math.cos(a - 0.98) > 0.93) continue;
-    const x = r * Math.sin(a),
-      z = r * Math.cos(a);
-    const h = [11, 43, 35, 29, 42, 57][track] * (.45 + ((i * 13) % 19) / 26);
-    const width = [39, 48, 34, 30, 43, 45][track] + (i % 9);
-    function vertex(j: number, level: number) {
-      const angle = a + j * Math.PI / 8, t = level / 5;
-      const ridge = .13 * Math.sin(3 * angle + i) + .09 * Math.cos(7 * angle);
-      const radius = width * Math.pow(1-t, track === 1 ? .35 : .66) * (1+ridge);
-      positions.push(x + radius*Math.cos(angle) + t*12*Math.sin(i),
-        -3 + h*t*(1 + ridge*(1-t)*2), z + radius*Math.sin(angle));
-      const sun = Math.max(0, Math.cos(angle - .59) + ridge);
-      const c = palette[0].clone().lerp(palette[1], t)
-        .lerp(palette[2], t*(t + sun*(1-t)));
+  // Continuous coastal bluffs, with gullies that taper into a second skyline.
+  const indices:number[]=[];
+  for(let layer=0;layer<2;layer++) for(let j=0;j<=640;j++) {
+    const a=j*Math.PI/320, b=a+layer*1.7+track*.3;
+    const relief=.58+.23*Math.sin(6*b)+.16*Math.sin(13*b)+.075*Math.cos(32*b)+.04*Math.sin(83*b)+.02*Math.cos(221*b);
+    const gap=T.MathUtils.smoothstep(1-Math.cos(a-.98),.035,.22);
+    const height=[26,43,38,33,45,58][track]*relief*gap*(layer?1.55:.68);
+    for(let k=0;k<=5;k++){
+      const t=k/5, fold=Math.sin(49*b+t)+.45*Math.sin(118*b-3*t);
+      const r=222+layer*60+17*Math.sin(7*b)+9*Math.sin(17*b)+t*38+fold*3;
+      const i=positions.length/3;
+      positions.push(Math.sin(a)*r,-2+height*t*(1+.18*fold*(1-t)),Math.cos(a)*r);
+      const c=palette[0].clone().lerp(palette[1],t).lerp(palette[2],t*t*(layer?.84:.35));
+      c.multiplyScalar(.84+.19*Math.cos(49*b+t)+.12*Math.cos(118*b-3*t)+.18*Math.sin(b));
       colors.push(c.r,c.g,c.b);
-    }
-    for (let j=0;j<16;j++) for(let k=0;k<5;k++) {
-      vertex(j,k); vertex(j+1,k); vertex(j,k+1);
-      if(k<4) { vertex(j+1,k); vertex(j+1,k+1); vertex(j,k+1); }
+      if(j&&k)indices.push(i-7,i-6,i,i-7,i,i-1);
     }
   }
   const geo = new T.BufferGeometry();
+  geo.setIndex(indices);
   geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   return new T.Mesh(

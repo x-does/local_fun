@@ -14,7 +14,7 @@ test("buffer grows slowly, sheds load quickly and respects the ceiling", () => {
   for (let i = 0; i < 10; i++) r.update(30, 1);
   assert.equal(r.scale, 0.75);
   for (let i = 0; i < 4; i++) r.update(28, 1);
-  assert.equal(r.scale, 0.5);
+  assert.equal(r.scale, 0.75);
 });
 
 test("chase swing is frame-rate independent and snaps after warps or pauses", () => {
