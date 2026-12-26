@@ -232,10 +232,12 @@ body:has(dialog[open]) { overflow: hidden; }
   #settings h2, #settings #hostRace, #settings details { grid-column: span 2; }
   #settings h2 { align-self: center; }
   #settings label:has([type=range]) { grid-column: span 2; }
+  #settings:has(#calibrate:not([hidden])) label:has([type=range]) { grid-column: span 1; }
+  #settings input[type=range] { width: 100%; min-width: 0; }
   #settings #drivingHelp[open] { grid-column: 1/-1; }
   #config #setup { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px 10px; }
   #setup :is(h2,#modeHelp), #setup #circuitField legend, #setup #rulesField legend { display: none; }
-  #setup > fieldset { grid-area: 1/1/2/3; }
+  #config #setup > fieldset { grid-area: 1/1/2/3; }
   #setup #circuitField { grid-area: 2/1/5/3; align-self: center; }
   #setup #rulesField { grid-area: 1/3/2/5; }
   #setup #formatField { grid-area: 2/3; }

@@ -409,15 +409,23 @@ export class View {
     const road: number[] = [],
       uv: number[] = [],
       tints: number[] = [];
+    // A continuous guide through corners, baked into the road draw. Keep
+    // the whole width driveable and the brighter pickup markings distinct.
+    const pavement = ["#605574", "#745461", "#535f88", "#584069", "#3e6777", "#636ca0"][t];
+    const guide = new T.Color(pavement).lerp(new T.Color("#429aff"), .32);
     for (let s = 0; s < length; s += 3) {
       for (const [l, r, color] of [
         [-15, 15, ["#281e39", "#321b30", "#202647", "#351c49", "#102f41", "#243252"][t]],
-        [-10.2, 10.2, ["#605574", "#745461", "#535f88", "#584069", "#3e6777", "#636ca0"][t]],
+        [-10.2, -1.65, pavement],
+        [-1.65, -1.35, pavement],
+        [-1.35, 1.35, pavement],
+        [1.35, 1.65, pavement],
+        [1.65, 10.2, pavement],
         [-14.75, -14.55, coast.rim],
         [14.55, 14.75, coast.light],
         [-11, -10, s % 12 < 6 ? coast.rim : "#fff0ce"],
         [10, 11, s % 12 < 6 ? coast.rim : "#fff0ce"],
-        [-0.1, 0.1, s % 12 < 6 ? "#9683ad" : ""],
+        [-0.1, 0.1, s % 12 < 6 ? "#a2c5e1" : ""],
         [-9.2, -9, coast.light],
         [9, 9.2, coast.light],
         [-10, 10, s === 0 ? "#18142e" : ""],
@@ -435,11 +443,12 @@ export class View {
           const p = pose(i, x, t);
           road.push(
             p.x,
-            p.y + (l === -15 ? -0.07 : l === -10.2 ? 0 : l === -10 ? 0.07 : 0.03),
+            p.y + (l === -15 ? -0.07 : color === pavement ? 0 : l === -10 ? 0.07 : 0.03),
             p.z,
           );
-          tints.push(c.r, c.g, c.b);
-          if (l === -10.2) uv.push((x + 10.2) / 20.4, i / 18);
+          const tint = color === pavement && Math.abs(x) === 1.35 ? guide : c;
+          tints.push(tint.r, tint.g, tint.b);
+          if (color === pavement) uv.push((x + 10.2) / 20.4, i / 18);
           else uv.push(0.5, 0);
         }
       }
@@ -460,7 +469,7 @@ export class View {
       ),
     );
     // One instanced draw for the skyline, illuminated windows and track markers.
-    const blocks = new T.InstancedMesh(block, new T.MeshBasicMaterial(), 2100),
+    const blocks = new T.InstancedMesh(block, new T.MeshLambertMaterial(), 2100),
       o = new T.Object3D();
     let n = 0;
     function add(
@@ -514,18 +523,18 @@ export class View {
         if ((row + i) % 2)
           box(gate, "#ffefcc", 1, 0.025, 1, i - 9.5, 0.09, row + 0.5);
     for (const x of [-16, 16]) {
-      box(gate, "#251636", 1.1, 10, 1.2, x, 3, 0);
+      box(gate, "#251636", 1.1, 12.5, 1.2, x, 4.25, 0);
       box(gate, coast.rim, 1.16, 5, 1.25, x, 3, 0);
       for (let i=0; i<3; i++) {
         const h = [2+i, 4-i, 4-Math.abs(1-i)*2, 1+i*2, 3-i*.6, 2+Math.sin(i*2)][t];
         const column = x - Math.sign(x)*i*1.5;
-        box(gate, i===1 ? coast.light : coast.rim, 1.1,h,1,column,8+h/2,0)
+        box(gate, i===1 ? coast.light : coast.rim, 1.1,h,1,column,10.5+h/2,0)
           .rotation.z = t===2 || t===5 ? (i-1)*.25 : 0;
       }
     }
-    box(gate, "#18112d", 33, 2, 0.75, 0, 7, 0);
-    box(gate, coast.rim, 33, .24, .85, 0, 8, 0);
-    box(gate, coast.light, 33, .16, .85, 0, 6, 0);
+    box(gate, "#18112d", 33, 2, 0.75, 0, 9.5, 0);
+    box(gate, coast.rim, 33, .24, .85, 0, 10.5, 0);
+    box(gate, coast.light, 33, .16, .85, 0, 8.5, 0);
     for (let i = 0; i < 28; i++)
       for (let row = 0; row < 2; row++)
         if ((i + row) % 2)
@@ -536,7 +545,7 @@ export class View {
             0.8,
             0.8,
             i * 0.8 - 10.8,
-            6.6 + row * 0.8,
+            9.1 + row * 0.8,
             0,
           );
     bake(gate);
@@ -852,10 +861,10 @@ export class View {
         back.x,
         (side || finish ? 5 : this.motion ? 5.1 : 4.85) +
           portrait * 1.6 +
-          back.y + airborne * 0.75 + 10*sweep,
+          back.y + airborne * 0.75 + 3*sweep,
         back.z,
       );
-      cam.lookAt(front.x, front.y + 0.3 - portrait * 1.25 + airborne + 7*sweep, front.z);
+      cam.lookAt(front.x, front.y + 0.3 - portrait * 1.25 + airborne + 1.5*sweep, front.z);
     }
     if (this.launch) this.launch.visible = !!g.relay && g.relay.until > g.t;
     if (this.sectorLanes.length === 2) {

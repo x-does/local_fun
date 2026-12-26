@@ -24,6 +24,20 @@
     16px/1.45 system-ui,
     sans-serif;
 }
+/* Let circuit colors identify landmarks and keep interactive chrome neutral.
+   Translucent fills over the race avoid a per-frame backdrop blur. */
+body:not(.tank) {
+  --ink: #0c111a;
+  --panel: #18212d;
+  --line: #ffffff2b;
+  --dim: #c3ceda;
+  --action: #2867e0;
+  --sky: #91c6ff;
+  --glass: #0b1421d9;
+  --edge: #e0efff40;
+  color: #f7fbff;
+  background: var(--ink);
+}
 body,
 h1,
 h2,
@@ -153,6 +167,44 @@ h3 {
 .primary:hover:not(:disabled),
 #ready:hover {
   background: #ffdf80;
+}
+body:not(.tank) :where(dialog, #lobby, #intro, header) {
+  --gold: var(--sky);
+}
+body:not(.tank) :is(dialog, #lobby article) {
+  background: linear-gradient(150deg, #1d2735, #101722 75%);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+body:not(.tank) dialog::backdrop {
+  background: #070d18b8;
+}
+body:not(.tank) :is(#home, #config, #settings) :is(input, select, button, .segments label),
+body:not(.tank) #gear {
+  border-radius: 12px;
+}
+body:not(.tank) :is(#home, #config, #settings) :is(input, select, .segments label),
+body:not(.tank) #config input[type="number"] {
+  background-color: #0b121e;
+  color: #f4f8ff;
+}
+body:not(.tank) :is(#home, #config, #settings) button:not(.primary, .link, #ready),
+body:not(.tank) #gear {
+  background: #192536eb;
+  border-color: var(--edge);
+  color: #f3f8ff;
+}
+body:not(.tank) :is(#home, #config, #settings) button:not(.primary, .link, #ready):hover {
+  background: #2a3d56;
+}
+body:not(.tank) :is(.primary, #ready) {
+  background: var(--action);
+  color: white;
+  border-color: #80b7ff80;
+  box-shadow: inset 0 1px #ffffff20;
+}
+body:not(.tank) :is(.primary, #ready):hover:not(:disabled) {
+  background: #3478ec;
 }
 #home {
   display: flex;
@@ -302,13 +354,11 @@ h1 {
   font: 400 clamp(64px, min(8.5vw, 13vh), 154px)/0.8 var(--display);
   transform: skewX(-11deg);
   letter-spacing: -0.085em;
-  text-shadow:
-    0 0.055em #3e284b,
-    0 0.085em #110e24;
+  text-shadow: 0 3px 14px #0b0c1a66;
   margin: 20px 0 20px 0.06em;
 }
 em {
-  color: var(--gold);
+  color: #ffc96a;
   font-style: normal;
 }
 .hero p {
@@ -437,6 +487,47 @@ dialog button {
   color: var(--gold);
   border-color: var(--gold);
 }
+body:not(.tank) #config .segments label:has(:checked) {
+  background-color: #183863;
+  color: white;
+  border-color: var(--sky);
+}
+body:not(.tank) :is(#config, #settings) h2 {
+  font: 650 clamp(22px, 3vw, 30px)/1.15 system-ui, sans-serif;
+  text-transform: none;
+  letter-spacing: -.035em;
+}
+body:not(.tank) #settings :has(> #build) {
+  color: var(--dim);
+  font-size: 13px;
+}
+body:not(.tank) #settings #build {
+  font: 600 13px system-ui, sans-serif;
+  letter-spacing: 0;
+}
+body:not(.tank) #settings input[type=checkbox] {
+  appearance: none;
+  width: 38px;
+  min-height: 22px;
+  padding: 2px;
+  background: #536071;
+  border: 0;
+  cursor: pointer;
+}
+body:not(.tank) #settings input[type=checkbox]::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+}
+body:not(.tank) #settings input[type=checkbox]:checked {
+  background: var(--action);
+}
+body:not(.tank) #settings input[type=checkbox]:checked::before {
+  transform: translateX(16px);
+}
 .segments svg {
   height: 52px;
   width: 100%;
@@ -489,13 +580,13 @@ body[data-circuit="2"] {
   padding: 6px 2px 9px;
   font-size: clamp(13px, 3.4vw, 17px);
   background:
-    radial-gradient(ellipse at 50% 0, var(--haze), transparent 78%), #161126;
+    linear-gradient(180deg, color-mix(in srgb, var(--coast) 15%, transparent), transparent);
   color: #fff3e2;
   overflow: hidden;
 }
 #track label:has(:checked) {
   border-color: var(--gold);
-  box-shadow: inset 0 -4px var(--gold);
+  box-shadow: inset 0 0 0 1px var(--gold);
 }
 #track label:has(:checked)::after {
   content: "✓";
@@ -504,7 +595,7 @@ body[data-circuit="2"] {
   right: 4px;
   width: 18px;
   line-height: 18px;
-  color: #191128;
+  color: #0b1421;
   background: var(--gold);
   border-radius: 50%;
   pointer-events: none;
@@ -513,7 +604,7 @@ body[data-circuit="2"] {
   height: 44px;
   stroke: var(--coast);
   stroke-linejoin: round;
-  filter: drop-shadow(0 3px 1px #0e0a28);
+  stroke-width: 20;
   pointer-events: none;
 }
 #track circle {
@@ -671,7 +762,7 @@ output {
 }
 #stage {
   font: 700 20px var(--sign);
-  text-shadow: 0 2px 3px #07051c;
+  text-shadow: 0 1px 2px #06112480;
   --btn: clamp(54px, min(10vw, 18vh), 92px);
 }
 #stage > *:not(#view) {
@@ -763,8 +854,15 @@ output {
   color: #fff4d8;
 }
 #message.count {
-  font-size: clamp(64px, 12vw, 144px);
-  color: var(--gold);
+  top: var(--top);
+  font-size: clamp(32px, 9vmin, 80px);
+  color: white;
+  line-height: 1.15;
+}
+@media (orientation: portrait) {
+  #message.count {
+    top: max(16%, calc(var(--top) + 92px));
+  }
 }
 #speed {
   bottom: var(--bottom);
@@ -1135,15 +1233,15 @@ header button {
   top: 0;
   left: 0;
   right: 0;
-  height: 5px;
-  background: #1a102dd6;
+  height: 3px;
+  background: #0b142160;
   pointer-events: none;
 }
 #progress i {
   display: block;
   width: var(--progress);
   height: 100%;
-  background: linear-gradient(90deg, #ff5e43, #ffdf69);
+  background: var(--coast, #ffcf69);
 }
 #feedback {
   bottom: 16%;
@@ -1207,6 +1305,7 @@ header button {
   }
   header button {
     min-width: 65px;
+    padding-inline: 5px;
   }
   #intro {
     gap: 20vh;
@@ -1240,18 +1339,17 @@ header button {
 body:not(.tank) #hud {
   gap: 12px;
   min-height: 57px;
-  border: 1px solid #ffc96a65;
-  border-left: 4px solid var(--coast);
+  border: 1px solid var(--edge);
   padding: 8px 13px;
-  background: linear-gradient(115deg, #21152bf5, #321d3bf0);
+  background: var(--glass);
 }
 #raceTrack {
   display: block;
   margin-bottom: 4px;
   color: var(--coast);
-  font: 700 11px/1 var(--sign);
+  font: 700 12px/1 var(--sign);
   text-transform: uppercase;
-  letter-spacing: 0.13em;
+  letter-spacing: .08em;
 }
 #raceTrack:empty {
   display: none;
@@ -1268,16 +1366,12 @@ body:not(.tank) #stage.tv #driver {
   display: block;
 }
 body:not(.tank) #map {
-  border-radius: 12px 3px 12px 3px;
-  border: 1px solid #deb8ec65;
-  background:
-    linear-gradient(#d7b4ff12 1px, transparent 1px),
-    linear-gradient(90deg, #d7b4ff12 1px, transparent 1px), #1a142de0;
-  background-size: 15px 15px;
+  border: 1px solid var(--edge);
+  background: var(--glass);
 }
 body:not(.tank) #map.big {
   width: min(81vw, 69vh);
-  background-color: #1a142dfa;
+  background-color: #0b1421fa;
   box-shadow: 0 0 0 100vmax #100d2070;
 }
 #mapKey {
@@ -1306,19 +1400,19 @@ body:not(.tank) #map.big {
 }
 #mapKey span:last-child, #route[data-kind="sector"] i { color: #7dffdc; }
 body:not(.tank) #speed {
-  --accent: #ffb364;
-  min-width: 105px;
+  min-width: 98px;
   background:
-    linear-gradient(90deg, #ff8a62, #ffdb83) 0 100% / var(--speed-fill, 0%) 3px
-      no-repeat,
-    linear-gradient(110deg, #20152cef, #35213dee);
-  border: 1px solid #ffb36478;
-  font-size: clamp(18px, 2.3vw, 38px);
-  padding: 7px clamp(10px, 2vw, 27px) 10px;
+    linear-gradient(90deg, #438dff, var(--sky)) 0 100% / var(--speed-fill, 0%) 3px no-repeat,
+    var(--glass);
+  transform: translateX(-50%);
+  border: 1px solid var(--edge);
+  font: 650 clamp(22px, 2.3vw, 38px)/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  padding: 6px 12px 9px;
 }
 body:not(.tank) #unit {
-  font: 700 0.73em var(--sign);
-  color: var(--coast);
+  font: 700 13px var(--sign);
+  color: var(--dim);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -1333,7 +1427,7 @@ body:not(.tank) #stage::before {
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  background: radial-gradient(ellipse, transparent 56%, #110b2840);
+  background: linear-gradient(#060d1b40, transparent 19% 75%, #060d1b50);
 }
 body:not(.tank) #view {
   z-index: -1;
@@ -1360,7 +1454,7 @@ body:not(.tank) #stage[data-effect="boost"]::before {
 }
 #inventory {
   --item-color: #8d7a9e;
-  background: #1b142cbb;
+  background: #0a101953;
   border-bottom: 1px solid #d5abfc37;
 }
 #inventory[data-item="Boost"] {
@@ -1389,7 +1483,7 @@ body:not(.tank) #stage[data-effect="boost"]::before {
 #route small,
 #raceCue small {
   display: block;
-  color: #f0d7dc;
+  color: var(--dim);
   font-size: 12px;
   line-height: 1;
 }
@@ -1426,7 +1520,7 @@ body:not(.tank) #stage[data-effect="boost"]::before {
 }
 #driftMeter {
   font-size: 13px;
-  color: #ffe7b0;
+  color: #edf5ff;
   background: linear-gradient(90deg, #ff7148, #ffb364) left bottom /
     var(--boost) 3px no-repeat;
 }
@@ -1434,7 +1528,7 @@ body:not(.tank) #stage[data-effect="boost"]::before {
   flex: 1;
   position: relative;
   margin: 0;
-  background: #473453;
+  background: #46566a;
 }
 #charge::before,
 #charge::after {
@@ -1470,7 +1564,7 @@ body:not(.tank) #stage[data-effect="boost"]::before {
   padding: 5px 10px 7px;
   border-radius: 4px 11px;
   border: 1px solid var(--cue);
-  background: linear-gradient(105deg, #22182ff5, #33203ce8);
+  background: var(--glass, #141422ed);
   line-height: 1.05;
   pointer-events: none;
 }
@@ -1529,6 +1623,11 @@ body:not(.tank) #stage[data-effect="boost"]::before {
 #feedback {
   background: #ffe0a4;
 }
+body:not(.tank) #feedback {
+  background: var(--glass);
+  color: #e6f4ff;
+  border: 1px solid var(--edge);
+}
 #stage[data-effect="hit"] #view {
   outline: 4px solid #ff657aa6;
   outline-offset: -4px;
@@ -1572,7 +1671,7 @@ body:not(.tank) #stage[data-effect="boost"]::before {
   margin-left: 6px;
   padding-left: 6px;
   border-left: 1px solid #efd1d580;
-  color: #efd1d5;
+  color: var(--dim);
   font-size: 0.82em;
   font-variant-numeric: tabular-nums;
 }
@@ -1586,7 +1685,8 @@ body:not(.tank) #stage[data-effect="boost"]::before {
   align-items: center;
   gap: 8px;
   padding: 5px 9px 7px;
-  background: linear-gradient(110deg, #21152bfa, #311d3bed);
+  background: var(--glass, #141422ed);
+  overflow: hidden;
   border-radius: 3px 9px;
   font-size: clamp(14px, 1.4vw, 21px);
   pointer-events: none;

@@ -114,57 +114,71 @@
 #cupBreak #nextRace:disabled {
   display: none;
 }
-body:not(.tank)
-  #stage
-  :is(
-    #speed,
-    #telemetry,
-    #route,
-    #raceCue,
-    #feedback,
-    #challenge,
-    #board,
-    #fps,
-    #cam
-  ),
-body:not(.tank) #stage #hud {
-  border-radius: 24px;
+/* Keep the race glass light enough to see the verge through each group. */
+body:not(.tank) #stage :is(#speed, #telemetry, #route, #raceCue, #feedback,
+  #challenge, #board, #fps, #cam, #hud) {
+  border-radius: 12px;
 }
-body:not(.tank) #stage #map:not(.big),
-body:not(.tank) #pad button {
+body:not(.tank) #stage :is(#telemetry, #board:not(:empty), #fps, #cam) {
+  background: var(--glass);
+  border: 1px solid var(--edge);
+}
+body:not(.tank) #stage #map:not(.big) {
   border-radius: 50%;
 }
 body:not(.tank) #stage #map.big {
-  border-radius: 34px;
+  border-radius: 24px;
 }
-body:not(.tank) #stage #hud {
-  border-left: 3px solid var(--coast);
-  box-shadow: inset 0 1px #fff2;
+body:not(.tank) #stage #place {
+  font: 750 clamp(24px, 3vw, 44px)/1 system-ui, sans-serif;
+  letter-spacing: -.06em;
 }
 body:not(.tank) #hud::after {
   content: "";
   position: absolute;
-  inset: auto 17px 2px;
-  height: 3px;
-  border-radius: 3px;
-  background: linear-gradient(90deg, var(--coast), #fff1bd) left / var(--lap-fill, 0%) 100% no-repeat, #ffffff24;
+  inset: auto 10px 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(var(--coast) 0 0) left / var(--lap-fill, 0%) 100% no-repeat, #ffffff24;
 }
-body:not(.tank) #stage #speed {
-  background:
-    linear-gradient(90deg, var(--coast), #ffda7c) 0 100% / var(--speed-fill, 0%)
-      4px no-repeat,
-    linear-gradient(120deg, #21142fee, #432640dd);
-  transform: translateX(-50%);
+body:not(.tank) #pad button {
+  background: linear-gradient(#26384ac7, #0b1421db);
+  border: 1px solid #e6f4ff85;
+  border-radius: 32%;
+  box-shadow: inset 0 1px #effaff26;
+  text-shadow: none;
+  transition: none;
+}
+#pad svg {
+  display: block;
+  width: 48%;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+  pointer-events: none;
+}
+body:not(.tank) #pad button[data-key="KeyE"] {
+  color: #b7d8ff;
+  border-color: var(--sky);
+}
+body:not(.tank) #stage:has(#item.loaded) #pad [data-key="KeyE"] {
+  color: white;
+  border-color: #b3dbff;
+  background: #1858cfe8;
+}
+body:not(.tank) #stage #pad button[data-key].held {
+  color: #0c192a;
+  background: #c7e4ff;
+  transform: scale(.96);
 }
 /* A navigation call takes precedence over a recap. Keep the live region
    available to screen readers while the visual slot is occupied. */
 #stage:has(#route:not([hidden])) #raceCue,
 #stage:has(#feedback:not([hidden])) #raceCue {
   clip-path: inset(50%);
-}
-body:not(.tank) #stage #map:not(.big) {
-  border-color: var(--coast);
-  background-color: #120e27f5;
 }
 body:not(.tank) #stage #charge {
   mask-image: none;
@@ -182,6 +196,26 @@ body:not(.tank) #stage #lineTiles {
 }
 body:not(.tank) #stage #feedback {
   transform: translateX(-50%);
+  text-transform: none;
+}
+/* Non-navigation status sits above the driver's controls, off the horizon. */
+body:not(.tank) #stage:has(#pad:not([hidden])) #feedback {
+  left: auto;
+  right: var(--right);
+  top: auto;
+  bottom: calc(var(--bottom) + var(--btn) + 44px);
+  transform: none;
+  max-width: 46vw;
+  white-space: normal;
+  text-align: center;
+}
+@media (max-width: 660px) and (orientation: portrait) {
+  body:not(.tank) #stage:has(#pad:not([hidden])) #feedback {
+    left: var(--left);
+    right: auto;
+    bottom: calc(var(--bottom) + var(--btn) + 50px);
+    padding-inline: 8px;
+  }
 }
 body:not(.tank) #stage:has(#pad:not([hidden])) #speed {
   left: var(--left);
@@ -337,10 +371,6 @@ body:not(.tank) #stage:has(#pad:not([hidden])) #inventory {
   #stage #route {
     left: var(--prompt-center);
     top: var(--prompt-top);
-  }
-  #stage:has(#pad:not([hidden])):has(#route:not([hidden])) #feedback {
-    left: var(--prompt-center);
-    top: calc(var(--prompt-top) + 54px);
   }
   #stage:has(#lineGame:not([hidden])) #route {
     max-width: calc(100vw - var(--left) - var(--right) - 90px);
