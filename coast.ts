@@ -277,8 +277,7 @@ export function asphalt(track: number) {
   return texture;
 }
 
-// A ring of faceted headlands. Ember has flat volcanic summits, Glass
-// has tall, leaning shards. Leave the sun's reflection channel open.
+// Overlapping ridges, with a gap for the sun's reflection on the water.
 export function headlands(track: number) {
   const positions: number[] = [],
     colors: number[] = [];
@@ -296,37 +295,22 @@ export function headlands(track: number) {
     if (Math.cos(a - 0.98) > 0.93) continue;
     const x = r * Math.sin(a),
       z = r * Math.cos(a);
-    const h = [11, 54, 76, 43, 61, 93][track] * (0.48 + (0.65 * ((i * 13) % 19)) / 18);
-    const width = [39, 48, 18, 30, 43, 23][track] + (i % 9);
-    const summit = [.02,.35,.02,.72,.56,.05][track];
-    const corner = (j: number, top: boolean) => {
-      const angle = (j * Math.PI) / 3 + a,
-        w = width * (top ? summit : 1);
-      return [
-        x + w * Math.cos(angle) + (top ? 12 * Math.sin(i) : 0),
-        top ? h : -3,
-        z + w * Math.sin(angle),
-      ];
-    };
-    for (let j = 0; j < 6; j++) {
-      const p = corner(j, false),
-        q = corner(j + 1, false),
-        u = corner(j, true),
-        v = corner(j + 1, true);
-      positions.push(...p, ...q, ...u, ...q, ...v, ...u);
-      // Orient summit highlights toward the sun at (317, 46, 212).
-      const facing = Math.cos((j + 0.5) * Math.PI / 3 + a - 0.59);
-      const shade = palette[0].clone().lerp(palette[1], 1 - Math.abs(facing));
-      if (facing > 0) shade.lerp(palette[2], facing);
-      for (const bright of [false, false, true, false, true, true]) {
-        const c = bright ? shade : palette[0];
-        colors.push(c.r, c.g, c.b);
-      }
-      if (summit > .1) {
-        positions.push(...u,...v,x,h,z);
-        const c = track === 1 ? new T.Color("#ff8634") : palette[1];
-        for(let k=0;k<3;k++) colors.push(c.r,c.g,c.b);
-      }
+    const h = [11, 43, 35, 29, 42, 57][track] * (.45 + ((i * 13) % 19) / 26);
+    const width = [39, 48, 34, 30, 43, 45][track] + (i % 9);
+    function vertex(j: number, level: number) {
+      const angle = a + j * Math.PI / 8, t = level / 5;
+      const ridge = .13 * Math.sin(3 * angle + i) + .09 * Math.cos(7 * angle);
+      const radius = width * Math.pow(1-t, track === 1 ? .35 : .66) * (1+ridge);
+      positions.push(x + radius*Math.cos(angle) + t*12*Math.sin(i),
+        -3 + h*t*(1 + ridge*(1-t)*2), z + radius*Math.sin(angle));
+      const sun = Math.max(0, Math.cos(angle - .59) + ridge);
+      const c = palette[0].clone().lerp(palette[1], t)
+        .lerp(palette[2], t*(t + sun*(1-t)));
+      colors.push(c.r,c.g,c.b);
+    }
+    for (let j=0;j<16;j++) for(let k=0;k<5;k++) {
+      vertex(j,k); vertex(j+1,k); vertex(j,k+1);
+      if(k<4) { vertex(j+1,k); vertex(j+1,k+1); vertex(j,k+1); }
     }
   }
   const geo = new T.BufferGeometry();
