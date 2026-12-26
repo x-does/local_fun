@@ -1,0 +1,32 @@
+name: Public release check
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm ci --omit=dev --ignore-scripts
+      - name: Verify published release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag=$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)
+          rev=$(gh api repos/$GITHUB_REPOSITORY/commits/"$tag" --jq .sha)
+          node deploy/check.mjs https://dev.xdoes.space/games/kart/ "$rev" backend
+      - if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title='Production release verification failed';
+            const issues=await github.paginate(github.rest.issues.listForRepo,{...context.repo,labels:'regression',state:'open'});
+            if (!issues.some(i=>i.title===title)) await github.rest.issues.create({...context.repo,title,labels:['P0-critical','regression','deployment'],body:`Check release metadata and the live version. [Run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})`});

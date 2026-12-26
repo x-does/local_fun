@@ -3,7 +3,7 @@ import { model } from "./models.ts";
 import { botNames, designCount, helmets, options, paints, parts, validDesign, visors } from "./designs.ts";
 import "./garage.css";
 
-const storage = "pref:kart-design";
+const storage = (/^\/games\/kart-(st|dev[123])\/$/.test(location.pathname) ? location.pathname : '') + "pref:kart-design";
 export function savedDesign() {
   const raw = localStorage.getItem(storage);
   return raw !== null && validDesign(+raw) ? +raw : undefined;

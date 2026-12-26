@@ -1,0 +1,27 @@
+name: Kart CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+permissions:
+  contents: read
+concurrency:
+  group: kart-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm test
+      - run: npm run build
+      - run: docker build --build-arg REVISION="$GITHUB_SHA" -t kart:check .
+      - run: test "$(docker run --rm kart:check cat REVISION)" = "$GITHUB_SHA"
+      - run: CHROMIUM=$(which google-chrome) bash tests/integration.sh

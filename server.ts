@@ -6,11 +6,11 @@ import { WebSocketServer, WebSocket } from "ws";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
-import { accounts, identity, save } from "./db.ts";
+import { accounts, identity, save, environment, sessionCookie } from "./db.ts";
 import { Room, clean, clock } from "./room.ts";
 import { settings, tracks } from "./game.ts";
 const game = process.env.GAME === "tanks" ? "tanks" : "kart",
-  base = `/games/${game}/`,
+  base = `/games/${game}${environment === 'prod' ? '' : '-' + environment}/`,
   origin = process.env.PUBLIC_ORIGIN;
 const app = Fastify({ bodyLimit: 4096, trustProxy: !!origin });
 app.setErrorHandler((err, _req, reply) => {
@@ -34,7 +34,7 @@ app.get("/health", () => ({ game, ok: true }));
 const revision = existsSync("REVISION") ? readFileSync("REVISION", "utf8").trim() : "development";
 app.get(base + "version", (_, reply) => {
   reply.header("Cache-Control", "no-store");
-  return { game, revision, tracks };
+  return { game, revision, tracks, environment };
 });
 app.get(base + "health", () => ({
   game,
@@ -85,7 +85,7 @@ app.server.on("upgrade", (req, socket, head) => {
   )
     return socket.destroy();
   wss.handleUpgrade(req, socket, head, (ws) =>
-    connect(ws, app.parseCookie(req.headers.cookie || "").sid),
+    connect(ws, app.parseCookie(req.headers.cookie || "")[sessionCookie]),
   );
 });
 function send(c: Client | undefined, m: any) {

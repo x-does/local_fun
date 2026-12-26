@@ -5,6 +5,11 @@ import argon from "argon2";
 import type { FastifyInstance } from "fastify";
 import { courseVersion, ranking, type State } from "./game.ts";
 const e = process.env;
+export const environment = e.KART_ENV || 'prod';
+const schemas: Record<string, string> = {prod:'local_fun', st:'local_fun_st', dev1:'local_fun_d1', dev2:'local_fun_d2', dev3:'local_fun_d3'};
+if (e.KART_ENV && (!Object.hasOwn(schemas, environment) || schemas[environment] !== e.DB_NAME))
+  throw Error('Refusing mismatched environment and database');
+export const sessionCookie = environment === 'prod' ? 'sid' : `sid_${environment}`;
 const pool = e.DB_HOST
   ? mysql.createPool({
       host: e.DB_HOST,
@@ -12,7 +17,7 @@ const pool = e.DB_HOST
       database: e.DB_NAME,
       user: e.DB_USER,
       password: e.DB_PASSWORD,
-      connectionLimit: 5,
+      connectionLimit: environment === 'prod' ? 5 : 2,
       queueLimit: 50,
       ssl: {
         minVersion: "TLSv1.2",
@@ -43,6 +48,24 @@ if (process.argv[2] === "migrate") {
     } catch (error) {
       if ((error as { code?: string }).code !== "ER_DUP_FIELDNAME") throw error;
     }
+  }
+  if (process.argv[3] === 'seed' || process.argv[3] === 'reset') {
+    if (!e.KART_ENV || environment === 'prod' || (await rows('SELECT DATABASE() AS db'))[0].db !== schemas[environment])
+      throw Error('Fixtures require a verified test database');
+    const conn = await pool!.getConnection();
+    try {
+      await conn.beginTransaction();
+      if (process.argv[3] === 'reset') await conn.query('DELETE FROM lf_users');
+      const hash = await argon.hash(randomBytes(32));
+      for (let i=0; i<20; i++) {
+        const name = `Test_${environment}_${i+1}`;
+        await conn.execute('INSERT IGNORE INTO lf_users(name,hash) VALUES(?,?)',[name,hash]);
+        await conn.execute(`INSERT IGNORE INTO lf_results (race,uid,game,track,laps,chaos,ticks,place,points,course)
+          SELECT ?,id,'kart',?,1,0,?,?,?,? FROM lf_users WHERE name=?`,
+          [`fixture-${i}`,i%6,6000+i*70,1+i%8,i%4,courseVersion,name]);
+      }
+      await conn.commit();
+    } finally { conn.release(); }
   }
   await pool!.end();
 }
@@ -87,7 +110,7 @@ export async function save(
 export function accounts(app: FastifyInstance, base: string) {
   app.get(base + "api/profile", async (req, res) => {
     res.header("Cache-Control", "private, no-store");
-    const user = await identity(req.cookies.sid);
+    const user = await identity(req.cookies[sessionCookie]);
     if (!user) return { enabled: !!pool };
     const history = await rows(
       "SELECT * FROM lf_results WHERE uid=? ORDER BY created DESC LIMIT 10",
@@ -113,14 +136,14 @@ export function accounts(app: FastifyInstance, base: string) {
     async (req, res) => {
       if (!pool) return res.code(503).send({ error: "Accounts offline" });
       const { action, name, password } = (req.body ?? {}) as any,
-        token = req.cookies.sid || "";
+        token = req.cookies[sessionCookie] || "";
       if (action === "logout" || action === "delete") {
         if (action === "delete") {
           const user = await identity(token);
           if (user) await rows("DELETE FROM lf_users WHERE id=?", [user.id]);
         }
         await rows("DELETE FROM lf_sessions WHERE token=?", [digest(token)]);
-        res.clearCookie("sid", { path: base });
+        res.clearCookie(sessionCookie, { path: base });
         return { ok: true };
       }
       if (
@@ -157,7 +180,7 @@ export function accounts(app: FastifyInstance, base: string) {
         "INSERT INTO lf_sessions VALUES(?,?,DATE_ADD(NOW(),INTERVAL 30 DAY))",
         [digest(sid), u.id],
       );
-      res.setCookie("sid", sid, {
+      res.setCookie(sessionCookie, sid, {
         path: base,
         httpOnly: true,
         sameSite: "strict",

@@ -10,7 +10,11 @@ async function get(path) {
   return res;
 }
 const json = async path => (await get(path)).json();
-assert.deepEqual(await json('version'), {game: 'kart', revision, tracks});
+const version = await json('version');
+assert.equal(version.revision,revision);
+assert.equal(version.game,'kart');
+assert.deepEqual(version.tracks,tracks);
+assert.equal(version.environment ?? 'prod',base.match(/kart-(st|dev[123])\//)?.[1] ?? 'prod');
 assert.equal((await json('health')).ok, true);
 assert.equal((await json('api/profile')).enabled, mode === 'backend');
 assert.ok(Array.isArray(await json('api/records')));

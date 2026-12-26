@@ -1,0 +1,12 @@
+name: Feature or improvement
+description: Specify a change and how to verify it
+labels: [feature]
+body:
+  - type: textarea
+    id: goal
+    attributes: {label: Player problem and proposed change}
+    validations: {required: true}
+  - type: textarea
+    id: acceptance
+    attributes: {label: Acceptance criteria and regression risks}
+    validations: {required: true}
