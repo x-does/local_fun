@@ -24,7 +24,7 @@ export function water(track: number, random: () => number) {
   const surface = new T.ShaderMaterial({
     uniforms: {
       waves: { value: noise },
-      deep: { value: new T.Color(["#627f88", "#756d67", "#427787"][track]) },
+      deep: { value: new T.Color(["#426578", "#695858", "#32647b", "#534d68", "#205569", "#374663"][track]) },
       haze: { value: new T.Color(coasts[track].haze) },
     },
     vertexShader: `
@@ -348,6 +348,36 @@ export function harbor(track: number): T.Group {
     );
   }
   group.add(boats);
+  // Project mirrored hulls and masts onto the water from each camera. This
+  // keeps reflections clipped by the shore without a second scene render.
+  const reflection = new T.InstancedMesh(boats.geometry,new T.ShaderMaterial({
+    vertexColors:true,transparent:true,depthWrite:false,side:T.DoubleSide,
+    forceSinglePass:true,
+    uniforms:{level:{value:waterline+.012}},
+    vertexShader:`
+      uniform float level;
+      varying vec3 tint;
+      varying float height;
+      void main(){
+        vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
+        height=max(0.,p.y-level);
+        float eye=max(.01,cameraPosition.y-level);
+        vec2 surface=mix(cameraPosition.xz,p.xz,eye/(eye+height));
+        gl_Position=projectionMatrix*viewMatrix*vec4(surface.x,level,surface.y,1.);
+        tint=color;
+      }`,
+    fragmentShader:`
+      varying vec3 tint;
+      varying float height;
+      void main(){
+        float ripple=.55+.35*sin(floor(gl_FragCoord.y)*11.3+gl_FragCoord.x*.07);
+        gl_FragColor=vec4(tint*.55,.36*ripple/(1.+height*.35));
+        #include <colorspace_fragment>
+      }`,
+  }),boats.count);
+  reflection.instanceMatrix.array.set(boats.instanceMatrix.array.subarray(0,boats.count*16));
+  reflection.frustumCulled=false;
+  group.add(reflection);
   const geo = new T.BufferGeometry();
   geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   geo.setAttribute("color", new T.Float32BufferAttribute(colors, 4));

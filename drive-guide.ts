@@ -9,9 +9,9 @@ export class DriveGuide extends T.Mesh<T.BufferGeometry, T.MeshBasicMaterial> {
     const colors = [],
       indices = [];
     for (let i = 0; i <= 16; i++) {
-      const fade = Math.min(1, (16 - i) / 7);
-      for (const x of [-1, -0.9, 0.9, 1]) {
-        colors.push(0.002, 0.15, 1, Math.abs(x) === 1 ? 0 : 0.52 * fade);
+      const fade = 1 - T.MathUtils.smoothstep(i, 5, 16);
+      for (const x of [-1, -0.8, 0.8, 1]) {
+        colors.push(0.001, 0.18, 1, Math.abs(x) === 1 ? 0 : 0.65 * fade);
       }
       if (i < 16)
         for (let j = 0; j < 3; j++) {
@@ -42,15 +42,16 @@ export class DriveGuide extends T.Mesh<T.BufferGeometry, T.MeshBasicMaterial> {
   }
   follow(car: Driver, track: number) {
     const position = this.geometry.getAttribute("position");
-    const span = 10 + clamp(car.v * 0.15, 0, 8);
+    const span = 13 + clamp(car.v * 0.29, 0, 13);
     for (let i = 0; i <= 16; i++) {
       const u = i / 16;
-      const x = car.x + (clamp(car.x, -7.7, 7.7) - car.x) * u * u * (3 - 2 * u);
+      const steering = Math.sin(car.a) * span * u * (1-u)**3;
+      const x = car.x + steering + (clamp(car.x, -7.7, 7.7) - car.x) * u * u * (3 - 2 * u);
       const p = pose(car.s + span * u, x, track);
       const dx = Math.cos(p.a),
         dz = Math.sin(p.a);
       for (let j = 0; j < 4; j++) {
-        const offset = (j < 2 ? -1 : 1) * (j === 0 || j === 3 ? 1.12 : 1);
+        const offset = (j < 2 ? -1 : 1) * (j === 0 || j === 3 ? 1.26 : 1) * (1-.24*u*u);
         position.setXYZ(
           i * 4 + j,
           p.x - dx * offset,

@@ -366,16 +366,24 @@ export class View {
     geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
     this.surface = asphalt(t);
     geo.setAttribute("color", new T.Float32BufferAttribute(tints, 3));
-    this.scene.add(
-      new T.Mesh(
-        geo,
-        new T.MeshBasicMaterial({
-          map: this.surface,
-          vertexColors: true,
-          side: T.DoubleSide,
-        }),
-      ),
-    );
+    const asphaltMaterial = new T.MeshBasicMaterial({
+      map: this.surface, vertexColors: true, side: T.DoubleSide,
+    });
+    // Broad sunset sheen on worn aggregate, including across painted lines.
+    asphaltMaterial.onBeforeCompile = shader => {
+      shader.vertexShader = 'varying vec3 roadWorld;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\nroadWorld = position;');
+      shader.fragmentShader = 'varying vec3 roadWorld;\n' + shader.fragmentShader.replace(
+        '#include <opaque_fragment>', `
+        vec3 sight = normalize(roadWorld - cameraPosition);
+        float glint = max(0.,dot(sight,normalize(vec3(.83,-.18,.55))));
+        float wear = texture2D(map,roadWorld.xz*.012 + .5).r;
+        outgoingLight *= .84 + .19 * wear;
+        outgoingLight += vec3(.23,.135,.069)*pow(glint,26.)*(.25+.75*wear);
+        #include <opaque_fragment>`);
+    };
+    this.surface.wrapS = T.MirroredRepeatWrapping;
+    this.scene.add(new T.Mesh(geo,asphaltMaterial));
     // One instanced draw for the skyline, illuminated windows and track markers.
     const blocks = new T.InstancedMesh(block, new T.MeshLambertMaterial(), 2100),
       o = new T.Object3D();
@@ -402,12 +410,16 @@ export class View {
         x = r * Math.sin(a),
         z = r * Math.cos(a);
       if (Math.cos(a - 0.98) > 0.84) continue;
-      const span = 10 + (i % 11);
+      const span = 7 + (i % 9);
       add(x, h / 2 - 2, z, span, h, span, i % 3 ? "#958d82" : "#627181");
       add(x, h - 1.5, z, span * 0.63, 2.5, span * 0.64, "#696866");
       if (t === 0) {
-        // Set the low hotels on a quay with a recessed band of glazing per floor.
-        add(x,-.78,z,span+5,1.8,span+5,"#766e62");
+        // Concrete balcony slabs, recessed glazing and vertical mullions.
+        add(x,-.78,z,span+9,1.8,span+9,"#766e62");
+        for(let j=-2;j<=2;j++) {
+          add(x+j*span*.23,h/2-1,z,.23,h-1,span+.4,"#c8b7a3");
+          add(x,h/2-1,z+j*span*.23,span+.4,h-1,.23,"#c8b7a3");
+        }
         for (let floor=1.6;floor<h-2;floor+=2.9) {
           add(x,floor,z,span+.1,1.36,span+.1,i%2 ? "#42505a" : "#585859");
           add(x,floor-.76,z,span+.75,.18,span+.75,"#dfd0ba");
@@ -429,8 +441,15 @@ export class View {
       for (const x of [-15.2, 15.2]) {
         if (besideBore(i,x,t)) continue;
         const p = pose(i, x, t);
-        add(p.x, p.y + 0.32, p.z, 0.45, 1, 0.45, "#261d3d");
-        add(p.x, p.y + 0.96, p.z, 0.46, 0.28, 0.46, x < 0 ? coast.rim : coast.light);
+        add(p.x, p.y + 0.32, p.z, 0.21, 1.65, 0.21, "#5c6166");
+        add(p.x, p.y + 1.08, p.z, 0.24, 0.13, 0.24, x < 0 ? coast.rim : coast.light);
+        const q=pose(i+9,x,t);
+        if(!besideBore(i+9,x,t)) {
+          const dx=q.x-p.x, dz=q.z-p.z, dy=q.y-p.y;
+          o.rotation.set(-Math.atan2(dy,Math.hypot(dx,dz)),Math.atan2(dx,dz),0,'YXZ');
+          for(const y of [.43,.86])add((p.x+q.x)/2,(p.y+q.y)/2+y,(p.z+q.z)/2,.13,.16,Math.hypot(dx,dy,dz)+.12,y>.5?'#b8b2a7':'#737878');
+          o.rotation.set(0,0,0);
+        }
         if (p.y > 1 && Math.abs(i - 225) > 40 && i % 27 === 0)
           add(p.x, p.y/2 - 1, p.z, 2, p.y + 2, 2, "#322345");
       }
@@ -738,14 +757,16 @@ export class View {
         front = pose(c.s + (side || finish ? 0 : 18),
           c.x + yaw - portrait * .45 * (c.x - clamp(c.x, -6, 6)), t);
       const airborne = this.cars[this.focus].position.y - elevation(c.s, t);
-      if (portrait) {
-        // Aim closer to the car on tight bends; the chord between the two
-        // camera anchors can otherwise push it to the edge of a narrow view.
+      if (!side && !finish) {
+        // Slide both anchors across the bend together. This keeps the road
+        // ahead in view while centering the car even in narrow viewports.
         const target = pose(c.s, c.x, t);
-        const ratio = 18 / (14.5 + 3.2 * portrait);
-        const bias = portrait * (.74 - .18 * clamp(c.v/42,0,1));
-        front.x += (target.x + (target.x-back.x)*ratio - front.x) * bias;
-        front.z += (target.z + (target.z-back.z)*ratio - front.z) * bias;
+        const dx = front.x-back.x, dz = front.z-back.z;
+        const shift = ((target.x-back.x)*dz-(target.z-back.z)*dx) / Math.max(1,dx*dx+dz*dz) * (.87+.08*portrait);
+        back.x += dz*shift;
+        front.x += dz*shift;
+        back.z -= dx*shift;
+        front.z -= dx*shift;
       }
       // Settle into the normal chase view before the last countdown beep.
       const reveal = this.motion || side || finish ? 0 : clamp((-g.t - 48) / 132, 0, 1);

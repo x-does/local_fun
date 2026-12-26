@@ -40,16 +40,20 @@ type Vertex = [number, number, number, T.Color];
 export function sportsCar(paint: string, design?: number) {
   const [body, wing, pattern, helmet, visor, gear] = parts(design ?? 0);
   const base = new T.Color(design === undefined ? paint : paints[body]);
+  // Lift neutral factory paint to pearl silver. Garage colours keep their hue.
+  if (design === undefined && base.getHSL({ h: 0, s: 0, l: 0 }).s < 0.2)
+    base.lerp(new T.Color("#e8ebf3"), 0.54);
   const enamel = base.clone().multiplyScalar(0.64);
-  const highlight = base.clone().lerp(new T.Color("#effaff"), 0.32);
+  const highlight = base.clone().lerp(new T.Color("#effaff"), 0.55);
+  const glint = highlight.clone().multiplyScalar(1.65);
   const shade = base.clone().multiplyScalar(0.22);
   const rubber = new T.Color("#171921"),
     trim = new T.Color("#101723");
   const metal = new T.Color("#bdc6d4"),
     alloy = new T.Color("#535f70");
-  const glass = new T.Color("#1b2737").lerp(new T.Color(visors[visor]), 0.105);
+  const glass = new T.Color("#162036").lerp(new T.Color(visors[visor]), 0.055);
   const stripe = new T.Color(helmets[helmet]);
-  const skyTint = new T.Color("#9bb4d3");
+  const skyTint = new T.Color("#dbe6ff");
   const positions: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
@@ -84,7 +88,7 @@ export function sportsCar(paint: string, design?: number) {
         [x * 0.983, arch * 0.6 + belt * 0.4, z, enamel],
         [x, belt - 0.065, z, base],
         [x * 0.986, belt - 0.015, z, highlight],
-        [x * 0.95, belt, z, enamel],
+        [x * 0.95, belt, z, glint],
         [sill, belt + rise * 0.05, z, base],
       ]);
       const glazed = z >= -1.1 && z <= 0.96;
@@ -101,14 +105,21 @@ export function sportsCar(paint: string, design?: number) {
         [rail, belt + rise * 0.91, z, glazed ? trim : base],
       ]);
       const panoramic = z >= -1.56 && z <= 1.1;
-      const sky = glass
-        .clone()
-        .lerp(skyTint, 0.04 + 0.36 * Math.exp(-((z + 0.9) ** 2) * 7));
+      // Bend a bright horizon and a softer cloud bank across the curved glass.
+      // Leave the troughs dark for the view shader's moving sky reflection.
+      const reflection = (u: number) => {
+        const t = z + 0.09 * u * u;
+        return glass.clone().lerp(skyTint,
+          0.62 * Math.exp(-(((t - 0.26) / 0.21) ** 2)) +
+          0.23 * Math.exp(-(((t + 0.88) / 0.25) ** 2)));
+      };
       roof.push([
-        [rail, belt + rise * 0.91, z, base],
-        [rail * 0.93, belt + rise * 0.96, z, panoramic ? trim : enamel],
-        [rail * 0.85, crown - 0.012, z, panoramic ? sky : base],
-        [0, crown, z, panoramic ? sky.clone().multiplyScalar(1.35) : base],
+        [rail, belt + rise * 0.91, z, highlight],
+        [rail * 0.94, belt + rise * 0.96, z, glint],
+        [rail * 0.89, crown - 0.021, z, panoramic ? trim : base],
+        [rail * 0.84, crown - 0.016, z, panoramic ? reflection(1) : enamel],
+        [rail * 0.49, crown - 0.005, z, panoramic ? reflection(0.58) : highlight],
+        [0, crown, z, panoramic ? reflection(0) : base],
       ]);
     }
     panel(shell);
@@ -217,22 +228,35 @@ export function sportsCar(paint: string, design?: number) {
         [sign * 0.86, 0.65 + d, 1.97, white],
       ]),
     );
-    // Rocker vents and the recessed lower grille.
-    for (const end of [-1, 1])
-      panel(
-        [0, 0.12].map((d) => [
-          [0, 0.29 + d, end * 2.03, trim],
-          [sign * 0.54, 0.29 + d, end * 2.03, trim],
-          [sign * 0.79, 0.26 + d * 1.45, end * 2, alloy],
-        ]),
-      );
+    // Recessed front grille.
     panel(
-      [0, 0.024].map((d) => [
-        [0, 0.207 + d, -2.035, alloy],
-        [sign * 0.58, 0.207 + d, -2.035, metal],
-        [sign * 0.8, 0.238 + d, -2.005, alloy],
+      [0, 0.12].map((d) => [
+        [0, 0.29 + d, 2.03, trim],
+        [sign * 0.54, 0.29 + d, 2.03, trim],
+        [sign * 0.79, 0.26 + d * 1.45, 2, alloy],
       ]),
     );
+    // Recess the plate between rolled bumper corners. The underslung apron
+    // catches a rim of light above the dark contact line between the tyres.
+    const bumper: [number, number, T.Color][] = [
+      [0.11, -1.78, trim],
+      [0.18, -2.04, trim],
+      [0.225, -2.055, metal],
+      [0.26, -2.045, alloy],
+      [0.34, -2.04, trim],
+      [0.415, -2.055, enamel],
+      [0.455, -2.05, highlight],
+      [0.465, -2.043, enamel],
+      [0.55, -2.025, enamel],
+      [0.68, -2.005, shade],
+    ];
+    panel(bumper.map(([y, z, color]) => [
+      [0, y, y < 0.46 ? z : -2.002, color],
+      [sign * 0.27, y, y < 0.46 ? z : -2.002, color],
+      [sign * 0.62, y, z, y === 0.225 ? glint : color],
+      [sign * 0.78, y + 0.025, z + 0.004, color],
+      [sign * 0.94, y + 0.075, z + 0.105, y < 0.34 ? trim : base],
+    ]));
     // Integrated ducktail. The outer profile follows the garage wing setting.
     panel(
       [0, 0.052].map((d) => [

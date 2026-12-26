@@ -24,9 +24,9 @@ export const coasts = [
     sea: "#192e60",
     haze: "#a5bacd",
   },
-  { sky: ["#181335", "#902d83", "#ff6799", "#ffe092"], light: "#fff09f", rim: "#ff82c9", sea: "#372149", haze: "#b95590" },
-  { sky: ["#061e39", "#18567d", "#41c2bd", "#ffdfaa"], light: "#dcffbf", rim: "#54ffe1", sea: "#133954", haze: "#428994" },
-  { sky: ["#140933", "#3943ad", "#37ceae", "#fcd4fc"], light: "#ffaefa", rim: "#baff88", sea: "#28215d", haze: "#5773ae" },
+  { sky: ["#181335", "#902d83", "#ff6799", "#ffe092"], light: "#fff09f", rim: "#ff82c9", sea: "#372149", haze: "#c6a5a1" },
+  { sky: ["#061e39", "#18567d", "#41c2bd", "#ffdfaa"], light: "#dcffbf", rim: "#54ffe1", sea: "#133954", haze: "#92adb1" },
+  { sky: ["#140933", "#3943ad", "#37ceae", "#fcd4fc"], light: "#ffaefa", rim: "#baff88", sea: "#28215d", haze: "#94a9c5" },
 ];
 
 // Continuous walls follow both shoulders, including the inside of hairpins.
@@ -148,25 +148,15 @@ export function besideBore(s: number, x: number, track: number) {
 }
 export function roadside(track: number) {
   const kit = new T.Group();
-  if (track === 3) {
-    for (let i=0;i<5;i++) {
-      const h=1+Math.sin(i*.65)*3;
-      box(kit,"#361c49",.8,h+1,.7,0,h/2-.5,i-2);
-      box(kit,i%2?"#ff86c0":"#fff8b6",.85,.44,.74,0,h,i-2);
-    }
-  } else if (track === 4) {
-    for (const z of [-2,2]) {
-      box(kit,"#163149",.65,4,.65,0,.7,z);
-      box(kit,"#ff9b50",.7,.6,.7,0,2.4,z);
-    }
-    for(const y of [.5,1.4]) box(kit,"#54ffe1",.4,.22,4,0,y,0);
-  } else if (track === 5) {
-    box(kit,"#272448",.55,3,.55,0,.35,0);
-    for(let i=0;i<3;i++) {
-      const tree=new T.Mesh(new T.ConeGeometry(2.1-i*.4,3.8,6),new T.MeshLambertMaterial({color:i===2?"#eeffff":"#447894"}));
-      tree.position.y=2+i*1.35;
-      kit.add(tree);
-    }
+  if (track >= 3) {
+    // Marine navigation beacons on piles that reach below the bridge deck.
+    const pole = new T.Mesh(new T.CylinderGeometry(.11,.24,21,10),new T.MeshLambertMaterial({color:'#636566'}));
+    pole.position.y=-5.8;
+    kit.add(pole);
+    box(kit,'#41494d',.72,.24,.72,0,4.69,0);
+    box(kit,coasts[track].light,.48,.42,.48,0,4.99,0);
+    box(kit,'#55595a',.6,.12,.6,0,5.25,0);
+    for(const y of [2.4,3.2])box(kit,'#dbd3bc',.32,.26,.32,0,y,0);
   } else if (track === 0) {
     for (const z of [-3, 0, 3]) {
       box(kit, "#28203c", 0.36, 3.2, 0.36, 0, 0, z);
@@ -257,9 +247,8 @@ export function asphalt(track: number) {
       ctx.fillRect(x + random() * 32 - 16, 0, random() * 6, 512);
     }
   }
-  // Patch seams and mottled wear on the waterfront; keep the fantasy
-  // circuits' illuminated edge paint on their own tiles.
-  if (track === 0) {
+  // Patched aggregate and hairline cracks beneath the circuit edge paint.
+  {
     for (let i=0; i<90; i++) {
       const x=random()*512, y=48+random()*416;
       const stain=ctx.createRadialGradient(x,y,0,x,y,12+random()*35);
@@ -276,9 +265,10 @@ export function asphalt(track: number) {
       for (let k=0;k<12;k++) ctx.lineTo(x+=random()*9,y+=random()*8-4);
       ctx.stroke();
     }
-  } else for (const x of [0, 512]) {
+  }
+  if(track!==0) for (const x of [0, 512]) {
     const spill = ctx.createLinearGradient(x, 0, x ? 450 : 62, 0);
-    spill.addColorStop(0, coasts[track].light + "85");
+    spill.addColorStop(0, coasts[track].light + "48");
     spill.addColorStop(1, coasts[track].light + "00");
     ctx.fillStyle = spill;
     ctx.fillRect(0, 0, 512, 512);
@@ -352,7 +342,7 @@ export function turnBoards(track: number) {
     if (path.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 15.8)) continue;
     const a = p.a - side * 0.86;
     const entry = Math.abs(bend(s - 12, track)) < 0.075;
-    const size = track === 0 ? (entry ? .93 : .67) : entry ? 1.55 : 1.13;
+    const size = entry ? .96 : .7;
     function panel(
       left: number,
       right: number,
