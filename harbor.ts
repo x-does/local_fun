@@ -278,7 +278,7 @@ export function harbor(track: number): T.Group {
   const path = Array.from({ length: length / 3 }, (_, i) =>
     point(i * 3, track),
   );
-  const bays = track === 0 ? [8, 105, 322, 522] : [];
+  const bays = track === 0 ? [8, 105, 163, 322, 522, 764] : [];
   const inBay = (s: number) =>
     bays.some((start) => s >= start - 2 && s <= start + 31);
   const clear = (x: number, z: number, r: number) =>
@@ -375,7 +375,7 @@ export function harbor(track: number): T.Group {
   group.add(trees, lights);
   // Parking bays along the inner quay. Keep the outside open to the water.
   if (track === 0) {
-    const parked = instances(sportsCar("#ffffff"), 24);
+    const parked = instances(sportsCar("#ffffff"), bays.length * 6);
     const concrete = new T.Color("#8b8177"),
       line = new T.Color("#dbcdb6");
     for (const start of bays) {
@@ -415,9 +415,9 @@ export function harbor(track: number): T.Group {
     }
     group.add(parked);
   }
-  const boats = instances(sailboat(), 20);
-  for (let i = 0; i < 20; i++) {
-    const s = i * 45 + 26,
+  const boats = instances(sailboat(), 30);
+  for (let i = 0; i < 30; i++) {
+    const s = i * 30 + 26,
       offset = (i % 4 === 3 ? -1 : 1) * (33 + random() * 48);
     const p = pose(s, offset, track);
     if (!clear(p.x, p.z, 31) || besideBore(s, offset, track)) continue;

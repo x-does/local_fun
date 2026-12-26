@@ -24,7 +24,8 @@ try {
     });
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("console", (m) => {
-      if (m.type() === "error" && /shader|WebGL/i.test(m.text())) errors.push(m.text());
+      if (m.type() === "error" && /shader|WebGL/i.test(m.text()))
+        errors.push(m.text());
     });
     let state;
     p.on("websocket", (s) =>
@@ -55,6 +56,47 @@ try {
         }),
       ),
     );
+    // CDP touchEnd clears all contacts. Test a partial release separately
+    // during countdown, before starting the timed replay.
+    if (track === 0) {
+      const steering = centers.ArrowLeft,
+        drift = centers.Space;
+      const send = (type, touchPoints) =>
+        touch.send("Input.dispatchTouchEvent", { type, touchPoints });
+      await p.evaluate(() => {
+        window.contacts = [];
+        for (const type of ["pointerdown", "pointerup", "pointercancel"])
+          document.addEventListener(
+            type,
+            (e) =>
+              window.contacts.push([type, e.target.dataset.key, e.pointerId]),
+            true,
+          );
+      });
+      await send("touchStart", [steering]);
+      await send("touchStart", [steering, drift]);
+      const buttons = await p.evaluate(() => window.contacts.slice());
+      assert.deepEqual(
+        buttons.map((b) => b.slice(0, 2)),
+        [
+          ["pointerdown", "ArrowLeft"],
+          ["pointerdown", "Space"],
+        ],
+      );
+      await p
+        .locator('[data-key="Space"]')
+        .first()
+        .evaluate((el, id) => el.releasePointerCapture(id), buttons[1][2]);
+      await send("touchMove", [steering, { ...drift, x: drift.x + 3 }]);
+      await p.waitForSelector('#pad [data-key="Space"].held', {state:"detached", timeout:1500});
+      assert(await p.locator('#pad [data-key="ArrowLeft"].held').count());
+      assert(
+        await p
+          .locator('#pad [data-key="ArrowLeft"]')
+          .evaluate((el, id) => el.hasPointerCapture(id), buttons[0][2]),
+      );
+      await send("touchEnd", []);
+    }
     let held = "",
       charged = false,
       fired = false;

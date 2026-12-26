@@ -1602,6 +1602,7 @@ body:not(.tank) #stage::before {
   pointer-events: none;
   z-index: 0;
   background:
+    radial-gradient(ellipse 290px 140px at top left, #07111e88, transparent),
     linear-gradient(#0815238a, transparent clamp(130px, 27vh, 280px)),
     linear-gradient(0deg, #08111e63, transparent 25%);
 }

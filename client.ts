@@ -1333,7 +1333,7 @@ if (sessionStorage.getItem(key + "notice")) {
   sessionStorage.removeItem(key + "notice");
 }
 void fetch('version').then(r=>r.json()).then(({environment, revision})=>{
-  const build = `${environment || 'local'} · ${revision.slice(0, 8)}`;
+  const build = revision === 'development' ? 'Local development' : `${environment || 'local'} · ${revision.slice(0, 8)}`;
   $('build').textContent = build;
   const report = document.querySelector<HTMLAnchorElement>('#report')!;
   report.onclick = () => {

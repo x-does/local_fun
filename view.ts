@@ -177,14 +177,17 @@ export class View {
         // Reuse the sky panorama for moving highlights without a cubemap pass.
         body.material.onBeforeCompile = (shader) => {
           shader.uniforms.clouds = { value: clouds };
-          shader.fragmentShader = "uniform sampler2D clouds;\n" + shader.fragmentShader.replace(
+          shader.uniforms.skyTint = { value: this.sky!.material.color };
+          shader.fragmentShader = "uniform sampler2D clouds; uniform vec3 skyTint;\n" + shader.fragmentShader.replace(
             "#include <opaque_fragment>", `
             vec3 eye = normalize(vViewPosition);
             vec3 ray = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
             vec2 skyUv = vec2(atan(ray.z,-ray.x)/PI, asin(clamp(ray.y,-1.,1.))*1.4);
             float fresnel = 1. - max(0., dot(eye,normal));
-            float gloss = smoothstep(-.06,.22,ray.y) * (.13 + .36*fresnel*fresnel);
-            outgoingLight = mix(outgoingLight,texture2D(clouds,skyUv).rgb,gloss);
+            float gloss = smoothstep(-.06,.22,ray.y) * (.23 + .38*fresnel*fresnel);
+            vec3 reflectedSky = texture2D(clouds,skyUv).rgb * skyTint;
+            reflectedSky += vec3(1.,.78,.53)*pow(max(0.,dot(ray,normalize(vec3(.83,.25,.55)))),24.);
+            outgoingLight = mix(outgoingLight,reflectedSky,gloss);
             #include <opaque_fragment>`);
         };
       }
@@ -749,8 +752,9 @@ export class View {
         // camera anchors can otherwise push it to the edge of a narrow view.
         const target = pose(c.s, c.x, t);
         const ratio = 18 / (14.5 + 3.2 * portrait);
-        front.x += (target.x + (target.x-back.x)*ratio - front.x) * portrait * .72;
-        front.z += (target.z + (target.z-back.z)*ratio - front.z) * portrait * .72;
+        const bias = portrait * (.74 - .18 * clamp(c.v/42,0,1));
+        front.x += (target.x + (target.x-back.x)*ratio - front.x) * bias;
+        front.z += (target.z + (target.z-back.z)*ratio - front.z) * bias;
       }
       // Settle into the normal chase view before the last countdown beep.
       const reveal = this.motion || side || finish ? 0 : clamp((-g.t - 48) / 132, 0, 1);

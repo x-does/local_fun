@@ -9,9 +9,9 @@ export class DriveGuide extends T.Mesh<T.BufferGeometry, T.MeshBasicMaterial> {
     const colors = [],
       indices = [];
     for (let i = 0; i <= 16; i++) {
-      const fade = Math.min(1, (16 - i) / 5);
+      const fade = Math.min(1, (16 - i) / 7);
       for (const x of [-1, -0.9, 0.9, 1]) {
-        colors.push(0.002, 0.15, 1, Math.abs(x) === 1 ? 0 : 0.63 * fade);
+        colors.push(0.002, 0.15, 1, Math.abs(x) === 1 ? 0 : 0.52 * fade);
       }
       if (i < 16)
         for (let j = 0; j < 3; j++) {
@@ -42,7 +42,7 @@ export class DriveGuide extends T.Mesh<T.BufferGeometry, T.MeshBasicMaterial> {
   }
   follow(car: Driver, track: number) {
     const position = this.geometry.getAttribute("position");
-    const span = 15 + clamp(car.v * 0.22, 0, 12);
+    const span = 10 + clamp(car.v * 0.15, 0, 8);
     for (let i = 0; i <= 16; i++) {
       const u = i / 16;
       const x = car.x + (clamp(car.x, -7.7, 7.7) - car.x) * u * u * (3 - 2 * u);
