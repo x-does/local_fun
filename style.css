@@ -1533,8 +1533,7 @@ body:not(.tank) #place {
   display: block;
   grid-area: 2/1;
   font: 650 clamp(14px, 1.8vw, 20px)/1.2 var(--ui);
-  /* The driver's paint is also encoded on the mini-map. */
-  color: white !important;
+  text-shadow: 0 1px 3px #000, 0 0 5px #000;
 }
 body:not(.tank) #hud #split:not(:empty) {
   margin-left: 0;
