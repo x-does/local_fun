@@ -18,7 +18,7 @@ import {
   landmark,
   model,
 } from "./models.ts";
-import { Resolution, ChaseSwing } from "./presentation.ts";
+import { Resolution, ChaseSwing, followerOpacity } from "./presentation.ts";
 import { Motion } from "./motion.ts";
 import { World } from "./worlds.ts";
 import { districts, sectorPaint } from "./districts.ts";
@@ -720,8 +720,21 @@ export class View {
       );
       this.next = g.t + 300;
     }
+    const driver = g.cars[this.focus];
     g.cars.forEach((c, i) => {
       const mesh = this.cars[i];
+      if (!tank) {
+        const body = mesh.children[0] as T.Mesh<T.BufferGeometry, T.MeshPhongMaterial>;
+        const paint = body.material;
+        const behind = driver.s - c.s;
+        paint.opacity = me === this.focus && !this.mode && !driver.flight && !c.flight
+          ? followerOpacity(behind, c.x - driver.x)
+          : 1;
+        if (paint.transparent !== (paint.opacity < 1)) {
+          paint.transparent = paint.opacity < 1;
+          paint.needsUpdate = true;
+        }
+      }
       const secret = c.flight?.kind;
       const p = tank ? { x: c.x, y: 0, z: c.s, a: 0 } : secret ? routePose(c.flight!,g.t,t) : pose(c.s, c.x, t);
       const pitch = Math.atan((elevation(c.s - 2, t) - elevation(c.s + 2, t)) / 4);

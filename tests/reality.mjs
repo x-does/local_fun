@@ -1,4 +1,4 @@
-// Use a disposable guest server. Always drive the same starting lane with seven bots.
+// Use a disposable guest server. Drive the same line with seven bots on both builds.
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -40,10 +40,36 @@ try {
     await p.click("#start");
     await p.waitForSelector("#stage");
     await p.keyboard.down("w");
+    let steering = "",
+      drifting = false,
+      charged = false;
     async function reach(s) {
       const until = Date.now() + 60000;
       while (!state || state.cars[0].s < s) {
         assert(Date.now() < until, "Timed out at " + state?.cars[0].s);
+        const car = state?.cars[0];
+        if (car && car.s >= 12) {
+          const distance = car.s % 900;
+          // Cross the lane under drift, then steer back to the center.
+          // Correct against snapshots so contact with bots cannot strand
+          // a run on the shoulder. Use real inputs, never mutate game state.
+          const drift = distance >= 58 && distance < 95;
+          const target = distance < 58 ? -3 : drift ? 4 : 0;
+          const error = target - car.x - car.steering * 1.1;
+          const key =
+            error < -0.7 ? "ArrowLeft" : error > 0.7 ? "ArrowRight" : "";
+          if (key !== steering) {
+            if (steering) await p.keyboard.up(steering);
+            if (key) await p.keyboard.down(key);
+            steering = key;
+          }
+          if (drift !== drifting) {
+            if (drift) await p.keyboard.down("Space");
+            else await p.keyboard.up("Space");
+            drifting = drift;
+          }
+          if (car.charge > 0) charged = true;
+        }
         await p.waitForTimeout(40);
       }
     }
@@ -52,6 +78,8 @@ try {
     assert.equal(state.cars.length, 8);
     await p.screenshot({ path: dir + "/grid-" + track + ".png" });
     await reach(140);
+    assert(charged, "Steering and drift did not register");
+    console.log("Turn", track, "lateral position", state.cars[0].x.toFixed(2));
     await p.screenshot({ path: dir + "/turn-" + track + ".png" });
     if (track === 0 && !process.env.SHORT) {
       await p.evaluate(() => {

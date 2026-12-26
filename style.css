@@ -1484,7 +1484,7 @@ body:not(.tank) #stage[data-effect="boost"]::before {
 #raceCue small {
   display: block;
   color: var(--dim);
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1;
 }
 #inventory small {
@@ -1519,7 +1519,7 @@ body:not(.tank) #stage[data-effect="boost"]::before {
   white-space: nowrap;
 }
 #driftMeter {
-  font-size: 13px;
+  font-size: 15px;
   color: #edf5ff;
   background: linear-gradient(90deg, #ff7148, #ffb364) left bottom /
     var(--boost) 3px no-repeat;
@@ -1703,6 +1703,7 @@ body:not(.tank) #feedback {
   color: #ffd37b;
 }
 #mission {
+  font-size: max(15px, 1em);
   color: var(--tone);
   overflow: hidden;
   text-overflow: ellipsis;

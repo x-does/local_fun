@@ -12,6 +12,7 @@ export function districts(track: number) {
   const path = Array.from({length: length / 2}, (_, i) => point(i * 2, track));
   const dark = "#211933", white = "#fff0cc";
   const paint = ["#fb7068", "#ff982b", "#a887ff", "#f550a3", "#38bba7", "#8c85ea"][track];
+  const haze = new T.Color(coasts[track].haze);
   const sites = [...sectors[track].sites, 878, 22];
   for (const [index, at] of sites.entries()) {
     const home = index >= 4;
@@ -28,6 +29,14 @@ export function districts(track: number) {
         function part(color: string, w: number, h: number, d: number, x: number, y: number, z = 0, tilt = 0) {
           const mesh = box(group, color, w, h, d, p.x + x*cos + z*sin, p.y + y, p.z - x*sin + z*cos);
           mesh.rotation.set(0, a, tilt, "YXZ");
+        }
+        // Taper the towers against the sky without adding another draw.
+        function spire(color: string, radius: number, h: number, z: number, tilt: number) {
+          const geometry = new T.CylinderGeometry(radius * .55, radius, h, 10);
+          const mesh = new T.Mesh(geometry, new T.MeshLambertMaterial({color}));
+          mesh.position.set(p.x + z*sin, p.y + h/2, p.z + z*cos);
+          mesh.rotation.set(0, a, tilt, "YXZ");
+          group.add(mesh);
         }
         const odd = Math.abs(j) % 2;
         const high = 1 + Math.cos(s * .32);
@@ -80,9 +89,9 @@ export function districts(track: number) {
         } else if (track === 3) {
           // Paired pylons and suspended cables above the high deck.
           const h = odd ? 10 : 19;
-          part(dark, 2, h, 2, 0, h/2);
-          part(rim, .35, h, .65, 1, h/2);
-          part(light, 2.2, .8, 2.2, 0, h);
+          spire(dark, 1.2, h, 0, 0);
+          part(rim, .22, h, .4, .94, h/2, 0, .54/h);
+          part(light, 1.5, .5, 1.5, 0, h);
           for (const sign of [-1, 1]) {
             const wire = box(group, paint, .22, Math.hypot(h, 4), .22, p.x + sign*2*sin, p.y+h/2, p.z + sign*2*cos);
             wire.rotation.set(-sign*Math.atan2(4,h), a, 0, "YXZ");
@@ -105,13 +114,19 @@ export function districts(track: number) {
           part("#f1ffff", 7.2, .4, 8, 0, 1.7);
           for (const k of [-1, 0, 1]) {
             const h = 5 + high*4 + 2*k;
-            part(k ? "#6389d9" : white, 1.2, h, 1.7, -1, h/2, k*2.2, k*.2);
+            spire(k ? "#6389d9" : white, .93, h, k*2.2, k*.2);
             part(k ? "#5bede7" : rim, .35, 3 + high, 2.55, -2, 16 + 3*Math.sin((s+k*2)*.1), k*2.6, .25);
           }
         }
       }
     }
     if (group.children.length) {
+      // Keep high contrast on the track, gates and drivers. Atmospheric
+      // tint is baked once into the scenery, including the grandstands.
+      for (const child of group.children) {
+        const mesh = child as T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>;
+        mesh.material.color.multiplyScalar(.72).lerp(haze, .10);
+      }
       bake(group);
       root.add(group);
     }

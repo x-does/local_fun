@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Resolution, ChaseSwing } from "../presentation.ts";
+import { Resolution, ChaseSwing, followerOpacity } from "../presentation.ts";
 import { model } from "../models.ts";
 
 test("buffer grows slowly, sheds load quickly and respects the ceiling", () => {
@@ -38,4 +38,18 @@ test("all indexed kart triangles address finite normals and paint", () => {
     assert(g.index && g.index.count % 3 === 0 && g.index.count > n);
     assert(g.index.array.every((i) => i < n));
   }
+});
+
+test("only a nearby trailing kart in the sightline fades", () => {
+  for (const [gap, x] of [
+    [0, 0],
+    [-2, 0],
+    [4, 3],
+    [8, 0],
+  ])
+    assert.equal(followerOpacity(gap, x), 1);
+  const near = followerOpacity(4, 0);
+  assert(near > 0 && near < 0.3);
+  assert(followerOpacity(4, 2) > near);
+  assert(followerOpacity(7, 0) > near);
 });

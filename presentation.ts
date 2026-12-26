@@ -37,3 +37,11 @@ export class ChaseSwing {
     return this.value;
   }
 }
+
+// Fade only the body of a close follower in the chase sightline. Keep a
+// visible silhouette so the player can still judge a pass in progress.
+export function followerOpacity(behind: number, lateral: number) {
+  const overlap = clamp((2.8 - Math.abs(lateral)) / 1.8, 0, 1);
+  const depth = clamp(behind / 1.5, 0, 1) * clamp((8 - behind) / 3, 0, 1);
+  return 1 - 0.8 * overlap * depth;
+}
