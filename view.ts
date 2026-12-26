@@ -126,7 +126,9 @@ function sunset(track: number) {
   }
   for (let i = 1; i <= 720; i++) {
     const x = (i * 719) % canvas.width,
-      y = (i * i * 31) % 121;
+      // Leave a gutter for clamped sky UVs above steep bridge approaches.
+      // Stars in the top mip rows otherwise stretch into vertical streaks.
+      y = 8 + (i * i * 31) % 113;
     ctx.fillStyle = `rgba(255,244,215,${0.85 - y / 165})`;
     ctx.fillRect(x, y, i % 9 ? 1 : 2, 1);
     if (!(i % 9)) ctx.fillRect(x + 0.5, y - 1, 1, 3);

@@ -17,3 +17,28 @@ The test holds acceleration on Moonlit Quay with seven bots in an online guest r
 ## Physical checks still needed
 
 Use a Pixel 3a with Android Chrome and an iPhone 8 with iOS Safari. Record the actual OS build, browser version, display orientation and battery state before each run. On the same device and network, start with a cool phone and repeat the above grid, corner and three laps on each build with Adaptive enabled. Turn on Show FPS, record the screen, and log sustained FPS and worst frame intervals per lap. Check the road through the pack, fast turns, touch reach, close passes, and the other five circuits in both orientations. Target steady 30 FPS or better, with 60 where supported. No hardware results have been collected yet.
+
+## Desktop evidence
+
+Chromium 158.0.8127.107, 844 × 390 touch viewport, Linux HP ProDesk. The measured candidate is 4af202b, before a correction to the star texture on steep inclines. Screen capture was enabled on both runs. These are single runs on a shared machine and the baseline overlapped other work. The numbers are a smoke check, not an estimate of the improvement on phones.
+
+| Segment | Original FPS | Updated FPS | Original peak ms | Updated peak ms |
+| --- | ---: | ---: | ---: | ---: |
+| 140–900 m | 60.0 | 60.0 | 16.8 | 16.8 |
+| 900–1800 m | 59.8 | 60.0 | 50.0 | 16.8 |
+| 1800–2670 m | 57.5 | 60.0 | 83.4 | 16.8 |
+
+P95 was 16.7–16.8 ms throughout. Three intervals exceeded 50 ms in the original run and none in the updated run. The [original clip](before.mp4) and [updated clip](after.mp4) show the opening pass and first turn. Video encoding has its own cadence.
+
+[Home](home.png) · [Circuit selection](setup.png) · [Settings](settings.png) · [Starting grid](grid-0.png) · [Phone portrait](portrait.png)
+
+| Circuit | Landscape | Portrait |
+| --- | --- | --- |
+| Moonlit Quay | [Bend](turn-0.png) | [Approach](portrait-0.png) |
+| Ember Sound | [Bend](turn-1.png) | [Approach](portrait-1.png) |
+| Glass Islands | [Bend](turn-2.png) | [Approach](portrait-2.png) |
+| Relay Heights | [Bend](turn-3.png) | [Approach](portrait-3.png) |
+| Tidal Vault | [Bend](turn-4.png) | [Approach](portrait-4.png) |
+| Aurora Knot | [Bend](turn-5.png) | [Approach](portrait-5.png) |
+
+[Desktop WebKit 27.2, Aurora Knot](webkit.png) was also exercised with touch emulation and a landscape rotation. This is separate from the physical Safari check.
