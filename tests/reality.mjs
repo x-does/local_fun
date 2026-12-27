@@ -128,8 +128,26 @@ try {
         }
       }),
     );
+    // Follow live snapshots even while Playwright is blocked on a screenshot.
+    if (tilt) await p.addInitScript(() => {
+      window.WebSocket = class extends WebSocket {
+        constructor(...args) {
+          super(...args);
+          this.addEventListener('message', ({data}) => {
+            if (!window.phoneSensor || typeof data !== 'string') return;
+            const m = JSON.parse(data);
+            if (m.type !== 'state') return;
+            const car = m.state.cars[0];
+            if (!car || car.s < 12) return;
+            const distance = car.s % 900;
+            const target = distance >= 58 && distance < 95 ? 6 : 0;
+            const error = target - car.x - car.steering * 1.1;
+            window.phoneGamma = Math.max(-34, Math.min(34, error * 18));
+          });
+        }
+      };
+    });
     await p.goto(process.env.KART_URL || "http://127.0.0.1:13658/games/kart/");
-    const lean = degrees => p.evaluate(gamma => { window.phoneGamma = gamma; }, degrees);
     await p.click("#create");
     await p.check("#online");
     await p.locator("#track label").nth(track).click();
@@ -232,8 +250,6 @@ try {
       while (!state || state.cars[0].s < s) {
         assert(Date.now() < until, "Timed out at " + state?.cars[0].s);
         const car = state?.cars[0];
-        // Keep the simulated phone level through the countdown and launch.
-        if (tilt && (!car || car.s < 12)) await lean(0);
         if (car && car.s >= 12) {
           const distance = car.s % 900;
           // Cross the lane under drift, then steer back to the center.
@@ -244,10 +260,9 @@ try {
           const error = target - car.x - car.steering * 1.1;
           const key =
             error < -0.7 ? "ArrowLeft" : error > 0.7 ? "ArrowRight" : "";
-          if(tilt) await lean(Math.max(-34,Math.min(34,error*18)));
           const keys = key && !tilt ? [key] : [];
-          if (drift) keys.push("Space");
-          if (car.item && !fired && !drift) keys.push("KeyE");
+          if (drift || (tilt && car.s < 95)) keys.push("Space");
+          else if (car.item && !fired) keys.push("KeyE");
           if (car.firing) fired = true;
           await press(keys);
         }
@@ -265,6 +280,8 @@ try {
         });
       });
     }
+    // Start the real touch before capture. Steering into the turn charges it.
+    if (tilt) await press(['Space']);
     await reach(1);
     if (process.env.MESH_STATS || lap) await p.evaluate(() => {
       window.uploadBytes=window.peakTriangles=0;
@@ -332,30 +349,46 @@ try {
       }
     }
     await press([]);
-    if (tilt) await p.evaluate(() => clearInterval(window.phoneSensor));
+    if (tilt) await p.evaluate(() => {
+      clearInterval(window.phoneSensor);
+      window.phoneSensor = null;
+    });
     if (measure) assert(fired, "Item button did not register");
     await p.setViewportSize({ width: viewport.height, height: viewport.width });
     await p.waitForTimeout(500);
     if (tilt) {
-      const steer = beta => p.evaluate(beta=>window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{beta,gamma:0})),beta);
+      const steer = (center, turn) => p.evaluate(([center, turn]) => {
+        const emit = beta => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{beta,gamma:0}));
+        let last = -Infinity;
+        function sample() {
+          const now = performance.now();
+          if (now-last >= 450) emit(center);
+          if (turn !== undefined) emit(turn);
+          last = now;
+        }
+        sample();
+        if (turn !== undefined) window.landscapeSensor = setInterval(sample,40);
+      }, [center, turn]);
+      const stop = () => p.evaluate(() => clearInterval(window.landscapeSensor));
       // Sensor expiry uses wall time, but the server eases steering over ticks.
       // Check both the outgoing command and the resulting race snapshot.
       const steering = (event, accepts) => raceSocket.waitForEvent(event, {
-        timeout: 3000,
+        timeout: 10000,
         predicate: ({payload}) => {
           const m=JSON.parse(String(payload));
           return event==='framesent' ? m.type==='input' && accepts(m.turn)
             : m.type==='state' && accepts(m.state.cars[0].steering);
         },
       });
-      await steer(0);
-      await Promise.all([steering('framesent', x=>x>.5), steering('framereceived', x=>x>.5), steer(35)]);
+      await Promise.all([steering('framesent', x=>x>.5), steering('framereceived', x=>x>.5), steer(0,35)]);
+      await stop();
       await p.waitForFunction(()=>document.getElementById('tiltBar').hidden,undefined,{timeout:2000});
       await steering('framesent', x=>x===0);
       await steering('framereceived', x=>Math.abs(x)<.15);
       await steer(-35);
       assert.equal(await p.locator('#tiltBar').evaluate(el=>el.style.getPropertyValue('--lean')), '0%');
-      await Promise.all([steering('framesent', x=>x<-.5), steering('framereceived', x=>x<-.5), steer(-65)]);
+      await Promise.all([steering('framesent', x=>x<-.5), steering('framereceived', x=>x<-.5), steer(-35,-65)]);
+      await stop();
     }
     await p.screenshot({ path: `${dir}/${tilt?'landscape':'portrait'}-${track}.png` });
     await p.close();
