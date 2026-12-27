@@ -261,6 +261,13 @@ $("steeringMode").innerHTML = $("control").innerHTML;
 function neutralKey() {
   return innerWidth > innerHeight ? "tilt:landscape" : "tilt:portrait";
 }
+function offerSteering() {
+  if (!touch || tank || setupShown) return;
+  setupShown = true;
+  $("steeringMode").value = $("control").value;
+  steeringHelp();
+  steering.showModal();
+}
 function steeringHelp() {
   const mode = $("steeringMode").value;
   const saved = mode === "Tilt" && local.getItem(neutralKey()) !== null;
@@ -512,7 +519,11 @@ if (!tank) $("quick").textContent = "Solo vs bots";
 tracks.forEach((name, i) => $("publicTrack").append(new Option(name, String(i))));
 function matchGrid(selection: { code?: string; track?: number } = {}) {
   publicLobby.close();
-  connect({ type: "match", ...selection });
+  // Public grids start on a server deadline, without a Ready button.
+  offerSteering();
+  const join = () => connect({ type: "match", ...selection });
+  if (steering.open) steering.addEventListener("close", join, { once: true });
+  else join();
 }
 click("autoJoin", () => matchGrid());
 click("openGrid", () => matchGrid({ track: +$("publicTrack").value }));
@@ -793,12 +804,7 @@ function event(m: any) {
       const drivers = people.filter((p) => p.play),
         bots = Math.min(8 - drivers.length, m.cfg.bots);
       const partner = people.find(p => p.localTo === net.id);
-      if (touch && !tank && me?.play && !partner && !setupShown) {
-        setupShown = true;
-        $("steeringMode").value = $("control").value;
-        steeringHelp();
-        steering.showModal();
-      }
+      if (me?.play && !partner) offerSteering();
       show("splitSetup", !tank && owner && !!me?.play && !m.active);
       $("splitSetup").disabled = !partner && drivers.length >= 8;
       text("splitSetup", partner ? "Split · On" : "Split screen");
