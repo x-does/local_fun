@@ -1,5 +1,7 @@
 # Six circuits · playable asset review
 
+These counts and captures describe `5a95840`. See the [portrait follow-up](../portrait/README.md) for updated coupe geometry and tilt measurements.
+
 This revision builds on [the first pass](../quay/README.md) at `cb3feb1`. [Register](../../assets.csv) rows describe groups, including procedural assemblies. The work combines 42 original Blender parts, Blender-baked scenery, retained workshop models and in-engine construction. A row marked integrated has a runtime consumer. Visual approval is pending.
 
 | Circuit | Grid | First bend | Rotated | GPU median ms (samples) | p95 / max frame ms | >50 ms |

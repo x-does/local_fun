@@ -15,7 +15,9 @@ try {
   for (const track of (process.env.TRACKS || "0,1,2,3,4,5")
     .split(",")
     .map(Number)) {
-    const viewport = process.env.SMALL ? {width:667,height:375} : { width: 844, height: 390 };
+    const tilt = !!process.env.TILT;
+    const landscape = process.env.SMALL ? {width:667,height:375} : { width: 844, height: 390 };
+    const viewport = tilt ? {width:landscape.height,height:landscape.width} : landscape;
     const p = await browser.newPage({
       viewport,
       hasTouch: true,
@@ -89,14 +91,26 @@ try {
       if (m.type() === "error" && /shader|WebGL/i.test(m.text()))
         errors.push(m.text());
     });
-    let state;
+    let state, peakTilt=0;
     p.on("websocket", (s) =>
       s.on("framereceived", ({ payload }) => {
         const m = JSON.parse(String(payload));
-        if (m.type === "state") state = m.state;
+        if (m.type === "state") {
+          state = m.state;
+          if(tilt && state.cars[0]?.s>58) peakTilt=Math.max(peakTilt,state.cars[0].steering);
+        }
       }),
     );
     await p.goto(process.env.KART_URL || "http://127.0.0.1:13658/games/kart/");
+    const lean = async degrees => p.evaluate(gamma=>window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{beta:35,gamma})),degrees);
+    if(tilt) {
+      await p.tap('#gear');
+      await p.selectOption('#control','Tilt');
+      await p.tap('#calibrate');
+      await p.waitForFunction(()=>typeof window.ondeviceorientation==='function');
+      await lean(0);
+      await p.tap('#settings .back');
+    }
     await p.click("#create");
     await p.check("#online");
     await p.locator("#track label").nth(track).click();
@@ -192,7 +206,8 @@ try {
           const error = target - car.x - car.steering * 1.1;
           const key =
             error < -0.7 ? "ArrowLeft" : error > 0.7 ? "ArrowRight" : "";
-          const keys = key ? [key] : [];
+          if(tilt) await lean(Math.max(-34,Math.min(34,error*18)));
+          const keys = key && !tilt ? [key] : [];
           if (drift) keys.push("Space");
           if (car.item && !fired && !drift) keys.push("KeyE");
           if (car.firing) fired = true;
@@ -222,6 +237,12 @@ try {
     assert.equal(state.cfg.track, track);
     assert.equal(state.cars.length, 8);
     await p.screenshot({ path: dir + "/grid-" + track + ".png" });
+    if(tilt) {
+      await reach(85);
+      console.log('Peak steering',peakTilt.toFixed(3));
+      assert(peakTilt>.35,'tilt did not steer');
+      await p.screenshot({path:dir+'/drift-'+track+'.png'});
+    }
     await reach(140);
     assert(charged, "Steering and drift did not register");
     console.log("Turn", track, "lateral position", state.cars[0].x.toFixed(2));
@@ -259,7 +280,7 @@ try {
     if (measure) assert(fired, "Item button did not register");
     await p.setViewportSize({ width: viewport.height, height: viewport.width });
     await p.waitForTimeout(500);
-    await p.screenshot({ path: dir + "/portrait-" + track + ".png" });
+    await p.screenshot({ path: `${dir}/${tilt?'landscape':'portrait'}-${track}.png` });
     await p.close();
     console.log("Captured", track);
   }

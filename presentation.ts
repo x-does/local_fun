@@ -1,4 +1,20 @@
-import { clamp } from "./game.ts";
+import { clamp, pose } from "./game.ts";
+
+// Orbit both anchors around the driver. This keeps the car's screen position
+// stable and the horizon level while revealing an approaching bend.
+export function frameBend(back: ReturnType<typeof pose>, front: ReturnType<typeof pose>,
+  target: ReturnType<typeof pose>, s:number, x:number, track:number, strength:number) {
+  if(strength<=0) return;
+  const ahead=pose(s+32,clamp(x,-4,4),track);
+  const a=Math.atan2(ahead.x-target.x,ahead.z-target.z)-Math.atan2(front.x-back.x,front.z-back.z);
+  const yaw=clamp(Math.atan2(Math.sin(a),Math.cos(a))*.53,-.155,.155)*strength;
+  const sin=Math.sin(yaw), cos=Math.cos(yaw);
+  for(const p of [back,front]) {
+    const dx=p.x-target.x, dz=p.z-target.z;
+    p.x=target.x+dx*cos+dz*sin;
+    p.z=target.z+dz*cos-dx*sin;
+  }
+}
 
 // Require sustained headroom before growing the drawing buffer. A single
 // compilation stall or a backgrounded tab shouldn't start a resize cycle.

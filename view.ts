@@ -21,7 +21,8 @@ import {
   trackFeature,
   landmark,
 } from "./models.ts";
-import { Resolution, ChaseSwing, followerOpacity } from "./presentation.ts";
+import { Resolution, ChaseSwing, followerOpacity, frameBend } from "./presentation.ts";
+import { TireTrails } from './tire-trails.ts';
 import { Motion } from "./motion.ts";
 import { World } from "./worlds.ts";
 import { districts, sectorPaint } from "./districts.ts";
@@ -104,6 +105,7 @@ function kartMarker(role: "partner" | "rival") {
 export class View {
   private sectorLanes: T.Mesh[] = [];
   private guide?: DriveGuide;
+  private trails?: TireTrails;
   private world?: World;
   private waterfront?: Waterfront;
   private prepareShore?: ReturnType<typeof harbor>['prepareShore'];
@@ -336,6 +338,8 @@ export class View {
     this.sectorLanes = [sectorPaint(t)];
     if (t === 5) this.sectorLanes.push(sectorPaint(t, 1));
     this.guide = new DriveGuide();
+    this.trails = new TireTrails();
+    this.scene.add(this.trails);
     this.scene.add(this.guide, ...this.sectorLanes);
     if (t >= 3) {
       const district=districts(t);
@@ -758,7 +762,12 @@ export class View {
         }
         const jet = mesh.children[1];
         jet.visible = c.boost > 0 || !!c.flight;
-        jet.scale.z = 1.8 + Math.sin(g.t * 0.73) * 0.43;
+        if (jet.visible) {
+          const thrust = c.flight ? 1 : T.MathUtils.smoothstep(c.boost, 0, 9);
+          const pulse = this.motion ? 1.4 : 1.58 + Math.sin(g.t * .48) * .19 + Math.sin(g.t*.79+i)*.09;
+          jet.scale.z = pulse * thrust;
+          (jet as T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>).material.opacity = thrust;
+        }
         mesh.children[2].visible = c.braking;
         mesh.children[3].visible = c.shield > 0;
         mesh.children[3].rotation.y = g.t * 0.025;
@@ -841,7 +850,7 @@ export class View {
       const finish =
         me < 0 && !this.mode && !this.motion && g.cfg.laps * length - c.s < 35;
       const portrait = side || finish ? 0 : clamp((1 - cam.aspect) * 2, 0, 1);
-      const yaw = side || finish || this.motion ? 0 : this.swings[this.focus].sample(now, c.warp, c.a);
+      const yaw = side || finish || this.motion ? 0 : this.swings[this.focus].sample(now, c.warp, c.a)*(1-.42*portrait);
       const back = pose(
           finish ? g.cfg.laps * length + 5 : c.s - (side ? -12 : 14.5 + portrait * 3.2),
           finish ? -12 : side ? 13 : c.x - yaw,
@@ -860,6 +869,7 @@ export class View {
         front.x += dz*shift;
         back.z -= dx*shift;
         front.z -= dx*shift;
+        frameBend(back,front,target,c.s,c.x,t,portrait*(this.motion ? 0 : T.MathUtils.smoothstep(c.v,9,38)));
       }
       // Settle into the normal chase view before the last countdown beep.
       const reveal = this.motion || side || finish ? 0 : clamp((-g.t - 48) / 132, 0, 1);
@@ -913,6 +923,7 @@ export class View {
     }
     this.world?.update(this.motion ? 0 : (g.t+180)/60);
     this.effects?.render(g);
+    this.trails?.follow(c,t,g.t,me>=0 && !this.mode && !this.motion && !g.done && !c.finish);
     this.sun?.render(g, this.focus, this.cars);
     this.lanes?.render(c, g.t);
     if (this.guide) {

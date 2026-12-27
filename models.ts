@@ -188,37 +188,45 @@ export function box(
   parent.add(mesh);
   return mesh;
 }
+// Twin tapered plumes, including their hot centers, share one additive draw.
+function boostJets() {
+  const positions:number[]=[], colors:number[]=[], indices:number[]=[];
+  for(const x of [-.51,.51]) for(const core of [false,true]) {
+    const first=positions.length/3;
+    for(const [j,[z,r,alpha]] of [[0,.105,.95],[.22,.15,.78],[.65,.094,.36],[1.23,.009,0]].entries()) {
+      for(let i=0;i<8;i++) {
+        const a=i*Math.PI/4, width=r*(core?.61:1);
+        positions.push(x+Math.cos(a)*width,Math.sin(a)*width*.84,-z*(core?.64:1));
+        colors.push(1,core?.83:.19,core?.47:.015,alpha*(core?.98:.64));
+        if(j) {
+          const n=first+(j-1)*8+i, next=first+(j-1)*8+(i+1)%8;
+          indices.push(n,next,n+8,next,next+8,n+8);
+        }
+      }
+    }
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,4));
+  geometry.setIndex(indices);
+  return new T.Mesh(geometry,new T.MeshBasicMaterial({vertexColors:true,transparent:true,
+    side:T.DoubleSide,forceSinglePass:true,blending:T.AdditiveBlending,depthWrite:false}));
+}
+
 export function vehicle(i: number, tank: boolean, design?: number) {
   const car = new T.Group();
   car.add(tank ? model("tank", colors[i], i, design) : sportsCar(i === 0 ? "#717984" : colors[i], design));
   if (!tank) {
-    const exhaust = new T.Group();
-    exhaust.position.set(0, 0.33, -2.03);
-    for (const x of [-0.51, 0.51])
-      for (const core of [true, false]) {
-        const size = core ? 0.68 : 1.25;
-        const flame = new T.Mesh(
-          new T.ConeGeometry(core ? 0.135 : 0.21, size, 10),
-          new T.MeshBasicMaterial({
-            color: core ? "#ffface" : "#ff6523",
-            transparent: true,
-            opacity: core ? 1 : 0.65,
-            blending: T.AdditiveBlending,
-            depthWrite: false,
-          }),
-        );
-        flame.rotation.x = -Math.PI / 2;
-        flame.position.set(x, 0, -size / 2);
-        exhaust.add(flame);
-      }
+    const exhaust = boostJets();
+    exhaust.position.set(0, 0.33, -2.102);
     car.add(exhaust);
     exhaust.name = "jet";
     exhaust.visible = false;
     const light = new T.Mesh(
-      new T.BoxGeometry(1.45, 0.07, 0.04),
+      mergeGeometries([-1,1].map(side=>new T.BoxGeometry(.78,.069,.032)
+        .rotateZ(.095*side).translate(side*.495,.785,-2.015))),
       new T.MeshBasicMaterial({ color: "#ff3925" }),
     );
-    light.position.set(0, 0.77, -2.02);
     car.add(light);
     light.name = "brake";
     light.visible = false;

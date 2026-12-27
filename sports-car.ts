@@ -214,6 +214,15 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
     const white = new T.Color("#e5faff").multiplyScalar(2);
     surfaces.set(led,'lens');
     surfaces.set(white,'lens');
+    // Rolled outlet and recessed throat, co-located with the animated jets.
+    const segments = showroom ? 16 : 8;
+    panel(Array.from({length:segments+1},(_,i)=>{
+      const a=i*Math.PI*2/segments;
+      const lip=(r:number,z:number,color:T.Color):Vertex=>[
+        sign*(.51+r*Math.cos(a)),.33+.67*r*Math.sin(a),z,color];
+      return [lip(.139,-2.032,alloy),lip(.128,-2.102,metal),
+        lip(.106,-2.102,alloy),lip(.092,-2.063,trim),lip(0,-2.063,trim)];
+    }),0);
     panel(
       [0, 0.105].map((d) => [
         [0, 0.69 + d, -2.004, trim],

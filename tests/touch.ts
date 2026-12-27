@@ -11,7 +11,40 @@ try {
     viewport: { width: 390, height: 844 },
   });
   phone.setDefaultTimeout(15000);
-  await phone.goto("http://127.0.0.1:13200/games/kart/");
+  await phone.goto(
+    process.env.KART_URL || "http://127.0.0.1:13200/games/kart/",
+  );
+  await phone.tap("#gear");
+  await phone.selectOption("#control", "Tilt");
+  await phone.reload();
+  await phone.waitForFunction(
+    () => typeof window.ondeviceorientation === "function",
+  );
+  const lean = (gamma: number) =>
+    phone.evaluate((gamma) => {
+      window.dispatchEvent(
+        new DeviceOrientationEvent("deviceorientation", { gamma, beta: 30 }),
+      );
+      return document
+        .getElementById("tiltBar")!
+        .style.getPropertyValue("--lean");
+    }, gamma);
+  assert.equal(await lean(5), "0%");
+  assert.equal(await lean(35), "100%");
+  await phone.waitForFunction(() => document.getElementById("tiltBar")!.hidden);
+  assert.equal(await lean(5), "0%");
+  await phone.tap("#gear");
+  await phone.evaluate(() =>
+    Object.defineProperty(DeviceOrientationEvent, "requestPermission", {
+      configurable: true,
+      value: Promise.resolve.bind(Promise, "denied"),
+    }),
+  );
+  await phone.tap("#calibrate");
+  await phone.waitForFunction(() => window.ondeviceorientation === null);
+  assert.match(await phone.innerText("#calibrate"), /use touch/);
+  await phone.selectOption("#control", { index: 0 });
+  await phone.tap("#settings .back");
   await phone.tap("#create");
   await phone.fill("#bots", "7");
   await phone.tap("#setup .primary");

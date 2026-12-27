@@ -6,6 +6,7 @@ import { garage, savedDesign } from "./garage.ts";
 import { botDesigns, validDesign } from "./designs.ts";
 import { View } from "./view.ts";
 import { Motion } from "./motion.ts";
+import { TiltSteering } from './tilt.ts';
 import { Soundtrack, themes } from "./audio.ts";
 import { pulseStatus, raceHud, resetRaceHud } from "./race-hud.ts";
 import { pitUpdate, pitClose } from "./pit-ui.ts";
@@ -58,10 +59,12 @@ let net: Network,
   logged = false;
 const keys = new Set<string>(),
   touch = matchMedia("(pointer:coarse)").matches;
-let tilt = 0,
-  zero = 0,
-  angle = 0,
-  tilting = false;
+const tilt = new TiltSteering();
+const tiltBar = $('tiltBar');
+function resetTilt() {
+  tilt.reset();
+  tiltBar.hidden = true;
+}
 const pref = [
   "name",
   "scale",
@@ -112,6 +115,11 @@ function apply() {
   show("sens", $("control").value === "Tilt");
   $("sens").parentElement!.hidden = $("control").value !== "Tilt";
   show("calibrate", $("control").value === "Tilt");
+  if ($('control').value !== 'Tilt') {
+    window.ondeviceorientation = null;
+    resetTilt();
+    text('calibrate','Enable & calibrate tilt');
+  }
   for (const b of document.querySelectorAll<HTMLElement>("[data-key]"))
     b.hidden =
       (b.dataset.key === "ArrowUp" &&
@@ -248,35 +256,60 @@ function mix() {
     +$("fx").value / 100,
   );
 }
-setInterval(mix, 50);
-document.addEventListener("visibilitychange", mix);
-click("calibrate", async () => {
+let waitingSince = Infinity;
+setInterval(() => {
+  mix();
+  if (!window.ondeviceorientation || document.hidden) return;
+  const now = performance.now();
+  if ((!tiltBar.hidden && !tilt.fresh(now)) || now - waitingSince > 2000) {
+    tiltBar.hidden = true;
+    if (waitingSince !== Infinity) notice('Use touch or enable tilt in Settings');
+    waitingSince = Infinity;
+    text('calibrate', 'No tilt signal · retry or use touch');
+  }
+}, 50);
+document.addEventListener("visibilitychange", () => {
+  mix();
+  if(document.hidden) resetTilt();
+});
+screen.orientation?.addEventListener('change',resetTilt);
+async function calibrate(askPermission = true) {
   try {
     const request = (DeviceOrientationEvent as any).requestPermission;
-    if (request && (await request.call(DeviceOrientationEvent)) !== "granted")
+    if (askPermission && request && (await request.call(DeviceOrientationEvent)) !== "granted")
       throw Error();
+    if ($('control').value !== 'Tilt') return;
+    resetTilt();
+    waitingSince = performance.now();
+    text('calibrate','Waiting for tilt · hold steady');
     window.ondeviceorientation = (e) => {
-      if (e.gamma === null) return;
-      angle =
-        innerWidth > innerHeight
-          ? (e.beta || 0) * (screen.orientation?.angle === 270 ? -1 : 1)
-          : e.gamma;
-      if (!tilting) zero = angle;
-      tilting = true;
-      tilt = clamp(((angle - zero) * +$("sens").value) / 75, -1, 1);
+      if (document.hidden) return;
+      const degrees = screen.orientation?.angle ?? window.orientation ?? 0;
+      const rotation = innerWidth > innerHeight ? (degrees===270 || degrees===-90 ? 270 : 90) : degrees===180 ? 180 : 0;
+      const turn=tilt.sample(performance.now(),e.gamma,e.beta,rotation,+$('sens').value);
+      if(turn===undefined) return;
+      if(tiltBar.hidden) {
+        waitingSince = Infinity;
+        tiltBar.hidden=false;
+        text('calibrate','Recenter · touch fallback available');
+      }
+      tiltBar.style.setProperty('--lean',`${Math.round(turn*100)}%`);
       // Send fresh tilt samples between polls, capped at the simulation rate.
       if (!split && $("control").value === "Tilt" && performance.now() - lastSent >= 16)
         sendControls();
     };
-    zero = angle;
-    tilt = 0;
-    $("control").value = "Tilt";
-    apply();
-    text("calibrate", "Recenter · touch fallback available");
   } catch {
+    window.ondeviceorientation = null;
+    resetTilt();
     text("calibrate", "Tilt unavailable · use touch");
   }
-});
+}
+click('calibrate', () => void calibrate());
+if ($('control').value === 'Tilt') {
+  // Resume already authorized sensors. Only request permission on a tap.
+  if (typeof DeviceOrientationEvent !== 'undefined') void calibrate(false);
+  else notice('Use touch or enable tilt in Settings');
+}
 window.onkeydown = (e) => {
   if (document.querySelector("dialog[open]") || !state) return;
   if (split && (e.code.startsWith("Arrow") || e.code === "Enter")) e.preventDefault();
@@ -357,7 +390,7 @@ function input() {
     btn = (i: number) => pad?.buttons[i]?.value || 0;
   const turn =
     press("ArrowRight", "KeyD") - press("ArrowLeft", "KeyA") ||
-    (Math.abs(axis) > 0.11 ? axis : $("control").value === "Tilt" ? tilt : 0);
+    (Math.abs(axis) > 0.11 ? axis : $("control").value === "Tilt" ? tilt.read(performance.now()) : 0);
   const gas = press("ArrowDown", "KeyS")
     ? -1
     : press("ArrowUp", "KeyW") ||

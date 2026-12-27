@@ -137,12 +137,35 @@ body:not(.tank) #hud::after {
   background: linear-gradient(#65b2ff 0 0) left / var(--lap-fill, 0%) 100% no-repeat, #ffffff42;
 }
 body:not(.tank) #pad > div {
+  position: relative;
   padding: 3px;
   gap: 2px;
   background: var(--glass);
   border: 1px solid #ffffff25;
   border-radius: 13px;
 }
+#tiltBar {
+  position: absolute;
+  inset: auto 13% 8px;
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg,#ffffff38 49%,#fff 49% 51%,#ffffff38 51%);
+  pointer-events: none;
+  z-index: 1;
+}
+#tiltBar::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: calc(50% + var(--lean,0%) * .5);
+  width: 10px;
+  height: 7px;
+  margin-left: -5px;
+  border-radius: 5px;
+  background: #8fe2ff;
+  box-shadow: 0 0 0 1px #112337;
+}
+.tank #tiltBar { display: none; }
 body:not(.tank) #pad button {
   background: #ffffff08;
   border: 0;
