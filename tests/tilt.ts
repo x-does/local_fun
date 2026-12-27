@@ -65,6 +65,13 @@ try {
     await sample(26);
     await page.click("#start");
     await page.waitForFunction(() => (window as any).turn > 0);
+    // Loss of motion during a turn must release steering and restore touch.
+    await page.waitForFunction(() => (window as any).turn === 0, undefined, { timeout: 5000 });
+    await page.waitForSelector('[data-key="ArrowLeft"]');
+    await page.waitForSelector('[data-key="ArrowRight"]');
+    await sample(4);
+    await page.waitForFunction(() => (window as any).turn < 0);
+    assert.equal(await page.isVisible('[data-key="ArrowLeft"]'), false);
     await sample(12);
     await page.waitForFunction(() => (window as any).turn === 0);
     await page.click("#gear");

@@ -278,7 +278,9 @@ function steeringHelp() {
     : saved ? "Use your saved tilt setting or hold your phone straight and recenter."
     : "Hold your phone in your normal driving position, then calibrate.");
 }
+let motionTimeout = 0;
 function stopMotion() {
+  clearTimeout(motionTimeout);
   motionAttempt++;
   window.ondeviceorientation = null;
   tilting = false;
@@ -301,13 +303,22 @@ async function enableTilt(recenter: boolean) {
       throw Error();
     if (attempt !== motionAttempt) return;
     let axis = "", zero = 0;
-    const timeout = window.setTimeout(() => {
-      if (attempt === motionAttempt && !tilting) unavailable();
-    }, 3500);
+    motionTimeout = window.setTimeout(unavailable, 3500);
+    // Keep listening through interruptions so recovery uses the same neutral.
+    function lostMotion() {
+      if (attempt !== motionAttempt) return;
+      tilt = 0;
+      tilting = false;
+      text("calibrate", "Retry tilt · touch active");
+      apply();
+      if (!split) sendControls();
+    }
     window.ondeviceorientation = (e) => {
       const key = neutralKey();
       const raw = key === "tilt:landscape" ? e.beta : e.gamma;
       if (raw === null || !Number.isFinite(raw)) return;
+      clearTimeout(motionTimeout);
+      motionTimeout = window.setTimeout(lostMotion, 3500);
       const angle = key === "tilt:landscape" && screen.orientation?.angle === 270 ? -raw : raw;
       if (axis !== key) {
         const saved = local.getItem(key);
@@ -316,7 +327,6 @@ async function enableTilt(recenter: boolean) {
         axis = key;
       }
       if (!tilting) {
-        clearTimeout(timeout);
         tilting = true;
         selectMode("Tilt");
         text("calibrate", "Recenter tilt");
