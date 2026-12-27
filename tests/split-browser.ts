@@ -28,6 +28,7 @@ try {
     await guest.fill("#code",await host.innerText("#invite"));
     await guest.click("#join button");
     if(lan) await host.click("#requests button");
+    await guest.click("#drive");
     await guest.click("#ready");
     await host.click("#start");
     await guest.waitForSelector("#pad");

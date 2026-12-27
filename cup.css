@@ -153,6 +153,10 @@ body:not(.tank) #pad > div {
   pointer-events: none;
   z-index: 1;
 }
+body:not(.tank) #pad > div:has(#tiltBar:not([hidden])) {
+  width: min(25vw, 130px);
+  height: 20px;
+}
 #tiltBar::after {
   content: '';
   position: absolute;

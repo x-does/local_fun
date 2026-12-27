@@ -17,6 +17,9 @@ try {
   await phone.tap("#gear");
   await phone.selectOption("#control", "Tilt");
   await phone.reload();
+  await phone.tap('#gear');
+  assert.equal(await phone.inputValue('#control'), 'Tilt');
+  await phone.click('#calibrate');
   await phone.waitForFunction(
     () => typeof window.ondeviceorientation === "function",
   );
@@ -33,7 +36,6 @@ try {
   assert.equal(await lean(35), "100%");
   await phone.waitForFunction(() => document.getElementById("tiltBar")!.hidden);
   assert.equal(await lean(40), "0%");
-  await phone.tap("#gear");
   await phone.evaluate(`
     window.answers = [];
     Object.defineProperty(DeviceOrientationEvent, 'requestPermission', {
@@ -63,6 +65,7 @@ try {
   await phone.tap("#create");
   await phone.fill("#bots", "7");
   await phone.tap("#setup .primary");
+  await phone.click("#drive");
   await phone.waitForSelector("#start");
   await phone.evaluate(() => {
     const roster = document.querySelector("#roster")!;

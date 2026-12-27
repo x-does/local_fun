@@ -129,20 +129,18 @@ try {
     );
     await p.goto(process.env.KART_URL || "http://127.0.0.1:13658/games/kart/");
     const lean = async degrees => p.evaluate(gamma=>window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{beta:35,gamma})),degrees);
-    if(tilt) {
-      await p.tap('#gear');
-      await p.selectOption('#control','Tilt');
-      await p.tap('#calibrate');
-      await p.waitForFunction(()=>typeof window.ondeviceorientation==='function');
-      await lean(0);
-      await p.tap('#settings .back');
-    }
     await p.click("#create");
     await p.check("#online");
     await p.locator("#track label").nth(track).click();
     await p.fill("#bots", "7");
     await p.fill("#laps", "3");
     await p.click("#setup .primary");
+    if (tilt) await p.selectOption('#steeringMode','Tilt');
+    await p.click('#drive');
+    if (tilt) {
+      await p.waitForFunction(()=>typeof window.ondeviceorientation==='function');
+      await lean(0);
+    }
     await p.click("#start");
     await p.waitForSelector("#stage");
     await p.waitForSelector("#pad");
@@ -160,7 +158,7 @@ try {
     );
     // CDP touchEnd clears all contacts. Deliver a single pointerup to the
     // game's handler before ending the physical emulation sequence.
-    if (track === 0) {
+    if (track === 0 && !tilt) {
       const steering = centers.ArrowLeft,
         drift = centers.Space;
       const send = (type, touchPoints) =>

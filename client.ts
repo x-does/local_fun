@@ -59,13 +59,10 @@ let net: Network,
   logged = false;
 const keys = new Set<string>(),
   touch = matchMedia("(pointer:coarse)").matches;
-const tilt = new TiltSteering();
-const tiltBar = $('tiltBar');
-let calibration = 0;
-function resetTilt() {
-  tilt.reset();
-  tiltBar.hidden = true;
-}
+const tilt = new TiltSteering(), tiltBar = $('tiltBar');
+let setupShown = false,
+  motionAttempt = 0,
+  tilting = false;
 const pref = [
   "name",
   "scale",
@@ -89,6 +86,10 @@ for (const id of pref) {
       prefKey,
       el.type === "checkbox" ? String(el.checked) : el.value,
     );
+    if (id === "control") {
+      stopMotion();
+      if (el.value === "Tilt" && !tank) void enableTilt(false);
+    }
     apply();
   };
 }
@@ -117,14 +118,10 @@ function apply() {
   show("sens", $("control").value === "Tilt");
   $("sens").parentElement!.hidden = $("control").value !== "Tilt";
   show("calibrate", $("control").value === "Tilt");
-  if ($('control').value !== 'Tilt') {
-    calibration++;
-    window.ondeviceorientation = null;
-    resetTilt();
-    text('calibrate','Enable & calibrate tilt');
-  }
   for (const b of document.querySelectorAll<HTMLElement>("[data-key]"))
     b.hidden =
+      (!tank && tilting && $("control").value === "Tilt" &&
+        (b.dataset.key === "ArrowLeft" || b.dataset.key === "ArrowRight")) ||
       (b.dataset.key === "ArrowUp" &&
         $("control").value !== "Manual" &&
         !tank) ||
@@ -259,68 +256,127 @@ function mix() {
     +$("fx").value / 100,
   );
 }
-let waitingSince = Infinity;
-function awaitTilt() {
-  resetTilt();
-  waitingSince = performance.now();
-  text('calibrate','Waiting for tilt · hold steady');
-}
-setInterval(() => {
-  mix();
-  if (!window.ondeviceorientation || document.hidden) return;
-  const now = performance.now();
-  if (!tiltBar.hidden && !tilt.fresh(now)) awaitTilt();
-  if (now - waitingSince > 2000) {
-    notice('Use touch or enable tilt in Settings');
-    waitingSince = Infinity;
-    text('calibrate', 'No tilt signal · retry or use touch');
-  }
-}, 50);
+setInterval(mix, 50);
 document.addEventListener("visibilitychange", () => {
   mix();
-  if(document.hidden) resetTilt();
-  else if (window.ondeviceorientation) awaitTilt();
+  if (window.ondeviceorientation) interruptMotion();
 });
 screen.orientation?.addEventListener('change', () => {
-  if (window.ondeviceorientation) awaitTilt();
+  if (window.ondeviceorientation) interruptMotion();
+  if (steering.open) steeringHelp();
 });
-async function calibrate(askPermission = true) {
-  const attempt = ++calibration;
+const steering = dialog("steering");
+$("steeringMode").innerHTML = $("control").innerHTML;
+function neutralKey() {
+  return innerWidth > innerHeight ? "tilt:landscape" : "tilt:portrait";
+}
+function offerSteering() {
+  if (!touch || tank || setupShown) return;
+  setupShown = true;
+  $("steeringMode").value = $("control").value;
+  steeringHelp();
+  steering.showModal();
+}
+function steeringHelp() {
+  const mode = $("steeringMode").value;
+  const saved = mode === "Tilt" && local.getItem(neutralKey()) !== null;
+  show("recenter", saved);
+  text("drive", mode === "Tilt" && !saved ? "Calibrate & continue" : "Continue");
+  text("steeringHelp", mode === "Manual" ? "Tap arrows to steer and hold Go to accelerate."
+    : mode === "Auto-go" ? "Tap arrows to steer. Acceleration is automatic."
+    : saved ? "Use your saved tilt setting or hold your phone straight and recenter."
+    : "Hold your phone in your normal driving position, then calibrate.");
+}
+let motionTimeout = 0;
+function interruptMotion() {
+  clearTimeout(motionTimeout);
+  tilt.reset();
+  tilting = false;
+  tiltBar.hidden = true;
+  text('calibrate','No tilt signal · retry or use touch');
+  apply();
+  if (!split) sendControls();
+}
+function stopMotion() {
+  clearTimeout(motionTimeout);
+  motionAttempt++;
+  window.ondeviceorientation = null;
+  tilting = false;
+  tilt.reset();
+  tiltBar.hidden = true;
+  text("calibrate", "Enable & calibrate tilt");
+}
+function selectMode(mode: string) {
+  $("control").value = mode;
+  local.setItem(tank ? 'pref:tanks:control' : 'pref:control', mode);
+  apply();
+}
+async function enableTilt(recenter: boolean) {
+  stopMotion();
+  apply();
+  const attempt = motionAttempt;
+  const status = steering.open ? "steeringHelp" : "calibrate";
+  text(status, "Hold steady…");
   try {
     const request = (DeviceOrientationEvent as any).requestPermission;
-    if (askPermission && request && (await request.call(DeviceOrientationEvent)) !== "granted")
+    if (request && (await request.call(DeviceOrientationEvent)) !== "granted")
       throw Error();
-    if (attempt !== calibration || $('control').value !== 'Tilt') return;
-    awaitTilt();
+    if (attempt !== motionAttempt) return;
+    let axis = "";
+    motionTimeout = window.setTimeout(unavailable, 3500);
     window.ondeviceorientation = (e) => {
-      if (document.hidden) return;
+      if (document.hidden || attempt !== motionAttempt) return;
+      const key = neutralKey();
+      const raw = key === "tilt:landscape" ? e.beta : e.gamma;
+      if (raw === null || !Number.isFinite(raw)) return;
+      clearTimeout(motionTimeout);
+      motionTimeout = window.setTimeout(interruptMotion, 500);
       const degrees = screen.orientation?.angle ?? window.orientation ?? 0;
-      const rotation = innerWidth > innerHeight ? (degrees===270 || degrees===-90 ? 270 : 90) : degrees===180 ? 180 : 0;
-      const turn=tilt.sample(performance.now(),e.gamma,e.beta,rotation,+$('sens').value);
-      if(turn===undefined) return;
-      if(tiltBar.hidden) {
-        waitingSince = Infinity;
-        tiltBar.hidden=false;
-        text('calibrate','Recenter · touch fallback available');
+      const rotation = key === 'tilt:landscape' ? (degrees===270 || degrees===-90 ? 270 : 90) : degrees===180 ? 180 : 0;
+      const now = performance.now();
+      if (axis !== key) {
+        const saved = local.getItem(key);
+        const sign = rotation === 270 || rotation === 180 ? -1 : 1;
+        const zero = (!axis && recenter) || saved === null ? raw * sign : Number(saved);
+        local.setItem(key, String(zero));
+        tilt.sample(now,zero*sign,zero*sign,rotation,+$('sens').value);
+        axis = key;
       }
+      const turn = tilt.sample(now,e.gamma,e.beta,rotation,+$('sens').value)!;
       tiltBar.style.setProperty('--lean',`${Math.round(turn*100)}%`);
-      // Send fresh tilt samples between polls, capped at the simulation rate.
-      if (!split && $("control").value === "Tilt" && performance.now() - lastSent >= 16)
-        sendControls();
+      if (!tilting) {
+        tilting = true;
+        tiltBar.hidden = false;
+        selectMode("Tilt");
+        text("calibrate", "Recenter tilt");
+        steering.close();
+      }
+      if (!split && performance.now() - lastSent >= 16) sendControls();
     };
   } catch {
-    if (attempt !== calibration) return;
-    window.ondeviceorientation = null;
-    resetTilt();
-    text("calibrate", "Tilt unavailable · use touch");
+    unavailable();
+  }
+  function unavailable() {
+    if (attempt !== motionAttempt) return;
+    stopMotion();
+    if (steering.open) text(status, "Tilt unavailable. Choose Auto-go or Manual.");
+    else text(status, "Tilt unavailable · use touch");
+    apply();
   }
 }
-click('calibrate', () => void calibrate());
-if (!tank && $('control').value === 'Tilt') {
-  // Resume already authorized sensors. Only request permission on a tap.
-  if (typeof DeviceOrientationEvent !== 'undefined') void calibrate(false);
-  else notice('Use touch or enable tilt in Settings');
-}
+$("steeringMode").onchange = () => {
+  stopMotion();
+  steeringHelp();
+};
+steering.oncancel = (e) => e.preventDefault();
+click("drive", () => {
+  if ($("steeringMode").value === "Tilt") return void enableTilt(false);
+  stopMotion();
+  selectMode($("steeringMode").value);
+  steering.close();
+});
+click("recenter", () => void enableTilt(true));
+click("calibrate", () => void enableTilt(true));
 window.onkeydown = (e) => {
   if (document.querySelector("dialog[open]") || !state) return;
   if (split && (e.code.startsWith("Arrow") || e.code === "Enter")) e.preventDefault();
@@ -491,7 +547,11 @@ if (!tank) $("quick").textContent = "Solo vs bots";
 tracks.forEach((name, i) => $("publicTrack").append(new Option(name, String(i))));
 function matchGrid(selection: { code?: string; track?: number } = {}) {
   publicLobby.close();
-  connect({ type: "match", ...selection });
+  // Public grids start on a server deadline, without a Ready button.
+  offerSteering();
+  const join = () => connect({ type: "match", ...selection });
+  if (steering.open) steering.addEventListener("close", join, { once: true });
+  else join();
 }
 click("autoJoin", () => matchGrid());
 click("openGrid", () => matchGrid({ track: +$("publicTrack").value }));
@@ -772,6 +832,7 @@ function event(m: any) {
       const drivers = people.filter((p) => p.play),
         bots = Math.min(8 - drivers.length, m.cfg.bots);
       const partner = people.find(p => p.localTo === net.id);
+      if (me?.play && !partner) offerSteering();
       show("splitSetup", !tank && owner && !!me?.play && !m.active);
       $("splitSetup").disabled = !partner && drivers.length >= 8;
       text("splitSetup", partner ? "Split · On" : "Split screen");
@@ -879,7 +940,9 @@ function event(m: any) {
       if (state?.done) resultActions();
       if (quick && owner) {
         quick = false;
-        queueMicrotask(() => net.send({ type: "start" }));
+        const start = () => net.send({ type: "start" });
+        if (steering.open) steering.addEventListener("close", start, { once: true });
+        else queueMicrotask(start);
       }
       break;
     }
