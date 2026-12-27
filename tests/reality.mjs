@@ -112,12 +112,17 @@ try {
       if (m.type() === "error" && /shader|WebGL/i.test(m.text()))
         errors.push(m.text());
     });
-    let state, peakTilt=0;
+    let state, peakTilt=0, driftSent=false, charged=false;
+    p.on('websocket', socket => socket.on('framesent', ({payload}) => {
+      const command=JSON.parse(String(payload));
+      if (state?.cars[0]?.s >= 58 && command.type==='input' && command.drift) driftSent=true;
+    }));
     p.on("websocket", (s) =>
       s.on("framereceived", ({ payload }) => {
         const m = JSON.parse(String(payload));
         if (m.type === "state") {
           state = m.state;
+          if (state.cars[0]?.charge>0) charged=true;
           if(tilt && state.cars[0]?.s>58) peakTilt=Math.max(peakTilt,state.cars[0].steering);
         }
       }),
@@ -194,7 +199,6 @@ try {
       await send("touchEnd", []);
     }
     let held = "",
-      charged = false,
       fired = false;
     async function press(keys) {
       const signature = keys.join(",");
@@ -217,6 +221,8 @@ try {
       while (!state || state.cars[0].s < s) {
         assert(Date.now() < until, "Timed out at " + state?.cars[0].s);
         const car = state?.cars[0];
+        // Keep the simulated phone level through the countdown and launch.
+        if (tilt && (!car || car.s < 12)) await lean(0);
         if (car && car.s >= 12) {
           const distance = car.s % 900;
           // Cross the lane under drift, then steer back to the center.
@@ -233,7 +239,6 @@ try {
           if (car.item && !fired && !drift) keys.push("KeyE");
           if (car.firing) fired = true;
           await press(keys);
-          if (car.charge > 0) charged = true;
         }
         await p.waitForTimeout(40);
       }
@@ -266,10 +271,20 @@ try {
       await p.screenshot({path:dir+'/drift-'+track+'.png'});
     }
     await reach(140);
-    assert(charged, "Steering and drift did not register");
+    assert(driftSent, 'Drift touch did not produce an input command');
+    assert(charged, `Drift command sent but no charge detected on circuit ${track}`);
     console.log("Turn", track, "lateral position", state.cars[0].x.toFixed(2));
     await p.screenshot({ path: dir + "/turn-" + track + ".png" });
     if (lap) {
+      // Optional captures are separate from benchmark runs to avoid readback stalls.
+      if (process.env.FRAMING && tilt) {
+        const checkpoints = [[[399, 'exit']], [[498, 'exit']], [[555, 'exit'], [702, 'bend']],
+          [[192, 'crest'], [570, 'exit']], [[396, 'exit']], [[789, 'exit']]];
+        for (const [at, name] of checkpoints[track]) {
+          await reach(at);
+          await p.screenshot({path:`${dir}/${name}-${track}.png`});
+        }
+      }
       await reach(900);
       console.log('Lap distance',state.cars[0].s.toFixed(1));
     }
@@ -318,6 +333,9 @@ try {
       await p.waitForTimeout(500);
       assert(Math.abs(state.cars[0].steering)<.15,'stale tilt did not return to neutral');
       await steer(-35);
+      await p.waitForTimeout(100);
+      assert(Math.abs(state.cars[0].steering)<.15,'first recovered sample must center');
+      await steer(-65);
       await p.waitForTimeout(250);
       assert(state.cars[0].steering<-.5,'landscape steering did not recover');
     }

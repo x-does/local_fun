@@ -1,5 +1,11 @@
 # Portrait steering and chase view
 
+## Camera and control recheck
+
+Add `FRAMING=1` to the full-lap command below for additional screenshots. These runs include readback stalls and are separate from the timing comparison at `dff4a3a`. The camera now eases below the portal lip until the trailing eye clears the roof. Check the car, road and guide at each exit: [Quay](exit-0.webp), [Ember](exit-1.webp), [Glass](exit-2.webp), [Relay](exit-3.webp), [Tidal](exit-4.webp), [Aurora](exit-5.webp). Also check the [Glass bend](bend-2.webp) and [Relay crest](crest-3.webp).
+
+The updated replay sends neutral samples through launch, checks the outbound drift command separately from charge in race snapshots and verifies neutral on the first sample after signal loss. The following sample must steer from the new center. The touch test exercises out-of-order permission responses and a rotation without subsequent readings.
+
 ## Full-lap follow-up
 
 Run `KART_URL=http://127.0.0.1:13726/games/kart/ TILT=1 FULL_LAP=1 node tests/reality.mjs /tmp/opencode/lap` on a disposable guest server. One 900 m lap per circuit, seven bots, Chromium 158, 390 × 844 CSS pixels. All six ended at 585 × 1266 rendering resolution. After timing, the harness rotates, checks right steering from landscape beta, waits for stale input to neutralize, then checks left steering on recovery. Physical sensor cadence and WebKit remain untested.

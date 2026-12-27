@@ -21,7 +21,7 @@ import {
   trackFeature,
   landmark,
 } from "./models.ts";
-import { Resolution, ChaseSwing, followerOpacity, frameBend } from "./presentation.ts";
+import { Resolution, ChaseSwing, followerOpacity, frameBend, portraitLift } from "./presentation.ts";
 import { TireTrails } from './tire-trails.ts';
 import { Motion } from "./motion.ts";
 import { World } from "./worlds.ts";
@@ -888,7 +888,7 @@ export class View {
       cam.position.set(
         back.x,
         (side || finish ? 5 : this.motion ? 7.5 : 7.3) +
-          portrait * 1.95 +
+          portrait * portraitLift(c.s, t) +
           back.y + airborne * 0.75 + 2*sweep,
         back.z,
       );

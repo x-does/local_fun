@@ -32,8 +32,23 @@ try {
   assert.equal(await lean(5), "0%");
   assert.equal(await lean(35), "100%");
   await phone.waitForFunction(() => document.getElementById("tiltBar")!.hidden);
-  assert.equal(await lean(5), "0%");
+  assert.equal(await lean(40), "0%");
   await phone.tap("#gear");
+  await phone.evaluate(`
+    window.answers = [];
+    Object.defineProperty(DeviceOrientationEvent, 'requestPermission', {
+      configurable: true, value: () => new Promise(resolve => answers.push(resolve))
+    });
+  `);
+  await phone.click('#calibrate');
+  await phone.click('#calibrate');
+  await phone.evaluate(`answers[1]('granted')`);
+  assert.equal(await lean(0), '0%');
+  await phone.evaluate(`answers[0]('denied')`);
+  assert.equal(await lean(35), '100%');
+  await phone.evaluate(() => screen.orientation.dispatchEvent(new Event('change')));
+  await phone.waitForFunction(() => document.getElementById('calibrate')!.textContent!.includes('No tilt signal'));
+  assert.equal(await lean(35), '0%');
   await phone.evaluate(() =>
     Object.defineProperty(DeviceOrientationEvent, "requestPermission", {
       configurable: true,

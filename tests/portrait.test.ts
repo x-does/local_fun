@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { pose, settings, start, driftReady, driftGold } from "../game.ts";
-import { frameBend } from "../presentation.ts";
+import { frameBend, portraitLift } from "../presentation.ts";
+import { circuits, length, tunnelLength } from '../game.ts';
 import { TiltSteering } from "../tilt.ts";
 import { TireTrails } from "../tire-trails.ts";
 import { vehicle } from "../models.ts";
@@ -20,8 +21,21 @@ test("tilt rejects tremor and nulls, preserves full lock and centers on rotation
   const wrapped = wheel.sample(8, -85, 40, 0, 3)!;
   assert(wrapped > 0 && wrapped < 0.6);
   assert.equal(wheel.read(510), 0);
+  assert.equal(wheel.sample(511, 35, 40, 0, 3), 0);
+  assert.equal(wheel.sample(512, 10, 40, 0, 3), -1);
   wheel.reset();
   assert.equal(wheel.sample(520, 25, 40, 0, 3), 0);
+});
+
+test('portrait camera clears every tunnel from approach through trailing eye exit', () => {
+  circuits.forEach(({tunnel}, track) => {
+    for (const lap of [0,1,2]) {
+      const start = lap * length + tunnel;
+      assert.equal(portraitLift(start - 45, track), 1.95);
+      for (let s = start; s <= start + tunnelLength + 20; s++)
+        assert.equal(portraitLift(s, track), 0);
+    }
+  });
 });
 
 test("portrait bend framing preserves camera distance and elevation across all circuits", () => {

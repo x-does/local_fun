@@ -1,4 +1,13 @@
-import { clamp, pose } from "./game.ts";
+import { circuits, clamp, length, pose, tunnelLength } from "./game.ts";
+
+// The portal lip sits at 8.81 m. Keep the extra portrait lift outside
+// the tunnel until the trailing eye (up to 17.7 m behind) is clear.
+export function portraitLift(s: number, track: number) {
+  const at = ((s % length) + length) % length - circuits[track].tunnel;
+  const outside = Math.max(-at, at - tunnelLength - 24);
+  const u = clamp((outside - 4) / 36, 0, 1);
+  return 1.95 * u * u * (3 - 2 * u);
+}
 
 // Orbit both anchors around the driver. This keeps the car's screen position
 // stable and the horizon level while revealing an approaching bend.

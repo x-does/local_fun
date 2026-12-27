@@ -24,7 +24,7 @@ export class TiltSteering {
     const axis = rotation % 180 ? beta : gamma;
     if (axis === null || !Number.isFinite(axis)) return;
     const angle = axis * (rotation === 270 || rotation === 180 ? -1 : 1);
-    if (this.orientation !== rotation) {
+    if (this.orientation !== rotation || !this.fresh(now)) {
       this.orientation = rotation;
       this.center = angle;
     }

@@ -61,6 +61,7 @@ const keys = new Set<string>(),
   touch = matchMedia("(pointer:coarse)").matches;
 const tilt = new TiltSteering();
 const tiltBar = $('tiltBar');
+let calibration = 0;
 function resetTilt() {
   tilt.reset();
   tiltBar.hidden = true;
@@ -117,6 +118,7 @@ function apply() {
   $("sens").parentElement!.hidden = $("control").value !== "Tilt";
   show("calibrate", $("control").value === "Tilt");
   if ($('control').value !== 'Tilt') {
+    calibration++;
     window.ondeviceorientation = null;
     resetTilt();
     text('calibrate','Enable & calibrate tilt');
@@ -258,13 +260,18 @@ function mix() {
   );
 }
 let waitingSince = Infinity;
+function awaitTilt() {
+  resetTilt();
+  waitingSince = performance.now();
+  text('calibrate','Waiting for tilt · hold steady');
+}
 setInterval(() => {
   mix();
   if (!window.ondeviceorientation || document.hidden) return;
   const now = performance.now();
-  if ((!tiltBar.hidden && !tilt.fresh(now)) || now - waitingSince > 2000) {
-    tiltBar.hidden = true;
-    if (waitingSince !== Infinity) notice('Use touch or enable tilt in Settings');
+  if (!tiltBar.hidden && !tilt.fresh(now)) awaitTilt();
+  if (now - waitingSince > 2000) {
+    notice('Use touch or enable tilt in Settings');
     waitingSince = Infinity;
     text('calibrate', 'No tilt signal · retry or use touch');
   }
@@ -272,17 +279,19 @@ setInterval(() => {
 document.addEventListener("visibilitychange", () => {
   mix();
   if(document.hidden) resetTilt();
+  else if (window.ondeviceorientation) awaitTilt();
 });
-screen.orientation?.addEventListener('change',resetTilt);
+screen.orientation?.addEventListener('change', () => {
+  if (window.ondeviceorientation) awaitTilt();
+});
 async function calibrate(askPermission = true) {
+  const attempt = ++calibration;
   try {
     const request = (DeviceOrientationEvent as any).requestPermission;
     if (askPermission && request && (await request.call(DeviceOrientationEvent)) !== "granted")
       throw Error();
-    if ($('control').value !== 'Tilt') return;
-    resetTilt();
-    waitingSince = performance.now();
-    text('calibrate','Waiting for tilt · hold steady');
+    if (attempt !== calibration || $('control').value !== 'Tilt') return;
+    awaitTilt();
     window.ondeviceorientation = (e) => {
       if (document.hidden) return;
       const degrees = screen.orientation?.angle ?? window.orientation ?? 0;
@@ -300,6 +309,7 @@ async function calibrate(askPermission = true) {
         sendControls();
     };
   } catch {
+    if (attempt !== calibration) return;
     window.ondeviceorientation = null;
     resetTilt();
     text("calibrate", "Tilt unavailable · use touch");
