@@ -1,6 +1,7 @@
 import * as T from "three";
 import { harbor, water } from "./harbor.ts";
-import { Waterfront } from "./waterfront.ts";
+import { detailed, Waterfront } from "./waterfront.ts";
+import type { sportsCar } from "./sports-car.ts";
 import { DriveGuide } from "./drive-guide.ts";
 import {
   asphalt,
@@ -104,6 +105,7 @@ export class View {
   private guide?: DriveGuide;
   private world?: World;
   private waterfront?: Waterfront;
+  private closeCars = new Map<string, Set<number>>();
   private mirror?: T.WebGLRenderTarget;
   private sunlight?: T.DirectionalLight;
   private mirrorCamera = new T.PerspectiveCamera();
@@ -626,7 +628,7 @@ export class View {
         r.setScissor(x,y,vw,vh);
         this.map=other ? document.querySelector<HTMLCanvasElement>("#secondMap")! : primaryMap;
         this.lastMap=lastMap;
-        this.renderDriver(now,other ? second : id);
+        this.renderDriver(now,other ? second : id,vh);
       }
     } finally {
       this.map=primaryMap;
@@ -634,7 +636,7 @@ export class View {
       r.setViewport(0,0,width,height);
     }
   }
-  private renderDriver(now:number,id:string) {
+  private renderDriver(now:number,id:string,viewportHeight=this.canvas.height) {
     const {renderer:r,cam,g}=this, tank=g.cfg.game === "tanks", w=innerWidth,h=innerHeight;
     const me = g.cars.findIndex((c) => c.id === id),
       t = g.cfg.track;
@@ -830,6 +832,19 @@ export class View {
       this.sectorLanes[1].visible = lane === 1;
     }
     this.sky?.position.copy(cam.position);
+    if (!tank) {
+      let close = this.closeCars.get(id);
+      if (!close) this.closeCars.set(id, close = new Set());
+      const focalLength = .5 * viewportHeight * cam.projectionMatrix.elements[5];
+      for (const [i, car] of this.cars.entries()) {
+        const body = car.children[0] as ReturnType<typeof sportsCar>;
+        const pixels = 2.08 * focalLength / Math.max(.1, car.position.distanceTo(cam.position));
+        const high = i === this.focus || detailed(pixels, 40, close.has(i));
+        if (high) close.add(i);
+        else close.delete(i);
+        body.geometry = high ? body.near : body.far;
+      }
+    }
     this.world?.update(this.motion ? 0 : (g.t+180)/60);
     this.effects?.render(g);
     this.sun?.render(g, this.focus, this.cars);
@@ -842,7 +857,7 @@ export class View {
       this.sunlight.shadow.needsUpdate=true;
       this.waterfront.dirty=false;
     }
-    this.waterfront?.prepare(cam, this.canvas.width < innerWidth * .9, !!this.sunlight?.shadow.needsUpdate);
+    this.waterfront?.prepare(cam, this.canvas.width < innerWidth * .9, !!this.sunlight?.shadow.needsUpdate, viewportHeight, id);
     if(this.sea){
       const u=this.sea.material.uniforms;
       u.reflected.value=false;
@@ -1011,6 +1026,13 @@ export class View {
     this.sky?.material.map?.dispose();
     const materials = new Set<T.Material>();
     const geometries = new Set<T.BufferGeometry>();
+    if (this.g.cfg.game !== 'tanks') {
+      for (const car of this.cars) {
+        const body = car.children[0] as ReturnType<typeof sportsCar>;
+        geometries.add(body.near);
+        geometries.add(body.far);
+      }
+    }
     this.scene.traverse((o) => {
       if (o instanceof T.Sprite) {
         o.material.map?.dispose();

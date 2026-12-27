@@ -31,14 +31,18 @@ test("chase swing is frame-rate independent and snaps after warps or pauses", ()
 });
 
 test("all indexed coupe triangles address finite normals and paint", () => {
-  for (const design of [0, 364, 728]) {
-    const { geometry: g } = sportsCar("#ffffff", design);
+  for (let design = 0; design < 729; design++) {
+    const { geometry: g, far } = sportsCar("#ffffff", design);
     const n = g.attributes.position.count;
     assert.equal(g.attributes.color.count, n);
     assert.equal(g.attributes.normal.count, n);
     assert(g.attributes.normal.array.every(Number.isFinite));
     assert(g.index && g.index.count % 3 === 0 && g.index.count > n);
     assert(g.index.array.every((i) => i < n));
+    assert.equal(far.attributes.position, g.attributes.position);
+    assert.equal(far.attributes.color, g.attributes.color);
+    assert(far.index && far.index.count <= 4500 && far.index.count % 3 === 0);
+    assert(far.index.array.every((i) => i < n));
   }
 });
 

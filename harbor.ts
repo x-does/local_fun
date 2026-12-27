@@ -3,6 +3,7 @@ import { besideBore, coasts } from "./coast.ts";
 import { length, point, pose } from "./game.ts";
 import { bake, box } from "./models.ts";
 import { bays, inBay, piers } from "./waterfront.ts";
+import { granite, faces } from "./assets/shore.ts";
 
 const waterline = -1.05;
 
@@ -228,7 +229,9 @@ export function harbor(track: number): T.Group {
   const clear = (x: number, z: number, r: number) =>
     !path.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r);
   const transform = new T.Object3D();
-  const rock = new T.IcosahedronGeometry(1, 1);
+  const rock = new T.BufferGeometry();
+  rock.setAttribute('position', new T.Float32BufferAttribute(faces.flatMap(i => granite[i]), 3));
+  rock.computeVertexNormals();
   // Blend hard facets into worn edges and darken the base where stones meet.
   const normals = rock.attributes.normal,
     points = rock.attributes.position;
@@ -240,7 +243,6 @@ export function harbor(track: number): T.Group {
       .normalize();
     normals.setXYZ(i, n.x, n.y, n.z);
     const grain = Math.sin(points.getX(i)*27+points.getZ(i)*13+points.getY(i)*7);
-    points.setY(i,points.getY(i)*(.87+grain*.14));
     const v = 0.62 + 0.36 * points.getY(i)+.11*grain;
     tint.push(v, v, v);
   }
@@ -256,10 +258,10 @@ export function harbor(track: number): T.Group {
       const distance = (side === 1 ? 15 : 23) + random() * 0.95 + 0.45;
       const p = pose(s, side * distance, track);
       transform.position.set(p.x, -0.12 - random() * 0.42, p.z);
-      transform.rotation.set(random(), p.a + random() * 0.45, random() * 0.35);
+      transform.rotation.set(random() * .8 - .4, p.a + random() * Math.PI, random() * .72 - .36);
       transform.scale.set(
         0.55 + random() * 0.42,
-        0.43 + random() * 0.47,
+        0.4 + random() * 0.62 + .18 * Math.sin(s * .53),
         0.73 + random() * 0.86,
       );
       transform.updateMatrix();

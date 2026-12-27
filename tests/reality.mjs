@@ -22,6 +22,22 @@ try {
       isMobile: true,
       recordVideo: track === 0 ? { dir, size: viewport } : undefined,
     });
+    if (process.env.MESH_STATS) await p.addInitScript(() => {
+      const gl = WebGL2RenderingContext.prototype;
+      const draw = gl.drawElementsInstanced;
+      const totals = new Map();
+      window.meshStats = totals;
+      gl.drawElementsInstanced = function(mode, count, type, offset, instances) {
+        if (mode === this.TRIANGLES && instances) {
+          const key = count / 3;
+          const record = totals.get(key) || {draws:0, instances:0};
+          record.draws++;
+          record.instances += instances;
+          totals.set(key, record);
+        }
+        return draw.call(this, mode, count, type, offset, instances);
+      };
+    });
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("console", (m) => {
       if (m.type() === "error" && /shader|WebGL/i.test(m.text()))
@@ -140,7 +156,7 @@ try {
         await p.waitForTimeout(40);
       }
     }
-    if (measure) {
+    if (measure || process.env.MESH_STATS) {
       await p.evaluate(() => {
         window.framesMs = [];
         let last;
@@ -152,6 +168,10 @@ try {
       });
     }
     await reach(1);
+    if (process.env.MESH_STATS) await p.evaluate(() => {
+      window.meshStats.clear();
+      window.framesMs.length = 0;
+    });
     assert.equal(state.cfg.track, track);
     assert.equal(state.cars.length, 8);
     await p.screenshot({ path: dir + "/grid-" + track + ".png" });
@@ -159,6 +179,16 @@ try {
     assert(charged, "Steering and drift did not register");
     console.log("Turn", track, "lateral position", state.cars[0].x.toFixed(2));
     await p.screenshot({ path: dir + "/turn-" + track + ".png" });
+    if (process.env.MESH_STATS) console.log(await p.evaluate(() => ({
+      frames: framesMs.length,
+      medianFPS: 1000 / framesMs.sort((a,b)=>a-b)[Math.floor(framesMs.length*.5)],
+      p95: framesMs[Math.floor(framesMs.length*.95)],
+      worst: framesMs.at(-1),
+      over50: framesMs.filter(t=>t>50).length,
+      meshes: Object.fromEntries(window.meshStats),
+      requests: performance.getEntriesByType('resource').filter(r=>r.name.endsWith('.bin'))
+        .map(r=>[r.name.split('/').pop(),r.encodedBodySize,Math.round(r.duration)]),
+    })));
     if (measure) {
       for (const s of [140, 900, 1800, 2670]) {
         await reach(s);

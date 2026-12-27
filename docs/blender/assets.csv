@@ -1,14 +1,14 @@
 id,phase,scope,baseline,deliverables,fit_and_acceptance,status
-coupe,1,All races,sports-car.ts,Silver shell; glass roof; interior; lights; mirrors; wheel assemblies; brakes,Match existing bounds and wheelbase; ground pivot; inspect rear at race size,planned
+coupe,1,All races,sports-car.ts,Silver shell; glass roof; interior; lights; mirrors; wheel assemblies; brakes,Match existing bounds and wheelbase; ground pivot; inspect rear at race size,canopy and rival LOD integrated
 garage,1,All races,designs.ts,Paint masks; wings; stripe sets; helmet; visor; headgear,Preserve six three-way choices and rival visibility,planned
-pickup,1,Moonlit Quay,assets/parking.py,Graphite pickup; bed; tires; mirrors; trim,Maximum XYZ 2.2 x 2.0 x 5.35 m; +Z nose,upgrade
-van,1,Moonlit Quay,assets/parking.py,Off-white van; doors; handles; seals; wheels,Maximum XYZ 2.2 x 2.2 x 5.35 m; +Z nose,upgrade
-trailer,1,Moonlit Quay,assets/parking.py,Boat trailer; hitch; rollers; lamps; fenders,Maximum XYZ 2.2 x 1.5 x 5.35 m; +Z tow end,upgrade
-palm,1,Coastal circuits,assets/palms.py,Tapered trunks; dry bases; wind-shaped crowns; multiple variants,Maximum XYZ 8 x 11.1 x 8 m; rooted base; check foliage shimmer,upgrade
-scrub,1,Coastal circuits,assets/palms.py,Grass; native bushes; flowers; bare patches,Maximum XYZ 3.1 x 1.4 x 1.6 m; ground pivot,upgrade
-marina,1,Moonlit Quay,assets/marina.py,Clubhouse; awnings; windows; pier; rails; pilings; furniture; moored boats,Maximum XYZ 40 x 20 x 22 m; deck 1.5 m; pilings below water; front +Z,upgrade
+pickup,1,Moonlit Quay,assets/parking.py,Graphite pickup; bed; tires; mirrors; trim,Maximum XYZ 2.2 x 2.0 x 5.35 m; +Z nose,far LOD integrated
+van,1,Moonlit Quay,assets/parking.py,Off-white van; doors; handles; seals; wheels,Maximum XYZ 2.2 x 2.2 x 5.35 m; +Z nose,far LOD integrated
+trailer,1,Moonlit Quay,assets/parking.py,Boat trailer; hitch; rollers; lamps; fenders,Maximum XYZ 2.2 x 1.5 x 5.35 m; +Z tow end,far LOD integrated
+palm,1,Coastal circuits,assets/palms.py,Tapered trunks; dry bases; wind-shaped crowns; multiple variants,Maximum XYZ 8 x 11.1 x 8 m; rooted base; check foliage shimmer,far LOD integrated
+scrub,1,Coastal circuits,assets/palms.py,Grass; native bushes; flowers; bare patches,Maximum XYZ 3.1 x 1.4 x 1.6 m; ground pivot,far LOD integrated
+marina,1,Moonlit Quay,assets/marina.py,Clubhouse; awnings; windows; pier; rails; pilings; furniture; moored boats,Maximum XYZ 40 x 20 x 22 m; deck 1.5 m; pilings below water; front +Z,far LOD integrated
 boat,1,Coastal circuits,harbor.ts,Sailboat hull variants; mast; rigging; cabin; fenders; cleats,Waterline pivot; match current approximately 9.7 m hull length; check reflections,planned
-shore,1,Coastal circuits,harbor.ts,Rock clusters; riprap; retaining wall; wet edge; curb; drainage,Fit curved bands and varying water depth; no obvious tiling,planned
+shore,1,Coastal circuits,harbor.ts,Rock clusters; riprap; retaining wall; wet edge; curb; drainage,Fit curved bands and varying water depth; no obvious tiling,granite integrated
 street,1,Coastal circuits,harbor.ts,Lamps; bollards; benches; parking stops; path edging,Preserve parking and shortcut clearance; test shadows,planned
 wheel,2,Moonlit Quay,worlds.ts,Observation wheel; gondolas; bracing; supports; deck; piles,Separate rotating hub and stationary foundation; no unsupported deck,planned
 lighthouse,2,Moonlit Quay,worlds.ts,Rock island; lantern room; rail; lighthouse; keeper shed,Check contact with water and distant silhouette,planned

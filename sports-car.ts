@@ -1,37 +1,7 @@
 import * as T from "three";
 import { helmets, paints, parts, visors } from "./designs.ts";
 
-// Longitudinal stations of the coupe, in metres from the rear towards the nose.
-// Each cross section gives half-width, shoulder height and crown height.
-const stations = [
-  [-2, 0.79, 0.84, 0.93],
-  [-1.96, 0.91, 0.91, 0.98],
-  [-1.85, 0.99, 0.95, 1],
-  [-1.68, 1.02, 0.97, 1.02],
-  [-1.56, 1.03, 0.965, 1.04],
-  [-1.42, 1.04, 0.96, 1.11],
-  [-1.27, 1.04, 0.95, 1.21],
-  [-1.1, 1.03, 0.94, 1.31],
-  [-0.94, 1.01, 0.93, 1.39],
-  [-0.82, 1, 0.92, 1.435],
-  [-0.72, 0.99, 0.91, 1.46],
-  [-0.55, 0.98, 0.9, 1.48],
-  [-0.35, 0.97, 0.89, 1.49],
-  [0.03, 0.96, 0.88, 1.48],
-  [0.23, 0.96, 0.87, 1.45],
-  [0.43, 0.97, 0.86, 1.39],
-  [0.76, 0.99, 0.85, 1.17],
-  [0.84, 1, 0.85, 1.11],
-  [0.96, 1, 0.85, 1.02],
-  [1.1, 1, 0.85, 0.94],
-  [1.27, 1, 0.85, 0.9],
-  [1.44, 0.99, 0.84, 0.88],
-  [1.61, 0.98, 0.82, 0.85],
-  [1.73, 0.96, 0.79, 0.82],
-  [1.89, 0.91, 0.73, 0.76],
-  [1.98, 0.8, 0.68, 0.71],
-  [2.02, 0.62, 0.62, 0.66],
-];
+import { stations } from "./assets/canopy.ts";
 
 type Vertex = [number, number, number, T.Color];
 
@@ -53,12 +23,28 @@ export function sportsCar(paint: string, design?: number) {
     alloy = new T.Color("#535f70");
   const glass = new T.Color("#162036").lerp(new T.Color(visors[visor]), 0.055);
   const stripe = new T.Color(helmets[helmet]);
-  const skyTint = new T.Color("#dbe6ff");
+  const smoked = glass.clone().lerp(new T.Color("#52677b"), 0.38);
   const positions: number[] = [],
     colors: number[] = [],
-    indices: number[] = [];
-  function panel(rows: Vertex[][]) {
+    indices: number[] = [],
+    distant: number[] = [];
+  // Both levels share positions, normals, paint and the material. The second
+  // index list skips narrow strips and subpixel trim for distant rivals.
+  function panel(rows: Vertex[][], step = 1, columns?: number[]) {
     const stride = rows[0].length;
+    const start = positions.length / 3;
+    if (step) {
+      const cols = columns ?? rows[0].map((_, i) => i);
+      for (let i = 0; i < rows.length - 1; i += step) {
+        const a = start + i * stride,
+          b = start + Math.min(i + step, rows.length - 1) * stride;
+        for (let j = 1; j < cols.length; j++) {
+          const l = cols[j - 1],
+            r = cols[j];
+          distant.push(a + l, a + r, b + r, a + l, b + r, b + l);
+        }
+      }
+    }
     rows.forEach((row, i) =>
       row.forEach(([x, y, z, color], j) => {
         const k = positions.length / 3;
@@ -74,13 +60,24 @@ export function sportsCar(paint: string, design?: number) {
     const shell: Vertex[][] = [],
       windows: Vertex[][] = [],
       roof: Vertex[][] = [];
-    for (const [z, w, belt, crown] of stations) {
+    for (const [
+      z,
+      w,
+      belt,
+      crown,
+      sillX,
+      railX,
+      lip,
+      seal,
+      edge,
+      center,
+    ] of stations) {
       const x = w * sign;
       const gap = Math.abs(Math.abs(z) - 1.27);
       const arch = gap > 0.42 ? 0.17 : 0.37 + Math.sqrt(0.42 ** 2 - gap ** 2);
       const rise = crown - belt;
-      const sill = x * (0.88 - rise * 0.04);
-      const rail = x * (0.79 - rise * 0.28);
+      const sill = sign * sillX;
+      const rail = sign * railX;
       shell.push([
         [x * 0.74, 0.17, z, trim],
         [x * 0.955, arch, z, trim],
@@ -105,26 +102,18 @@ export function sportsCar(paint: string, design?: number) {
         [rail, belt + rise * 0.91, z, glazed ? trim : base],
       ]);
       const panoramic = z >= -1.56 && z <= 1.1;
-      // Bend a bright horizon and a softer cloud bank across the curved glass.
-      // Leave the troughs dark for the view shader's moving sky reflection.
-      const reflection = (u: number) => {
-        const t = z + 0.09 * u * u;
-        return glass.clone().lerp(skyTint,
-          0.62 * Math.exp(-(((t - 0.26) / 0.21) ** 2)) +
-          0.23 * Math.exp(-(((t + 0.88) / 0.25) ** 2)));
-      };
       roof.push([
         [rail, belt + rise * 0.91, z, highlight],
-        [rail * 0.94, belt + rise * 0.96, z, glint],
-        [rail * 0.89, crown - 0.021, z, panoramic ? trim : base],
-        [rail * 0.84, crown - 0.016, z, panoramic ? reflection(1) : enamel],
-        [rail * 0.49, crown - 0.005, z, panoramic ? reflection(0.58) : highlight],
-        [0, crown, z, panoramic ? reflection(0) : base],
+        [rail * 0.94, lip, z, glint],
+        [rail * 0.89, seal, z, panoramic ? trim : base],
+        [rail * 0.84, edge, z, panoramic ? glass : enamel],
+        [rail * 0.49, center, z, panoramic ? smoked : highlight],
+        [0, crown, z, panoramic ? smoked : base],
       ]);
     }
-    panel(shell);
-    panel(windows);
-    panel(roof);
+    panel(shell, 2, [0, 1, 4, 6, 7]);
+    panel(windows, 2, [0, 2, 3]);
+    panel(roof, 2, [0, 1, 3, 5]);
     // Close the end faces with rolled edges and a contrasting lower diffuser.
     for (const row of [0, stations.length - 1]) {
       const [z] = stations[row];
@@ -165,6 +154,8 @@ export function sportsCar(paint: string, design?: number) {
         Array.from({ length: 25 }, (_, j) =>
           rings.map(([x, r, color]) => rim((j * Math.PI) / 12, x, r, color)),
         ),
+        3,
+        [0, 2, 4, 6, 10],
       );
       for (let j = 0; j < 8; j++) {
         const a = (j * Math.PI) / 4;
@@ -173,6 +164,7 @@ export function sportsCar(paint: string, design?: number) {
             rim(a + d * 2, 1.016, 0.045, alloy),
             rim(a + d + 0.2, 1.016, 0.26, metal),
           ]),
+          0,
         );
       }
     }
@@ -182,6 +174,7 @@ export function sportsCar(paint: string, design?: number) {
         [sign * 0.973, 0.74 + d, -0.57, alloy],
         [sign * 0.966, 0.74 + d, -0.36, trim],
       ]),
+      0,
     );
     panel(
       [0, 0.08].map((d) => [
@@ -202,6 +195,8 @@ export function sportsCar(paint: string, design?: number) {
           [sign * 0.99, 0.973, 0.75, enamel],
         ];
       }),
+      3,
+      [0, 2, 4],
     );
     const led = new T.Color("#ff1832").multiplyScalar(3);
     const white = new T.Color("#e5faff").multiplyScalar(2);
@@ -250,13 +245,15 @@ export function sportsCar(paint: string, design?: number) {
       [0.55, -2.025, enamel],
       [0.68, -2.005, shade],
     ];
-    panel(bumper.map(([y, z, color]) => [
-      [0, y, y < 0.46 ? z : -2.002, color],
-      [sign * 0.27, y, y < 0.46 ? z : -2.002, color],
-      [sign * 0.62, y, z, y === 0.225 ? glint : color],
-      [sign * 0.78, y + 0.025, z + 0.004, color],
-      [sign * 0.94, y + 0.075, z + 0.105, y < 0.34 ? trim : base],
-    ]));
+    panel(
+      bumper.map(([y, z, color]) => [
+        [0, y, y < 0.46 ? z : -2.002, color],
+        [sign * 0.27, y, y < 0.46 ? z : -2.002, color],
+        [sign * 0.62, y, z, y === 0.225 ? glint : color],
+        [sign * 0.78, y + 0.025, z + 0.004, color],
+        [sign * 0.94, y + 0.075, z + 0.105, y < 0.34 ? trim : base],
+      ]),
+    );
     // Integrated ducktail. The outer profile follows the garage wing setting.
     panel(
       [0, 0.052].map((d) => [
@@ -316,7 +313,25 @@ export function sportsCar(paint: string, design?: number) {
   const geometry = new T.BufferGeometry();
   geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(indices);
+  // The wheel hubs and mirror tips close to points. Drop the collapsed half
+  // of each terminating quad before uploading either index buffer.
+  function compact(list: number[]) {
+    const tri = new T.Triangle();
+    let write = 0;
+    for (let i = 0; i < list.length; i += 3) {
+      const a = list[i],
+        b = list[i + 1],
+        c = list[i + 2];
+      tri.setFromAttributeAndIndices(geometry.attributes.position, a, b, c);
+      if (tri.getArea() < 1e-9) continue;
+      list[write++] = a;
+      list[write++] = b;
+      list[write++] = c;
+    }
+    list.length = write;
+    return list;
+  }
+  geometry.setIndex(compact(indices));
   geometry.computeVertexNormals();
   const material = new T.MeshPhongMaterial({
     vertexColors: true,
@@ -325,5 +340,9 @@ export function sportsCar(paint: string, design?: number) {
     shininess: 54,
   });
   material.forceSinglePass = true;
-  return new T.Mesh(geometry, material);
+  const far = new T.BufferGeometry();
+  for (const [name, attribute] of Object.entries(geometry.attributes))
+    far.setAttribute(name, attribute);
+  far.setIndex(compact(distant));
+  return Object.assign(new T.Mesh(geometry, material), { near: geometry, far });
 }

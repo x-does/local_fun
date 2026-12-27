@@ -1,5 +1,7 @@
 # Blender production brief · Local Fun
 
+**First playable pass:** [Moonlit Quay captures, Blender sources and measured costs](reviews/quay/README.md). The register marks partial work separately from completed groups.
+
 ## Start here in a new Blender thread
 
 > Take over this PR's head in an isolated worktree. Read this brief, the [asset register](assets.csv), [project instructions](../../AGENTS.md), [playbook](../T3.md), [contribution rules](../../CONTRIBUTING.md) and [race evidence](../reality/README.md). Build original, high-resolution Blender masters and optimized in-game versions for the full asset register. Start with the Moonlit Quay scene below. Run Blender, export, integrate, drive the game and compare captures before proceeding through the remaining tracks. Keep a reproducible source for every mesh. Update the register and this PR as you go. Preserve gameplay and customization. Do not merge or deploy to production.

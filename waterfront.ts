@@ -25,33 +25,45 @@ export function unpackScenery(data: ArrayBuffer) {
     new T.BufferAttribute(new Float32Array(data, 8 + 12 * n, n * 3), 3),
   );
   const rgb = new Uint8Array(data, 8 + 24 * n, n * 3);
-  const linear = Float32Array.from(rgb, (v) => srgb[v]);
-  g.setAttribute("color", new T.BufferAttribute(linear, 3));
+  // Normalized linear RGB16 preserves dark tones and halves the color stream.
+  const linear = Uint16Array.from(rgb, (v) => srgb[v]);
+  g.setAttribute("color", new T.BufferAttribute(linear, 3, true));
   g.setIndex(new T.BufferAttribute(new Uint16Array(data, offset, count), 1));
   g.computeBoundingSphere();
   return g;
 }
 
-const srgb = Float32Array.from(
-  { length: 256 },
-  (_, i) => new T.Color(i / 255, 0, 0).convertSRGBToLinear().r,
+const srgb = Uint16Array.from({ length: 256 }, (_, i) =>
+  Math.round(65535 * new T.Color(i / 255, 0, 0).convertSRGBToLinear().r),
 );
 export const piers = [65, 189, 365, 569, 819];
 export const bays = [8, 105, 163, 322, 522, 764];
 export const inBay = (s: number, track: number) =>
   track === 0 && bays.some((start) => s >= start - 2 && s <= start + 31);
 
+// Projected bounding diameter in drawing-buffer pixels. Leave a dead band
+// on either side of the transition when the camera or resolution oscillates.
+export function detailed(pixels: number, threshold: number, previous: boolean) {
+  return pixels >= threshold * (previous ? 0.86 : 1.08);
+}
+
+type Batch = {
+  near?: T.InstancedMesh;
+  far?: T.InstancedMesh;
+  threshold: number;
+  requestNear?: () => void;
+  instances: { matrix: T.Matrix4; bounds: T.Sphere; close: Set<string> }[];
+};
+
 // Compact the visible transforms per split camera. A single sphere around the
 // whole circuit would submit every leaf and every parked wheel on every frame.
 export class Waterfront extends T.Group {
-  dirty=false;
-  private batches: {
-    mesh: T.InstancedMesh;
-    instances: { matrix: T.Matrix4; bounds: T.Sphere }[];
-  }[] = [];
+  dirty = false;
+  private batches: Batch[] = [];
   private controller = new AbortController();
   private frustum = new T.Frustum();
   private projection = new T.Matrix4();
+  private eyeSpace = new T.Vector3();
   constructor(track: number) {
     super();
     const path = Array.from({ length: length / 3 }, (_, i) =>
@@ -133,14 +145,28 @@ export class Waterfront extends T.Group {
       }
     }
     for (const [name, matrices] of placements) {
-      const url = new URL(`./assets/${name}.bin`, import.meta.url);
-      const { signal } = this.controller;
-      fetch(url, { signal })
-        .then((res) => {
-          if (!res.ok) throw new Error(`Missing scenery: ${name}`);
-          return res.arrayBuffer();
-        })
-        .then((data) => {
+      const batch: Batch = {
+        threshold:
+          name === "marina"
+            ? 206
+            : name === "palm"
+              ? 92
+              : name === "scrub"
+                ? 29
+                : 47,
+        instances: [],
+      };
+      this.batches.push(batch);
+      const load = async (level: "near" | "far") => {
+        const { signal } = this.controller;
+        const file = level === "near" ? name : `${name}-far`;
+        try {
+          const res = await fetch(
+            new URL(`./assets/${file}.bin`, import.meta.url),
+            { signal },
+          );
+          if (!res.ok) throw new Error(`Missing scenery: ${file}`);
+          const data = await res.arrayBuffer();
           if (signal.aborted) return;
           const g = unpackScenery(data);
           const mesh = new T.InstancedMesh(
@@ -152,24 +178,43 @@ export class Waterfront extends T.Group {
             matrices.length,
           );
           mesh.frustumCulled = false;
-          mesh.castShadow=true;
-          mesh.receiveShadow=true;
-          this.dirty=true;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          this.dirty = true;
           if (name === "marina") mesh.layers.enable(1);
           mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-          const instances = matrices.map((matrix) => ({
-            matrix,
-            bounds: g.boundingSphere!.clone().applyMatrix4(matrix),
-          }));
-          this.batches.push({ mesh, instances });
+          mesh.count = 0;
+          batch[level] = mesh;
+          if (!batch.instances.length) {
+            batch.instances = matrices.map((matrix) => ({
+              matrix,
+              close: new Set<string>(),
+              bounds: g.boundingSphere!.clone().applyMatrix4(matrix),
+            }));
+          } else {
+            for (const { bounds, matrix } of batch.instances)
+              bounds.union(g.boundingSphere!.clone().applyMatrix4(matrix));
+          }
           this.add(mesh);
-        })
-        .catch((e) => {
+        } catch (e) {
           if (!signal.aborted) console.warn(e);
-        });
+          if (!signal.aborted && level === "far") batch.requestNear?.();
+        }
+      };
+      batch.requestNear = () => {
+        batch.requestNear = undefined;
+        void load("near");
+      };
+      void load("far");
     }
   }
-  prepare(camera: T.Camera, reduced: boolean, bake=false) {
+  prepare(
+    camera: T.Camera,
+    reduced: boolean,
+    bake: boolean,
+    height: number,
+    seat: string,
+  ) {
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(
       this.projection.multiplyMatrices(
@@ -177,18 +222,32 @@ export class Waterfront extends T.Group {
         camera.matrixWorldInverse,
       ),
     );
-    for (const { mesh, instances } of this.batches) {
-      mesh.count = 0;
-      for (const { matrix, bounds } of instances) {
-        if (
-          !bake && (!this.frustum.intersectsSphere(bounds) ||
-          bounds.center.distanceToSquared(camera.position) >
-            (reduced ? 110 : 220) ** 2)
-        )
-          continue;
+    const projection = height * camera.projectionMatrix.elements[5];
+    for (const batch of this.batches) {
+      const { near, far, instances, threshold } = batch;
+      if (near) near.count = 0;
+      if (far) far.count = 0;
+      for (const { matrix, bounds, close } of instances) {
+        const distance = bounds.center.distanceTo(camera.position);
+        const visible =
+          distance <= (reduced ? 110 : 220) &&
+          this.frustum.intersectsSphere(bounds);
+        if (!bake && !visible) continue;
+        // Off-axis objects near the edge of a wide phone view project larger
+        // than their radial distance suggests. Use camera-space depth here.
+        const depth = -this.eyeSpace
+          .copy(bounds.center)
+          .applyMatrix4(camera.matrixWorldInverse).z;
+        const pixels = (projection * bounds.radius) / Math.max(0.01, depth);
+        if (visible && pixels >= 0.8 * threshold) batch.requestNear?.();
+        const high = visible && detailed(pixels, threshold, close.has(seat));
+        if (high) close.add(seat);
+        else close.delete(seat);
+        const mesh = (high ? near : far) ?? far ?? near!;
         mesh.setMatrixAt(mesh.count++, matrix);
       }
-      mesh.instanceMatrix.needsUpdate = true;
+      if (near?.count) near.instanceMatrix.needsUpdate = true;
+      if (far?.count) far.instanceMatrix.needsUpdate = true;
     }
   }
   cancel() {

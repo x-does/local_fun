@@ -218,13 +218,13 @@ def sloop(x, direction, stripe, height):
             post(x+u, z+side*1.35, .44, 1.11, .13, ivory)
 
 
-def export():
+def export(name='marina', center=True):
     # Centre the full footprint, including the boats, without moving sea level.
     depths = [p.z for p in points]
-    offset = (min(depths)+max(depths))/2
+    offset = (min(depths)+max(depths))/2 if center else 0
     for p in points:
         p.z -= offset
-    mesh = bpy.data.meshes.new('Marina')
+    mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(points, [], faces)
     assert not mesh.validate()
     mesh.polygons.foreach_set('use_smooth', smooth)
@@ -270,12 +270,17 @@ def export():
         colors.extend(shade(p, Vector(normal), color))
     data = pack('<II', len(vertices), len(indices))+positions+normals+colors
     data += bytes(-len(data) % 4)+pack(f'<{len(indices)}H', *indices)
-    Path(__file__).with_suffix('.bin').write_bytes(data)
-    print(len(vertices), 'vertices,', len(indices)//3, 'triangles,', len(data), 'bytes')
+    Path(__file__).with_name(name+'.bin').write_bytes(data)
+    print(name, len(vertices), 'vertices,', len(indices)//3, 'triangles,', len(data), 'bytes')
+    points.clear()
+    faces.clear()
+    paints.clear()
+    smooth.clear()
 
 
-pier()
-clubhouse()
-sloop(-10, 1, teal, 12.9)
-sloop(10, -1, red, 10.8)
-export()
+if __name__ == '__main__':
+    pier()
+    clubhouse()
+    sloop(-10, 1, teal, 12.9)
+    sloop(10, -1, red, 10.8)
+    export()
