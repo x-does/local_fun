@@ -4,6 +4,7 @@ import { colors } from "./game.ts";
 import { helmets, paints, parts, visors } from "./designs.ts";
 import { sportsCar } from "./sports-car.ts";
 import workshop from "./assets/workshop.json";
+import { mount, physicalBatch, surfaceBytes, type Finish } from './finishes.ts';
 
 // Combine Blender's material batches in one indexed mesh, tinting the
 // livery in linear space. Positions in the export are integer millimetres.
@@ -125,14 +126,36 @@ export function model(
 }
 export const block = new T.BoxGeometry();
 // Bake the little painted parts into one draw call per driver.
-export function bake(group: T.Group) {
+export function bake(group: T.Group, physical = false) {
   const parts = group.children.map((child) => {
     const mesh = child as T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>;
     mesh.updateMatrix();
     const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrix);
-    const count = geometry.getAttribute("position").count,
+    // Components and Three primitives have different UV layouts. These
+    // batches only consume vertex data, so discard unused UVs before merging.
+    geometry.deleteAttribute('uv');
+    const {position, normal} = geometry.attributes;
+    const count = position.count,
       colors = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) mesh.material.color.toArray(colors, 3 * i);
+    const finish: Finish = mesh.userData.finish ?? 'enamel';
+    const packed = physical ? new Uint8Array(count*2) : undefined;
+    const seed = mesh.position.x*1.17 + mesh.position.z*4.11 + mesh.position.y*.86;
+    const variation = .982+.018*Math.sin(seed);
+    const color = mesh.material.color;
+    for (let i = 0; i < count; i++) {
+      const y = position.getY(i), up = normal.getY(i);
+      const grain = Math.sin(position.getX(i)*8.71+position.getZ(i)*3.47+y*9.13+seed);
+      const exposed = finish === 'alloy' || finish === 'steel' || finish === 'cedar';
+      const wear = exposed && up > .12 && up < .96 ? .42+.21*grain : 0;
+      const dirt = finish === 'glass' || finish === 'lens' ? 0 :
+        Math.max(0,-up)*.38 + .47*(1-T.MathUtils.smoothstep(y,-.15,.85));
+      const value = variation*(1+.013*grain-.24*dirt+.075*wear);
+      colors[3*i] = color.r*value;
+      colors[3*i+1] = color.g*value*(1-.025*dirt);
+      colors[3*i+2] = color.b*value*(1-.07*dirt);
+      if (packed) packed.set(surfaceBytes(finish,grain,dirt,wear),2*i);
+    }
+    if (packed) geometry.setAttribute('finish',new T.BufferAttribute(packed,2,true));
     geometry.setAttribute("color", new T.BufferAttribute(colors, 3));
     mesh.material.dispose();
     if (mesh.geometry !== block) mesh.geometry.dispose();
@@ -142,7 +165,7 @@ export function bake(group: T.Group) {
   group.add(
     new T.Mesh(
       mergeGeometries(parts),
-      new T.MeshLambertMaterial({ vertexColors: true }),
+      physical ? physicalBatch() : new T.MeshLambertMaterial({ vertexColors: true }),
     ),
   );
   parts.forEach((p) => p.dispose());
@@ -156,8 +179,10 @@ export function box(
   x: number,
   y: number,
   z: number,
+  finish: Finish = 'enamel',
 ) {
   const mesh = new T.Mesh(block, new T.MeshLambertMaterial({ color }));
+  mesh.userData.finish = finish;
   mesh.scale.set(w, h, d);
   mesh.position.set(x, y, z);
   parent.add(mesh);
@@ -255,6 +280,7 @@ export function trackFeature(kind: "portal" | "cannon" | "exit") {
   const edge = portal ? "#207aaa" : "#d75c30";
   box(prop, "#211c3a", 4.65, 0.26, 6, 0, 0.08, 0);
   for (const x of [-2, 2]) {
+    for (const z of [-2.32,2.32]) mount(prop,'gateFoot','#3d515e',x,.26,z);
     box(prop, edge, 0.42, 0.45, 5.6, x, 0.23, 0);
     box(prop, glow, 0.23, 0.13, 5.6, x, 0.51, 0);
   }
@@ -269,7 +295,8 @@ export function trackFeature(kind: "portal" | "cannon" | "exit") {
       const a = (i * Math.PI) / 12;
       const x = Math.sin(a) * radius,
         y = 2.18 + Math.cos(a) * radius;
-      box(prop, "#46545d", .59, 0.25, 0.42, x, y, 0).rotation.z = -a;
+      box(prop, "#46545d", .59, 0.25, 0.42, x, y, 0,'steel').rotation.z = -a;
+      if (i%6===0) mount(prop,'clamp','#779297',x,y,0).rotation.z=-a;
       box(
         prop,
         i % 3 === 0 ? "#fff5cf" : glow,
@@ -283,6 +310,7 @@ export function trackFeature(kind: "portal" | "cannon" | "exit") {
     }
   } else {
     for (const x of [-1.95, 1.95]) {
+      for (const z of [-.8,1.35]) mount(prop,'valve','#9d7960',x,1.39,z).scale.setScalar(.78);
       box(prop, "#5d3543", 0.61, 2.35, 3.1, x, 1.1, 0.25).rotation.x = -0.15;
       box(prop, glow, 0.43, 0.19, 3.4, x, 2.3, 0.4).rotation.x = -0.15;
     }
@@ -291,7 +319,7 @@ export function trackFeature(kind: "portal" | "cannon" | "exit") {
         box(prop, glow, 1.35, 0.06, 0.25, dir * 0.52, 0.24, z).rotation.y =
           dir * 0.67;
   }
-  bake(prop);
+  bake(prop,true);
   return prop;
 }
 
@@ -312,8 +340,9 @@ export function landmark(track: number) {
         box(prop, "#ffe49a", 0.25, 5, 0.25, x, 16.9, sign * 2).rotation.x =
           sign * 1.04;
       }
-      box(prop, "#322343", 2.3, 2.1, 3, x, 13.4, 4);
-      box(prop, "#64e6ff", 2.4, 0.85, 3.1, x, 13.6, 4);
+      mount(prop,'craneCab','#455665',x,13.4,4);
+      box(prop, "#73bbce", 2.49, 0.85, 3.19, x, 13.6, 4,'glass');
+      for (const z of [-3,1,7,10]) box(prop,'#745535',1.45,.24,.31,x,15.77,z,'steel');
       box(prop, "#342336", 0.2, 7, 0.2, x, 11.6, 13);
       box(prop, "#ffe393", 1.8, 0.55, 1.2, x, 8, 13);
     }
@@ -345,6 +374,7 @@ export function landmark(track: number) {
       );
       crystal.rotation.set(Math.sin(a) * 0.17, a, Math.cos(a) * 0.23);
       prop.add(crystal);
+      mount(prop,'bearing','#575674',crystal.position.x,.48,crystal.position.z).scale.set(2.4,1.2,2);
       const halo = new T.Mesh(
         new T.TorusGeometry(2.6, 0.085, 5, 16),
         new T.MeshLambertMaterial({ color: "#fff4b1" }),

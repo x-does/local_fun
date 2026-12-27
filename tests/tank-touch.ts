@@ -23,8 +23,8 @@ try {
       nodes.filter(node => {
         const r = node.getBoundingClientRect();
         return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === node;
-      }).map(node => node.textContent));
-    assert.deepEqual(buttons, ["❮", "❯", "Back", "Go", "Fire"]);
+      }).map(node => node.getAttribute('aria-label') || node.textContent?.trim()));
+    assert.deepEqual(buttons, ["Steer left", "Steer right", "Back", "Go", "Fire"]);
     const score = await page.locator("#speed").boundingBox();
     assert(score && (width < height || score.x + score.width < width / 2 - 20));
   }

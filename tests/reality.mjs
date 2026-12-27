@@ -15,7 +15,7 @@ try {
   for (const track of (process.env.TRACKS || "0,1,2,3,4,5")
     .split(",")
     .map(Number)) {
-    const viewport = { width: 844, height: 390 };
+    const viewport = process.env.SMALL ? {width:667,height:375} : { width: 844, height: 390 };
     const p = await browser.newPage({
       viewport,
       hasTouch: true,
@@ -23,18 +23,64 @@ try {
       recordVideo: track === 0 ? { dir, size: viewport } : undefined,
     });
     if (process.env.MESH_STATS) await p.addInitScript(() => {
+      // GPU queries are optional (privacy settings and software adapters).
+      // Sample every eighth frame and read asynchronously to avoid stalls.
+      window.gpuMs = [];
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(...args) {
+        const ctx = get.apply(this,args);
+        if (args[0]==='webgl2' && !window.gpuContext && ctx) {
+          const ext = ctx.getExtension('EXT_disjoint_timer_query_webgl2');
+          if (ext) window.gpuContext = {ctx,ext};
+        }
+        return ctx;
+      };
+      const raf = window.requestAnimationFrame.bind(window);
+      let pending, frame=0, last=-1, drew=false;
       const gl = WebGL2RenderingContext.prototype;
+      const elements = gl.drawElements;
+      gl.drawElements = function(...args) {
+        if (this===window.gpuContext?.ctx) drew=true;
+        return elements.apply(this,args);
+      };
+      window.requestAnimationFrame = fn => raf(t=>{
+        if (!window.gpuContext || last===t) return fn(t);
+        const {ctx,ext} = window.gpuContext;
+        if (pending && ctx.getQueryParameter(pending,ctx.QUERY_RESULT_AVAILABLE)) {
+          if (!ctx.getParameter(ext.GPU_DISJOINT_EXT)) window.gpuMs.push(ctx.getQueryParameter(pending,ctx.QUERY_RESULT)/1e6);
+          ctx.deleteQuery(pending);
+          pending=undefined;
+        }
+        if (pending) return fn(t);
+        if (frame%8) { last=t; frame++; return fn(t); }
+        drew=false;
+        pending=ctx.createQuery();
+        ctx.beginQuery(ext.TIME_ELAPSED_EXT,pending);
+        try { return fn(t); } finally {
+          ctx.endQuery(ext.TIME_ELAPSED_EXT);
+          if (drew) { last=t; frame++; }
+          else { ctx.deleteQuery(pending); pending=undefined; }
+        }
+      });
       const draw = gl.drawElementsInstanced;
       const totals = new Map();
       window.meshStats = totals;
-      gl.drawElementsInstanced = function(mode, count, type, offset, instances) {
-        if (mode === this.TRIANGLES && instances) {
+      function recordDraw(mode,count,instances) {
+        if (mode === gl.TRIANGLES && instances) {
           const key = count / 3;
           const record = totals.get(key) || {draws:0, instances:0};
           record.draws++;
           record.instances += instances;
           totals.set(key, record);
         }
+      }
+      const arrays=gl.drawArraysInstanced;
+      gl.drawArraysInstanced = function(mode,first,count,instances) {
+        recordDraw(mode,count,instances);
+        return arrays.call(this,mode,first,count,instances);
+      };
+      gl.drawElementsInstanced = function(mode, count, type, offset, instances) {
+        recordDraw(mode,count,instances);
         return draw.call(this, mode, count, type, offset, instances);
       };
     });
@@ -170,6 +216,7 @@ try {
     await reach(1);
     if (process.env.MESH_STATS) await p.evaluate(() => {
       window.meshStats.clear();
+      window.gpuMs.length = 0;
       window.framesMs.length = 0;
     });
     assert.equal(state.cfg.track, track);
@@ -181,6 +228,8 @@ try {
     await p.screenshot({ path: dir + "/turn-" + track + ".png" });
     if (process.env.MESH_STATS) console.log(await p.evaluate(() => ({
       frames: framesMs.length,
+      gpuSamples: gpuMs.length,
+      gpuMedianMs: gpuMs.sort((a,b)=>a-b)[Math.floor(gpuMs.length*.5)],
       medianFPS: 1000 / framesMs.sort((a,b)=>a-b)[Math.floor(framesMs.length*.5)],
       p95: framesMs[Math.floor(framesMs.length*.95)],
       worst: framesMs.at(-1),
@@ -208,7 +257,7 @@ try {
     }
     await press([]);
     if (measure) assert(fired, "Item button did not register");
-    await p.setViewportSize({ width: 390, height: 844 });
+    await p.setViewportSize({ width: viewport.height, height: viewport.width });
     await p.waitForTimeout(500);
     await p.screenshot({ path: dir + "/portrait-" + track + ".png" });
     await p.close();

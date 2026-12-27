@@ -2,12 +2,13 @@ import * as T from "three";
 import { helmets, paints, parts, visors } from "./designs.ts";
 
 import { stations } from "./assets/canopy.ts";
+import { componentGeometry, physicalBatch, surfaceBytes, type Finish, type Component } from './finishes.ts';
 
 type Vertex = [number, number, number, T.Color];
 
 // The tyres, glazing, paint and lamps share a single indexed draw. Varying
 // vertex colours carry sky reflections and recess shading even on low detail.
-export function sportsCar(paint: string, design?: number) {
+export function sportsCar(paint: string, design?: number, showroom=false) {
   const [body, wing, pattern, helmet, visor, gear] = parts(design ?? 0);
   const base = new T.Color(design === undefined ? paint : paints[body]);
   // Lift neutral factory paint to pearl silver. Garage colours keep their hue.
@@ -24,13 +25,16 @@ export function sportsCar(paint: string, design?: number) {
   const glass = new T.Color("#162036").lerp(new T.Color(visors[visor]), 0.055);
   const stripe = new T.Color(helmets[helmet]);
   const smoked = glass.clone().lerp(new T.Color("#52677b"), 0.38);
+  const finishes: number[] = [];
+  const surfaces = new Map<T.Color, Finish>([[trim,'rubber'],[rubber,'rubber'],[metal,'alloy'],[alloy,'steel'],[glass,'glass'],[smoked,'glass']]);
+  const glazing: number[] = [];
   const positions: number[] = [],
     colors: number[] = [],
     indices: number[] = [],
     distant: number[] = [];
   // Both levels share positions, normals, paint and the material. The second
   // index list skips narrow strips and subpixel trim for distant rivals.
-  function panel(rows: Vertex[][], step = 1, columns?: number[]) {
+  function panel(rows: Vertex[][], step = 1, columns?: number[], window=false) {
     const stride = rows[0].length;
     const start = positions.length / 3;
     if (step) {
@@ -49,9 +53,17 @@ export function sportsCar(paint: string, design?: number) {
       row.forEach(([x, y, z, color], j) => {
         const k = positions.length / 3;
         positions.push(x, y, z);
-        colors.push(color.r, color.g, color.b);
-        if (i && j)
-          indices.push(k - stride - 1, k - stride, k, k - stride - 1, k, k - 1);
+        const finish = surfaces.get(color) ?? 'enamel';
+        const dirt = Math.max(0,1-y/.55)*(.58+.23*Math.cos(z*5)) +
+          (finish==='enamel' && Math.abs(x)>.89 && y<.7 ? .17 : 0);
+        const grain = Math.sin(z*12.7+y*17.3+x*23.8);
+        finishes.push(...surfaceBytes(finish,grain*.45,dirt,color===glint?.25:0));
+        colors.push(color.r*(1-.18*dirt),color.g*(1-.22*dirt),color.b*(1-.27*dirt));
+        if (i && j) {
+          const pane = showroom && window && (color===glass || color===smoked || color===alloy) &&
+            surfaces.get(rows[i-1][j][3])===finish;
+          (pane ? glazing : indices).push(k - stride - 1, k - stride, k, k - stride - 1, k, k - 1);
+        }
       }),
     );
   }
@@ -112,8 +124,8 @@ export function sportsCar(paint: string, design?: number) {
       ]);
     }
     panel(shell, 2, [0, 1, 4, 6, 7]);
-    panel(windows, 2, [0, 2, 3]);
-    panel(roof, 2, [0, 1, 3, 5]);
+    panel(windows, 2, [0, 2, 3],true);
+    panel(roof, 2, [0, 1, 3, 5],true);
     // Close the end faces with rolled edges and a contrasting lower diffuser.
     for (const row of [0, stations.length - 1]) {
       const [z] = stations[row];
@@ -139,8 +151,8 @@ export function sportsCar(paint: string, design?: number) {
         [1.013, 0.282, trim],
         [1.014, 0.276, metal],
         [1.015, 0.253, alloy],
-        [1, 0.245, trim],
-        [1, 0.055, trim],
+        [0.964, 0.245, alloy],
+        [0.964, 0.055, alloy],
         [1.018, 0.05, metal],
         [1.018, 0, alloy],
       ];
@@ -200,6 +212,8 @@ export function sportsCar(paint: string, design?: number) {
     );
     const led = new T.Color("#ff1832").multiplyScalar(3);
     const white = new T.Color("#e5faff").multiplyScalar(2);
+    surfaces.set(led,'lens');
+    surfaces.set(white,'lens');
     panel(
       [0, 0.105].map((d) => [
         [0, 0.69 + d, -2.004, trim],
@@ -310,9 +324,37 @@ export function sportsCar(paint: string, design?: number) {
         [x + d, 1.46, -0.43, trim],
       ]),
     );
+  // Keep the solid hardware in the existing near draw. Interior is only
+  // submitted where the player can look through the showroom glazing.
+  function hardware(name: Component, x:number,y:number,z:number, tint:string, finish: Finish) {
+    const part=componentGeometry(name);
+    const p=part.attributes.position, first=positions.length/3, color=new T.Color(tint);
+    for(let i=0;i<p.count;i++) {
+      positions.push(x+p.getX(i),y+p.getY(i),z+p.getZ(i));
+      colors.push(color.r,color.g,color.b);
+      finishes.push(...surfaceBytes(finish,0,0,0));
+    }
+    for(const i of part.index!.array) indices.push(first+i);
+    part.dispose();
+  }
+  hardware('splitter',0,.192,1.81,'#272b30','rubber');
+  for(const s of [-1,1]) {
+    for(const axle of [-1.27,1.27]) hardware('caliper',s*.988,.397,axle-.169,'#bd4128','enamel');
+    if(showroom) {
+      hardware('seat',s*.39,0,-.045,'#272c31','leather');
+      hardware('headrest',s*.39,1.22,-.32,'#35383a','leather');
+      hardware('visor',s*.36,1.251,.47,'#363d46','rubber');
+    }
+  }
+  if(showroom) {
+    panel([[-1,1].map(s=>[s*.81,.82,.39,trim] as Vertex),[-1,1].map(s=>[s*.81,.96,.91,alloy] as Vertex)],0);
+    panel([[-1,1].map(s=>[s*.81,.51,-1.23,trim] as Vertex),[-1,1].map(s=>[s*.81,.51,.91,trim] as Vertex)],0);
+    panel(Array.from({length:25},(_,i)=>[.139,.165].map(r=>[-.39+Math.cos(i*Math.PI/12)*r,.945+Math.sin(i*Math.PI/12)*r,.36,trim] as Vertex)),0);
+  }
   const geometry = new T.BufferGeometry();
   geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('finish',new T.Uint8BufferAttribute(finishes,2,true));
   // The wheel hubs and mirror tips close to points. Drop the collapsed half
   // of each terminating quad before uploading either index buffer.
   function compact(list: number[]) {
@@ -333,16 +375,21 @@ export function sportsCar(paint: string, design?: number) {
   }
   geometry.setIndex(compact(indices));
   geometry.computeVertexNormals();
-  const material = new T.MeshPhongMaterial({
-    vertexColors: true,
-    side: T.DoubleSide,
-    specular: 0x8792a3,
-    shininess: 54,
-  });
+  const material = physicalBatch(T.DoubleSide);
   material.forceSinglePass = true;
   const far = new T.BufferGeometry();
   for (const [name, attribute] of Object.entries(geometry.attributes))
     far.setAttribute(name, attribute);
   far.setIndex(compact(distant));
-  return Object.assign(new T.Mesh(geometry, material), { near: geometry, far });
+  const coupe = Object.assign(new T.Mesh(geometry, material), { near: geometry, far });
+  if (showroom) {
+    const panes = new T.BufferGeometry();
+    panes.setAttribute('position',geometry.attributes.position);
+    panes.setIndex(compact(glazing));
+    panes.computeVertexNormals();
+    const tint = new T.MeshStandardMaterial({color:smoked,transparent:true,opacity:.49,roughness:.14,side:T.DoubleSide,depthWrite:false});
+    tint.forceSinglePass=true;
+    coupe.add(new T.Mesh(panes,tint));
+  }
+  return coupe;
 }

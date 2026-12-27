@@ -52,13 +52,14 @@ type Batch = {
   far?: T.InstancedMesh;
   threshold: number;
   requestNear?: () => void;
-  instances: { matrix: T.Matrix4; bounds: T.Sphere; close: Set<string> }[];
+  instances: { matrix: T.Matrix4; bounds: T.Sphere; close: Set<string>; tint: T.Color }[];
 };
 
 // Compact the visible transforms per split camera. A single sphere around the
 // whole circuit would submit every leaf and every parked wheel on every frame.
 export class Waterfront extends T.Group {
   dirty = false;
+  readonly reflectionSites: T.Vector4[] = [];
   private batches: Batch[] = [];
   private controller = new AbortController();
   private frustum = new T.Frustum();
@@ -145,6 +146,17 @@ export class Waterfront extends T.Group {
       }
     }
     for (const [name, matrices] of placements) {
+      const plant = name==='palm' || name==='scrub';
+      for (const [i,m] of matrices.entries()) {
+        if(plant) {
+          const spread = 1+.17*Math.sin(i*37.41);
+          m.scale(new T.Vector3(spread,1+.062*Math.cos(i*25.1),1/spread));
+        }
+        if(name==='palm' || name==='marina') {
+          const p=new T.Vector3().setFromMatrixPosition(m);
+          this.reflectionSites.push(new T.Vector4(p.x,p.y+(plant?8:6),p.z,plant?3.5:9));
+        }
+      }
       const batch: Batch = {
         threshold:
           name === "marina"
@@ -186,8 +198,10 @@ export class Waterfront extends T.Group {
           mesh.count = 0;
           batch[level] = mesh;
           if (!batch.instances.length) {
-            batch.instances = matrices.map((matrix) => ({
+            batch.instances = matrices.map((matrix,i) => ({
               matrix,
+              tint: new T.Color().setRGB(1+.085*Math.sin(13*i),1+.072*Math.cos(4*i),1+.09*Math.sin(i*7.73))
+                .multiplyScalar(plant ? .93+.13*Math.cos(i*41.7) : .955+.055*Math.sin(i*19.1)),
               close: new Set<string>(),
               bounds: g.boundingSphere!.clone().applyMatrix4(matrix),
             }));
@@ -227,7 +241,7 @@ export class Waterfront extends T.Group {
       const { near, far, instances, threshold } = batch;
       if (near) near.count = 0;
       if (far) far.count = 0;
-      for (const { matrix, bounds, close } of instances) {
+      for (const { matrix, bounds, close, tint } of instances) {
         const distance = bounds.center.distanceTo(camera.position);
         const visible =
           distance <= (reduced ? 110 : 220) &&
@@ -244,10 +258,13 @@ export class Waterfront extends T.Group {
         if (high) close.add(seat);
         else close.delete(seat);
         const mesh = (high ? near : far) ?? far ?? near!;
+        mesh.setColorAt(mesh.count,tint);
         mesh.setMatrixAt(mesh.count++, matrix);
       }
-      if (near?.count) near.instanceMatrix.needsUpdate = true;
-      if (far?.count) far.instanceMatrix.needsUpdate = true;
+      for(const mesh of [near,far]) if (mesh?.count) {
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.instanceColor!.needsUpdate = true;
+      }
     }
   }
   cancel() {

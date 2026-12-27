@@ -2,6 +2,7 @@ import * as T from "three";
 import { besideBore, coasts } from "./coast.ts";
 import { length, point, pose, relayMark } from "./game.ts";
 import { bake, box } from "./models.ts";
+import { mount, type Component, type Finish } from './finishes.ts';
 import { polarLane, sectors } from "./sectors.ts";
 
 // One level wharf per site. Shorten it on the inside of a bend, testing the
@@ -25,8 +26,16 @@ function wharf(group: T.Group, track: number, index: number, at: number, side: n
   const steel = "#394650", shadow = "#202c36", concrete = "#a0998c", salt = "#e4dfd1";
   const trim = ["#b66459", "#398c8b", "#946749"][track-3];
   function part(color: string, w: number, h: number, d: number, x: number, y: number, z = 0, pitch = 0, roll = 0) {
-    const mesh = box(group, color, w,h,d, p.x+x*c+z*s, p.y+y, p.z-x*s+z*c);
+    const finish: Finish = color===steel || color===shadow ? 'steel' : color===concrete ? 'stone' :
+      ['#416975','#789da6','#668091','#70909d','#739fa7','#b3c9c7'].includes(color) ? 'glass' :
+      track===5 && [trim,'#845741','#654839'].includes(color) ? 'cedar' : 'enamel';
+    const mesh = box(group, color, w,h,d, p.x+x*c+z*s, p.y+y, p.z-x*s+z*c,finish);
     mesh.rotation.set(pitch,a,roll,"YXZ");
+  }
+  function component(name:Component, color:string, x:number,y:number,z=0) {
+    const mesh = mount(group,name,color,p.x+x*c+z*s,p.y+y,p.z-x*s+z*c);
+    mesh.rotation.y=a;
+    return mesh;
   }
   const depth = span*2;
   const bridge = track === 3 && index < 4;
@@ -38,6 +47,7 @@ function wharf(group: T.Group, track: number, index: number, at: number, side: n
     part("#454e52", 5,1.8,3, 0,-p.y-1.6,z);
     part(concrete, 6.4,.65,2.6, 0,-1.15,z);
     part(shadow, 5,.28,2.3, 0,-.7,z);
+    for (const sign of [-1,1]) component('bearing',steel,sign*2.35,-.73,z);
   }
   part(steel,6.6,.64,depth, 0,-.55);
   part(concrete,7.8,.32,depth, 0,-.16);
@@ -79,12 +89,12 @@ function wharf(group: T.Group, track: number, index: number, at: number, side: n
       for (let k=0; k<6; k++) {
         const run = (span-1)*(.33+.13*k), rise = top*(.58+.077*k)-.45;
         part("#ded7c9",.115,Math.hypot(run,rise),.115, 0,.45+rise/2,sign*run/2,-sign*Math.atan2(run,rise));
-        part(steel,.52,.65,.62, 0,.325,sign*run);
+        component('anchor',steel,0,.33,sign*run).scale.set(1.12,2.1,1.4);
       }
     }
     part(steel,.68,top*.47,1.34, 0,top*.775);
-    part(trim,1.28,.65,1.8, 0,top+.23);
-    part("#ffb17a",.29,.48,.29, 0,top+.78);
+    component('bearing',trim,0,top+.23).scale.set(1.05,1.12,1.08);
+    component('lantern','#ffb17a',0,top+.77);
   } else if (track === 4) {
     // Marine laboratory: lower aquamarine observation gallery and a shorter
     // instrument floor, with wraparound glazing shaded by projecting fins.
@@ -109,7 +119,8 @@ function wharf(group: T.Group, track: number, index: number, at: number, side: n
       part(salt,7.5,.4,d+1, -.12,y+3.31,z);
     }
     const roof = 1.1+floors*3.5;
-    part(steel,2,.75,4, -.9,roof+.37);
+    for(const z of [-1.04,1.04]) component('vent',steel,-.9,roof+.425,z).scale.z=1.48;
+    for(const z of [-span+1,span-1]) component('dockBox',trim,-2.14,.49,z);
     part(concrete,2.2,.18,4.2, -.9,roof+.83);
     part(steel,.16,3.8,.16, -.9,roof+2.7);
     part(salt,.42,.3,2.6, -.9,roof+4.4);
@@ -136,6 +147,7 @@ function wharf(group: T.Group, track: number, index: number, at: number, side: n
         part(steel,1.4,.25,d+.24, 3,y+.15,z);
         part(trim,.14,.4,d, 3.56,y+.68,z);
         part("#e4ebf3",.21,.11,d, 3.56,y+.94,z);
+        for(const k of [-.32,0,.32]) component('sill','#b98155',2.62,y+.43,z+k*d).scale.z=d*.15;
         for (const k of [-.49,0,.49]) part(trim,.2,3,.2, 3.53,y+1.5,z+k*d);
       }
       const gable = new T.BoxGeometry(5.7,2.1,d);
@@ -153,7 +165,7 @@ function wharf(group: T.Group, track: number, index: number, at: number, side: n
         part("#eef5ff",7.6,.28,slope+.18, 0,eave+1.07,z+sign*run/2,pitch);
       }
       part(steel,.78,3.65,.87, -1.7,eave+1.62,z+1.5);
-      part(concrete,.99,.22,1.08, -1.7,eave+3.46,z+1.5);
+      component('snowCap','#e4ecf1',-1.7,eave+3.46,z+1.5);
     }
   }
 }
@@ -246,7 +258,7 @@ export function districts(track: number) {
         const mesh = child as T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>;
         mesh.material.color.multiplyScalar(.72).lerp(haze, track >= 3 ? .045 : .10);
       }
-      bake(group);
+      bake(group,track>=3);
       if (track >= 3) {
         // Bake contact darkening into lower corners and recessed undersides.
         // The entire pier shares a datum, including on sloped road segments.

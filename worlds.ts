@@ -2,6 +2,7 @@ import * as T from "three";
 import { besideBore, coasts } from "./coast.ts";
 import { length, point, pose } from "./game.ts";
 import { bake, box } from "./models.ts";
+import { mount } from './finishes.ts';
 
 // The grid looks out at a moving landmark. Smaller installations repeat its
 // visual language around the lap, batched into a single instanced draw.
@@ -9,12 +10,15 @@ export class World {
   private moving = new T.Group();
   private particles: T.Points;
   private height = 0;
+  private cabins?: T.InstancedMesh;
+  private hanger = new T.Matrix4();
   constructor(scene: T.Scene, private track: number) {
     const { rim, light } = coasts[track];
     const fixed = new T.Group(), moving = this.moving, kit = new T.Group();
     const metal = "#34434a", ivory = "#eee9d9", glass = "#345565", steel = "#81949a";
     function shape(group: T.Group, geometry: T.BufferGeometry, color: string, x: number, y: number, z = 0) {
-      const mesh = new T.Mesh(geometry, new T.MeshLambertMaterial({color, flatShading:true}));
+      const mesh = new T.Mesh(geometry, new T.MeshLambertMaterial({color}));
+      mesh.userData.finish = color===glass ? 'glass' : color===steel || color===metal ? 'steel' : 'enamel';
       mesh.position.set(x,y,z);
       group.add(mesh);
       return mesh;
@@ -67,8 +71,12 @@ export class World {
         this.height = 22;
         box(fixed,"#896952",43,.65,17,0,.98,0);
         for(const z of [-7,0,7]) for(let x=-20;x<=20;x+=4) {
-          box(fixed,"#544438",.72,5,.72,x,-1,z);
-          box(fixed,"#e6d3ad",.8,.34,.8,x,.42,z);
+          if (Math.abs(x)===20 && z!==0)
+            mount(fixed,'pile','#8b7e70',x,-1.31,z).scale.set(.64,2,.64);
+          else {
+            box(fixed,"#544438",.72,5,.72,x,-1.9,z,'cedar');
+            box(fixed,"#e6d3ad",.8,.34,.8,x,.52,z);
+          }
           if(x<20) box(fixed,"#675342",.32,4.7,.32,x+2,-.55,z).rotation.z=1.04;
         }
         for(const z of [-8,8]) {
@@ -79,13 +87,26 @@ export class World {
           box(fixed,rim,1.3,25,1.3,sign*5,11,2).rotation.z=sign*.43;
           box(fixed,light,37,.6,.4,0,1.5,sign*6);
         }
-        ring(moving,18,.5,rim);
-        ring(moving,15,.25,light);
-        ring(moving,4,.8,"#ff789d");
+        ring(moving,18,.35,rim);
+        ring(moving,15,.19,light);
+        ring(moving,4,.55,"#ca5c53");
+        mount(moving,'hub',ivory,0,0,0).rotation.x=Math.PI/2;
+        const cabin = new T.Group();
+        mount(cabin,'cab','#cf5945',0,-1.27,0);
+        mount(cabin,'cabGlass',glass,0,-1.27,0);
+        box(cabin,ivory,2.4,.15,2.06,0,-.16,0);
+        box(cabin,metal,.27,.54,.27,0,.03,0);
+        bake(cabin);
+        const shell=cabin.children[0] as T.Mesh;
+        this.cabins=new T.InstancedMesh(shell.geometry,shell.material,16);
+        this.cabins.position.y=this.height;
+        this.cabins.boundingSphere=new T.Sphere(new T.Vector3(),22);
+        this.updateCabins(0);
         for (let i=0;i<16;i++) {
           const a=i*Math.PI/8;
           box(moving,"#fff1c4",.23,18,.26,9*Math.sin(a),9*Math.cos(a),0).rotation.z=-a;
-          shape(moving,new T.SphereGeometry(1.7,8,6),i%2?"#ff8294":light,18*Math.sin(a),18*Math.cos(a));
+          const b=a+Math.PI/8, dx=18*Math.sin(b)-15*Math.sin(a), dy=18*Math.cos(b)-15*Math.cos(a);
+          box(moving,steel,.14,Math.hypot(dx,dy),.19,15*Math.sin(a)+dx/2,15*Math.cos(a)+dy/2,0).rotation.z=-Math.atan2(dx,dy);
         }
         island(kit,12);
         shed(kit,1,1.23,6,ivory,"#944537");
@@ -93,7 +114,8 @@ export class World {
         for(const y of [6,12]) tower(kit,3.64-y*.106,3.88-y*.106,2,"#b43531",y,0,-1);
         tower(kit,3.1,2,.95,metal,16,0,-1);
         tower(kit,1.67,1.67,2.8,"#ffe79d",17.8,0,-1);
-        tower(kit,.28,2.27,1.6,"#983326",20,0,-1);
+        mount(kit,'beaconRoof','#983326',0,19.2,-1);
+        mount(kit,'lantern','#ffce78',0,21.03,-1);
         for(let i=0;i<12;i++) {
           const a=i*Math.PI/6;
           for(const r of [1.68,2.93]) box(kit,metal,.12,r<2?2.9:1.1,.12,r*Math.sin(a),r<2?17.8:17,-1+r*Math.cos(a));
@@ -113,6 +135,9 @@ export class World {
           for(const dx of [-.47,.47]) box(fixed,metal,.13,h,.15,x+dx,h/2+1.2,-3.65);
           for(let i=0;i<h;i++) box(fixed,steel,1,.1,.15,x,i+1.6,-3.7);
           box(fixed,"#b75829",.6,4,.6,x,3,8);
+          mount(fixed,'valve',metal,x,h+2.25,2);
+          for (const z of [6.9,8.9]) mount(fixed,'valve','#c27d52',x,1.23,z);
+          for(const y of [2.4,4.7]) box(fixed,steel,.76,.14,3,x,y,7.92,'steel');
         }
         box(fixed,"#ba6138",20.6,.6,.6,0,5,8);
         tower(fixed,.66,1.15,28,metal,15);
@@ -121,6 +146,10 @@ export class World {
           for(let i=0;i<6;i++) box(fixed,steel,.17,5.1,.17,0,3.3+i*4,z).rotation.z=Math.sign(x)*.68;
         }
         for(const y of [9,17,25]) box(fixed,steel,4.7,.32,4.7,0,y,0);
+        for(const y of [9,17,25]) for(const s of [-1,1]) {
+          box(fixed,'#db9241',4.68,.112,.112,0,y+1.12,s*2.15);
+          for(const x of [-2.15,0,2.15]) box(fixed,steel,.086,1,.086,x,y+.62,s*2.15);
+        }
         for(let i=0;i<5;i++) {
           const flame=shape(moving,new T.SphereGeometry(1,7,5),i%2?"#ffb444":"#ff732f",.4*Math.cos(i),1.25,Math.sin(i)*.45);
           flame.scale.set(.55,1.8+i*.35,.6);
@@ -143,8 +172,12 @@ export class World {
         }
         tower(fixed,.55,1.2,6,ivory,16);
         tower(moving,1,1,1,steel,0);
-        box(moving,ivory,8,.85,.66,0,.53,0);
-        box(moving,"#297e89",7.9,.26,.7,0,.49,0);
+        mount(moving,'radar',ivory,0,.53,0);
+        box(moving,"#297e89",7.75,.26,.78,0,.49,0);
+        for (const x of [-5,5]) {
+          mount(fixed,'cupola',ivory,x,13.46,0);
+          mount(fixed,'dockBox','#36808a',x,1.23+ .49,15);
+        }
         break;
       }
       case 3: { // Broadcast tower with a revolving glazed restaurant
@@ -162,6 +195,8 @@ export class World {
         tower(fixed,1,3.2,8,metal,33);
         for(let i=0;i<6;i++) tower(fixed,.44,.47,2,i%2?"#c24a46":ivory,38+i*2);
         for(const y of [31,34,36]) tower(fixed,3.3,3.3,.28,steel,y);
+        for (const y of [39,43,47]) mount(fixed,'insulator',ivory,0,y,0).scale.set(1.7,1,1.7);
+        for(const sign of [-1,1]) mount(fixed,'radar',steel,sign*2.81,35,0).rotation.z=Math.PI/2;
         tower(fixed,.28,.28,.7,"#ff634e",49.3);
         shed(fixed,1,1.23,-9,"#c1b6ab",metal);
         break;
@@ -173,16 +208,17 @@ export class World {
         tower(fixed,1,2,27,ivory,18);
         for(const y of [5.4,5.9]) ring(fixed,3.85,.075,"#e9ad43",y).rotation.x=Math.PI/2;
         for(let i=0;i<16;i++) box(fixed,steel,.1,1.2,.1,3.85*Math.sin(i*Math.PI/8),5.4,3.85*Math.cos(i*Math.PI/8));
-        box(fixed,ivory,3,2.8,6,0,31,.65);
+        mount(fixed,'nacelle',ivory,0,31,.65);
         box(fixed,"#2a8080",3.03,.51,5,0,30.75,1.2);
         for(let i=0;i<3;i++) {
           const a=i*2*Math.PI/3;
-          const blade=tower(moving,.14,1.1,20,ivory,10*Math.cos(a),10*Math.sin(a),-3);
-          blade.scale.z=.31;
-          blade.rotation.z=-a;
+          mount(moving,'blade',ivory,0,0,-3).rotation.z=-a;
           tower(moving,.07,.16,1.3,"#c24e37",20.65*Math.cos(a),20.65*Math.sin(a),-3).rotation.z=-a;
         }
-        shape(moving,new T.SphereGeometry(1.73,12,8),ivory,0,0,-3);
+        mount(moving,'hub',ivory,0,0,-3).rotation.x=Math.PI/2;
+        for(const x of [-.42,.42]) box(fixed,steel,.11,6.8,.11,x,1.68,3.13,'steel');
+        for(let i=0;i<12;i++) box(fixed,'#dca044',.92,.1,.12,0,-.42+i*.45,3.13);
+        box(fixed,metal,2.35,.32,1.8,0,.23,3.53);
         break;
       }
       default: { // Polar research station with an azimuth-tracking dish
@@ -212,7 +248,12 @@ export class World {
           const a=i*Math.PI/2;
           box(dish,metal,.15,11,.15,4.6*Math.sin(a),5.65,4.6*Math.cos(a)).rotation.set(-1.01,a,0,"YXZ");
         }
-        tower(dish,.86,.54,1.6,metal,8.7);
+        mount(dish,'feed',metal,0,8.7,0);
+        for(let i=0;i<12;i++) {
+          const a=i*Math.PI/6;
+          box(dish,steel,.125,10.36,.16,4.94*Math.sin(a),1.43,4.94*Math.cos(a),'steel').rotation.set(1.28,a,0,'YXZ');
+        }
+        mount(fixed,'cupola',ivory,4,7.7,0);
         dish.rotation.x=-.76;
         dish.updateMatrix();
         for(const part of [...dish.children]) {
@@ -222,7 +263,7 @@ export class World {
       }
     }
     for (const group of [fixed,moving,kit]) {
-      bake(group);
+      bake(group,group===moving && track!==1);
       if(group===moving) continue;
       // Bake contact shading into the piles and wet rock, without shadow maps.
       const {position,color}=(group.children[0] as T.Mesh).geometry.attributes;
@@ -239,6 +280,7 @@ export class World {
     if(track===0)site.scale.setScalar(.78);
     moving.position.y=this.height;
     site.add(fixed,moving);
+    if(this.cabins) site.add(this.cabins);
     site.traverse(o=>o.layers.enable(1));
     scene.add(site);
 
@@ -266,10 +308,18 @@ export class World {
     this.particles=new T.Points(dots,new T.PointsMaterial({color:track===1?"#ffb041":light,size:[.34,.46,.25,.3,.28,.48][track],transparent:true,opacity:.72,depthWrite:false}));
     scene.add(this.particles);
   }
+  private updateCabins(rotation:number) {
+    if(!this.cabins) return;
+    for(let i=0;i<16;i++) {
+      const a=i*Math.PI/8-rotation;
+      this.cabins.setMatrixAt(i,this.hanger.makeTranslation(18*Math.sin(a),18*Math.cos(a),0));
+    }
+    this.cabins.instanceMatrix.needsUpdate=true;
+  }
   update(seconds:number) {
     const m=this.moving;
     switch(this.track) {
-      case 0: m.rotation.z=seconds*.16; break;
+      case 0: m.rotation.z=seconds*.16; this.updateCabins(m.rotation.z); break;
       case 1: m.scale.y=1+.14*Math.sin(seconds*5)+.1*Math.sin(seconds*8); break;
       case 2: m.rotation.y=seconds*.55; break;
       case 3: m.rotation.y=seconds*.12; break;

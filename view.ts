@@ -2,6 +2,7 @@ import * as T from "three";
 import { harbor, water } from "./harbor.ts";
 import { detailed, Waterfront } from "./waterfront.ts";
 import type { sportsCar } from "./sports-car.ts";
+import { mount } from './finishes.ts';
 import { DriveGuide } from "./drive-guide.ts";
 import {
   asphalt,
@@ -105,7 +106,10 @@ export class View {
   private guide?: DriveGuide;
   private world?: World;
   private waterfront?: Waterfront;
+  private prepareShore?: ReturnType<typeof harbor>['prepareShore'];
   private closeCars = new Map<string, Set<number>>();
+  private passing = new T.Vector4(0,0,0,0);
+  private reflectionSites: T.Vector4[] = [];
   private mirror?: T.WebGLRenderTarget;
   private sunlight?: T.DirectionalLight;
   private mirrorCamera = new T.PerspectiveCamera();
@@ -194,23 +198,34 @@ export class View {
     if (this.sky) {
       const clouds = this.sky.material.map;
       for (const car of this.cars) {
-        const body = car.children[0] as T.Mesh<T.BufferGeometry,T.MeshPhongMaterial>;
+        const body = car.children[0] as ReturnType<typeof sportsCar>;
+        const finish = body.material.onBeforeCompile;
         // Reuse the sky panorama for moving highlights without a cubemap pass.
-        body.material.onBeforeCompile = (shader) => {
+        body.material.onBeforeCompile = (shader,renderer) => {
+          finish.call(body.material,shader,renderer);
           shader.uniforms.clouds = { value: clouds };
+          shader.uniforms.passing = { value: this.passing };
           shader.uniforms.skyTint = { value: this.sky!.material.color };
-          shader.fragmentShader = "uniform sampler2D clouds; uniform vec3 skyTint;\n" + shader.fragmentShader.replace(
+          shader.fragmentShader = "uniform sampler2D clouds; uniform vec3 skyTint; uniform vec4 passing;\n" + shader.fragmentShader.replace(
             "#include <opaque_fragment>", `
             vec3 eye = normalize(vViewPosition);
             vec3 ray = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
             vec2 skyUv = vec2(atan(ray.z,-ray.x)/PI, asin(clamp(ray.y,-1.,1.))*1.4);
-            float fresnel = 1. - max(0., dot(eye,normal));
-            float glass = 1. - smoothstep(.055,.19,max(max(vColor.r,vColor.g),vColor.b));
-            float gloss = smoothstep(-.14,.16,ray.y) * (.31 + .23*glass + .32*fresnel*fresnel);
-            vec3 reflectedSky = texture2D(clouds,skyUv).rgb * skyTint;
-            reflectedSky += vec3(1.,.78,.53)*pow(max(0.,dot(ray,normalize(vec3(.83,.25,.55)))),24.);
-            reflectedSky *= mix(vec3(1.13),vec3(.59,.73,.85),glass);
-            outgoingLight = mix(outgoingLight,reflectedSky,gloss);
+            float angle = 1. - saturate(dot(eye,normal));
+            float glass = 1. - smoothstep(.16,.27,surfaceRM.x);
+            float fresnel = .04+.96*pow(angle,5.);
+            float gloss = smoothstep(-.18,.16,ray.y) * (1.-surfaceRM.x*surfaceRM.x);
+            vec3 reflectedSky = texture2D(clouds,skyUv,surfaceRM.x*3.).rgb * skyTint;
+            // Angular extent of the closest real installation. A low-cost
+            // occlusion proxy avoids a second environment render per car.
+            vec3 toward = passing.xyz - (cameraPosition - (vec4(vViewPosition,0.)*viewMatrix).xyz);
+            float distance2 = max(1.,dot(toward,toward));
+            float alignment = max(0.,dot(ray,toward));
+            float radius2 = passing.w*passing.w;
+            float mask = 1.-smoothstep(.52*radius2+.001,1.3*radius2+.002,distance2-alignment*alignment);
+            reflectedSky *= 1.-.56*mask*(1.-smoothstep(26.,60.,sqrt(distance2)));
+            vec3 reflectance = mix(vec3(fresnel),diffuseColor.rgb,surfaceRM.y);
+            outgoingLight += reflectedSky * reflectance * gloss * (1.45+.7*glass);
             #include <opaque_fragment>`);
         };
       }
@@ -261,7 +276,8 @@ export class View {
         for (let i = -8; i <= 8; i++) {
           const x = 37 * Math.sin(a) + i * 4 * Math.cos(a),
             z = 37 * Math.cos(a) - i * 4 * Math.sin(a);
-          box(arena, "#33254a", 3.9, 1.3, 1.5, x, 0.55, z).rotation.y = a;
+          box(arena, "#33254a", 3.9, 1.3, 1.5, x, 0.55, z,'steel').rotation.y = a;
+          if (i%4===0) mount(arena,'battery','#736a81',x,1.38,z).rotation.y=a;
           box(
             arena,
             side % 2 ? "#44ffda" : "#ff8849",
@@ -327,11 +343,17 @@ export class View {
       this.scene.add(district, roadside(t));
     } else {
       const port=harbor(t);
-      port.children.forEach(o=>{if(o instanceof T.InstancedMesh && o.material instanceof T.MeshLambertMaterial)o.castShadow=true;});
+      this.prepareShore=port.prepareShore;
+      port.children.forEach(o=>{if(o instanceof T.InstancedMesh && (o.material instanceof T.MeshLambertMaterial || o.material instanceof T.MeshStandardMaterial))o.castShadow=true;});
       this.sea=port.children[0] as ReturnType<typeof water>;
       this.scene.add(port, (this.waterfront = new Waterfront(t)));
+      this.reflectionSites.push(...this.waterfront.reflectionSites);
     }
     this.scene.add(headlands(t), turnBoards(t), tunnel(t), secretRoutes(t));
+    if(t>=3) for (const at of sectors[t].sites) for(const side of [-1,1]) {
+      const p=pose(at,side*23,t);
+      if(!besideBore(at,side,t)) this.reflectionSites.push(new T.Vector4(p.x,p.y+5,p.z,6));
+    }
     if (t === 3) {
       const p = pose(relayMark, 0, t);
       const strip = new T.Group();
@@ -357,6 +379,21 @@ export class View {
       tints: number[] = [];
     const pavement = ["#948e88","#94827b","#818892","#817980","#757f84","#777b8a"][t];
     for (let s = 0; s < length; s += 3) {
+      // Join both shoulders to a continuous soffit at the elevated crossing.
+      if (t>=3 && (pose(s,0,t).y>0 || pose(s+3,0,t).y>0)) {
+        for(const [a,y,b,h,tint] of [
+          [-15,-.07,-15,-.79,'#857f77'],[-15,-.79,15,-.79,'#464448'],
+          [15,-.79,15,-.07,'#857f77'],
+        ] as const) {
+          const c=new T.Color(tint);
+          for(const [at,x,dy] of [[s,a,y],[s,b,h],[s+3,a,y],[s,b,h],[s+3,b,h],[s+3,a,y]]) {
+            const p=pose(at,x,t);
+            road.push(p.x,p.y+dy,p.z);
+            tints.push(c.r,c.g,c.b);
+            uv.push(.5,0);
+          }
+        }
+      }
       for (const [l, r, color] of [
         [-15, 15, "#736e69"],
         [-10.2, 10.2, pavement],
@@ -408,10 +445,15 @@ export class View {
       shader.fragmentShader = 'varying vec3 roadWorld;\n' + shader.fragmentShader.replace(
         '#include <opaque_fragment>', `
         vec3 sight = normalize(roadWorld - cameraPosition);
-        float glint = max(0.,dot(sight,normalize(vec3(.83,-.18,.55))));
-        float wear = texture2D(map,roadWorld.xz*.012 + .5).r;
-        outgoingLight *= .84 + .19 * wear;
-        outgoingLight += vec3(.23,.135,.069)*pow(glint,26.)*(.25+.75*wear);
+        vec3 n = inverseTransformDirection(normal,viewMatrix);
+        vec3 sun = normalize(vec3(317.,230.,212.));
+        float glint = saturate(dot(reflect(sight,n),sun));
+        float wear = texture2D(map,mat2(.011,.007,-.007,.011)*roadWorld.xz+.5).r;
+        float polish = smoothstep(.34,.87,sampledDiffuseColor.r)*(.55+.45*wear);
+        float rough = mix(.91,.59,polish);
+        float f = .04+.96*pow(1.-saturate(dot(-sight,n)),5.);
+        outgoingLight *= .88 + .16 * wear;
+        outgoingLight += vec3(1.,.75,.48)*pow(glint,2./pow(rough,4.))*f*.36;
         #include <opaque_fragment>`);
     };
     this.surface.wrapS = T.MirroredRepeatWrapping;
@@ -446,7 +488,9 @@ export class View {
       if (Math.cos(a - 0.98) > 0.84) continue;
       const span = 7 + (i % 9);
       add(x, h / 2 - 2, z, span, h, span, i % 3 ? "#958d82" : "#627181");
-      add(x, h - 1.5, z, span * 0.63, 2.5, span * 0.64, "#696866");
+      const setback=.43+.19*Math.sin(i*7.83);
+      add(x+span*.12, h - 1.5, z, span * setback, 2.5, span * 0.64, "#696866");
+      if(i%3===0) add(x-span*.27,h-.92,z+span*.18,span*.24,2.52,span*.25,'#aba291');
       if (t === 0) {
         // Concrete balcony slabs, recessed glazing and vertical mullions.
         add(x,-.78,z,span+9,1.8,span+9,"#766e62");
@@ -456,6 +500,7 @@ export class View {
         }
         for (let floor=1.6;floor<h-2;floor+=2.9) {
           add(x,floor,z,span+.1,1.36,span+.1,i%2 ? "#42505a" : "#585859");
+          if(Math.sin(floor*4.7+i*13)>.55) add(x+span*.18,floor,z-Math.sign(z)*(span*.5+.09),span*.19,.93,.12,'#efbf81');
           add(x,floor-.76,z,span+.75,.18,span+.75,"#dfd0ba");
         }
         continue;
@@ -484,10 +529,23 @@ export class View {
           for(const y of [.43,.86])add((p.x+q.x)/2,(p.y+q.y)/2+y,(p.z+q.z)/2,.13,.16,Math.hypot(dx,dy,dz)+.12,y>.5?'#b8b2a7':'#737878');
           o.rotation.set(0,0,0);
         }
-        if (p.y > 1 && Math.abs(i - 225) > 40 && i % 27 === 0)
-          add(p.x, p.y/2 - 1, p.z, 2, p.y + 2, 2, "#322345");
+        if (p.y > 1 && Math.abs(i - 225) > 40 && i % 27 === 0) {
+          const pier=pose(i,x*.88,t);
+          o.rotation.y=p.a;
+          add(pier.x, p.y/2-1.6, pier.z, 1.65, p.y+1.2, 2, '#67635f');
+          add(pier.x,p.y-1.03,pier.z,3.54,.56,2.4,'#938a7f');
+          o.rotation.y=0;
+        }
       }
     const gate = new T.Group();
+    for (const x of [-4.6,4.6]) {
+      mount(gate,'fascia','#29323a',x,8.06,0);
+      for (const dx of [-.4,0,.4]) {
+        mount(gate,'cell','#f8ae55',x+dx,8.06,-.178);
+        mount(gate,'cell','#ecaa63',x+dx,8.06,.178);
+      }
+      box(gate,'#566069',.24,.4,.25,x,8.47,0,'steel');
+    }
     for (let row = 0; row < 3; row++)
       for (let i = 0; i < 20; i++)
         if ((row + i) % 2)
@@ -518,10 +576,11 @@ export class View {
             9.1 + row * 0.8,
             0,
           );
-    bake(gate);
+    bake(gate,true);
     const start = pose(0, 0, t);
     gate.position.set(start.x, 0, start.z);
     gate.rotation.y = start.a;
+    this.reflectionSites.push(new T.Vector4(start.x,9.5,start.z,3));
     this.scene.add(gate);
     const path = Array.from({length: length / 3}, (_,i) => point(i * 3, t));
     const clear = (p: {x:number; z:number}, radius:number) =>
@@ -656,7 +715,7 @@ export class View {
     g.cars.forEach((c, i) => {
       const mesh = this.cars[i];
       if (!tank) {
-        const body = mesh.children[0] as T.Mesh<T.BufferGeometry, T.MeshPhongMaterial>;
+        const body = mesh.children[0] as ReturnType<typeof sportsCar>;
         const paint = body.material;
         const behind = driver.s - c.s;
         paint.opacity = g.t>0 && me === this.focus && !this.mode && !driver.flight && !c.flight
@@ -833,6 +892,13 @@ export class View {
     }
     this.sky?.position.copy(cam.position);
     if (!tank) {
+      const focus = this.cars[this.focus].position;
+      this.passing.set(0,0,0,0);
+      let best=Infinity;
+      for(const site of this.reflectionSites) {
+        const d=(site.x-focus.x)**2+(site.z-focus.z)**2;
+        if(d<best) { this.passing.copy(site); best=d; }
+      }
       let close = this.closeCars.get(id);
       if (!close) this.closeCars.set(id, close = new Set());
       const focalLength = .5 * viewportHeight * cam.projectionMatrix.elements[5];
@@ -858,6 +924,7 @@ export class View {
       this.waterfront.dirty=false;
     }
     this.waterfront?.prepare(cam, this.canvas.width < innerWidth * .9, !!this.sunlight?.shadow.needsUpdate, viewportHeight, id);
+    this.prepareShore?.(cam,!!this.sunlight?.shadow.needsUpdate);
     if(this.sea){
       const u=this.sea.material.uniforms;
       u.reflected.value=false;

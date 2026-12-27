@@ -1,4 +1,5 @@
 import * as T from "three";
+import { mount } from './finishes.ts';
 import { bend, boreLength, circuits, length, point, pose, secrets, tunnelLength } from "./game.ts";
 import { bake, box } from "./models.ts";
 
@@ -44,10 +45,20 @@ export function tunnel(track: number) {
   for (let s = start; s < end; s += 3) {
     const rib = (s - start) % 9 === 0;
     const light = coasts[track].rim;
-    strip(s, 3, -13, 9, 13, 9, rib ? "#443358" : "#18152d");
+    strip(s, 3, -13, 9, 13, 9, rib ? "#494755" : "#272938");
     if (rib) strip(s, 0.45, -13, 8.95, 13, 8.95, light);
     for (const side of [-1, 1]) {
-      strip(s, 3, side*15, -1, side*15, 7, rib ? coasts[track].sea : "#18172e");
+      const joint = s===start || s+3>=end;
+      strip(s, 3, side*15, -1, side*15, 7, rib ? coasts[track].sea : "#343440");
+      strip(s,3,side*14.96,-.3,side*14.96,.68,'#23232a');
+      strip(s,3,side*14.92,.68,side*14.96,.87,'#68666a');
+      strip(s,.055,side*14.94,1.29,side*14.94,7,'#191b24');
+      if(joint) {
+        const at = s===start ? s : s+2.55;
+        strip(at,.45,side*14.81,0,side*14.81,6.91,'#b3ada3');
+        strip(at,.45,side*14.81,6.91,side*12.91,8.81,'#938879');
+        strip(at,.45,side*12.91,8.81,0,8.81,'#b3ada3');
+      }
       if (rib) strip(s,.32,side*14.88,1,side*14.88,7,light);
       strip(s, 3, side*15, 7, side*13, 9, "#373058");
       strip(s, 3, side*14.9, 1, side*14.9, 1.28, light);
@@ -154,7 +165,7 @@ export function roadside(track: number) {
     pole.position.y=-5.8;
     kit.add(pole);
     box(kit,'#41494d',.72,.24,.72,0,4.69,0);
-    box(kit,coasts[track].light,.48,.42,.48,0,4.99,0);
+    mount(kit,'lantern',coasts[track].light,0,4.99,0);
     box(kit,'#55595a',.6,.12,.6,0,5.25,0);
     for(const y of [2.4,3.2])box(kit,'#dbd3bc',.32,.26,.32,0,y,0);
   } else if (track === 0) {
@@ -310,6 +321,10 @@ export function headlands(track: number) {
       const i=positions.length/3;
       positions.push(Math.sin(a)*r,-2+height*t*(1+.18*fold*(1-t)),Math.cos(a)*r);
       const c=palette[0].clone().lerp(palette[1],t).lerp(palette[2],t*t*(layer?.84:.35));
+      const strata = Math.sin(t*21+Math.sin(7*b)*1.3+Math.sin(19*b)*.38);
+      c.multiplyScalar(.96+.09*strata);
+      if(track===5) c.lerp(palette[2],T.MathUtils.smoothstep(height*t+fold*3,20,38)*.7);
+      else if(track!==1 && !layer) c.lerp(new T.Color('#495b43'),.23*(1-t)*(.7+.3*Math.sin(37*b)));
       c.multiplyScalar(.84+.19*Math.cos(49*b+t)+.12*Math.cos(118*b-3*t)+.18*Math.sin(b));
       // The race fog saturates beyond the far bend. Keep ridge relief visible
       // through a separate atmospheric gradient, with haze pooling at sea level.
@@ -372,7 +387,11 @@ export function turnBoards(track: number) {
         colors.push(c.r, c.g, c.b);
       }
     }
-    panel(-0.13, 0.13, -1.7, 1, 0, 0, "#211836");
+    for(const x of [-1.25,1.25]) {
+      panel(x-.082,x+.082,-1.7,.85,0,0,'#44484b');
+      panel(x-.18,x+.18,-.21,.19,0,.012,'#867e71');
+    }
+    panel(-2.075,2.075,.73,3.025,0,-.015,'#aca899');
     panel(-2, 2, 0.8, 2.95, 0, 0, "#211836");
     panel(-2, 2, 2.86, 2.96, 0, 0.03, coasts[track].rim);
     for (const x of [-1.25, 0, 1.25]) {

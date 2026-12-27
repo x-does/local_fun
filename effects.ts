@@ -1,4 +1,5 @@
 import * as T from "three";
+import { componentGeometry } from './finishes.ts';
 import {
   pickups,
   pickupReset,
@@ -26,15 +27,16 @@ export const cueColors: Record<CueKind, string> = {
 
 export class RaceEffects {
   private crates = new T.InstancedMesh(
-    new T.TorusGeometry(0.79, 0.055, 6, 24),
+    new T.TorusGeometry(0.79, 0.055, 5, 20),
     new T.MeshBasicMaterial({ color: "#94ffed" }),
     pickups.length,
   );
   private cores = new T.InstancedMesh(
-    new T.OctahedronGeometry(0.63),
-    new T.MeshLambertMaterial({
+    componentGeometry('pickup'),
+    new T.MeshStandardMaterial({
       color: "#56ffdc",
       emissive: "#106e75",
+      roughness: .23,
       flatShading: true,
     }),
     pickups.length,

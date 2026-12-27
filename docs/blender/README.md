@@ -1,6 +1,6 @@
 # Blender production brief · Local Fun
 
-**First playable pass:** [Moonlit Quay captures, Blender sources and measured costs](reviews/quay/README.md). The register marks partial work separately from completed groups.
+**Playable implementation:** [six-circuit review, captures and costs](reviews/circuits/README.md) · [geometry inventory](reviews/geometry.csv) · [first Moonlit Quay pass](reviews/quay/README.md). The production brief below describes the original baseline and review targets.
 
 ## Start here in a new Blender thread
 

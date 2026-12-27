@@ -248,6 +248,11 @@ def export(name='marina', center=True):
             if distance is not None:
                 occlusion += 1-distance/2.25
         factor = .91+.09*n.y+.09*n.dot(sun)-.38*occlusion/14
+        tide = max(0, 1-abs(p.y+.09*sin(p.x*3+p.z*2))/.78)
+        factor -= .19*tide + .046*occlusion/14
+        factor += .013*sin(p.z*8+p.x*4+.67*sin(p.x*17))
+        if .25 < n.y < .94 and p.y > 1.4:
+            factor += .036*(1-occlusion/14)
         if color in (bytes.fromhex(light), bytes.fromhex(gold)):
             factor = max(.98, factor)
         return bytes(min(255, round(channel*factor)) for channel in color)

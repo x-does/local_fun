@@ -292,6 +292,11 @@ def export(name):
                         shade += (1-distance/.53)/len(rays)
                 gain = (.93+.085*n.dot(light)+.043*n.y-.31*shade
                         +.012*sin(p.x*11+p.z*7)-.066*max(0,1-p.y))
+                # Road spray collects behind wheels, especially in recesses.
+                spray = max(0, 1-p.y/.73)*(.6+.4*sin(4*p.z+.6*sin(15*p.x)))
+                gain -= spray*(.073+.11*shade)
+                if palette[key[2]] in (steel, alloy, zinc) and .12 < n.y < .94:
+                    gain += .055*(1-shade)
                 rgb = bytes(min(255,round(c*gain)) for c in bytes.fromhex(palette[key[2]]))
                 vertices[key] = len(vertices),rgb
             indices.append(vertices[key][0])

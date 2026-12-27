@@ -30,8 +30,24 @@ export function secretRoutes(track: number) {
       const band=i%4===2 || i===31;
       const color=band ? (barrel?light:rim) : barrel ? "#16132c" : j%2 ? sea : "#211933";
       quad(wall(v,j),wall(v,j+1),wall(end,j+1),wall(end,j),color);
+      if(i===14 || i===26 || i===31) {
+        const lip=i===31 ? end : v;
+        quad(wall(lip,j),wall(lip,j+1),wall(lip,j+1,-.28),wall(lip,j,-.28),'#a3a29d');
+        quad(wall(v,j,-.28),wall(v,j+1,-.28),wall(end,j+1,-.28),wall(end,j,-.28),'#505762');
+      }
       if (i>=14 && (j===1 || j===facets-2))
         quad(wall(v,j,.07),wall(v,j+.16,.07),wall(end,j+.16,.07),wall(end,j,.07),light);
+    }
+  }
+  // Saddles meet the lower tube and continue below the waterline.
+  for(const v of [.5,.69,.91]) {
+    const corners=[[-.48,-.008],[.48,-.008],[.48,.008],[-.48,.008]].map(([x,d])=>{
+      const top=borePose(v+d,track,x);
+      return [top,{...top,y:-4}];
+    });
+    for(let i=0;i<4;i++) {
+      const [a,b]=corners[i], [c,d]=corners[(i+1)%4];
+      quad(a,b,d,c,i%2?'#625f5c':'#857e73');
     }
   }
   // Distinct silhouettes on the launch tube: pier hoops, exhaust fins,
@@ -70,6 +86,9 @@ export function secretRoutes(track: number) {
         };
         quad(edge(0,0),edge(2.2,0),edge(2.2,4),edge(0,4),sea);
         quad(edge(2.2,0),edge(2.5,0),edge(2.5,4),edge(2.2,4),rim);
+        const foot=edge(2.5,4);
+        foot.y-=1.4;
+        quad(edge(2.5,0),edge(2.5,4),foot,{...edge(2.5,0),y:edge(2.5,0).y-.1},'#494957');
       }
     }
   }

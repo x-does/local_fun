@@ -4,6 +4,7 @@ import { length, point, pose } from "./game.ts";
 import { bake, box } from "./models.ts";
 import { bays, inBay, piers } from "./waterfront.ts";
 import { granite, faces } from "./assets/shore.ts";
+import { mount } from './finishes.ts';
 
 const waterline = -1.05;
 
@@ -86,30 +87,17 @@ function instances(source: T.Mesh, count: number) {
   return batch;
 }
 
-function sailboat() {
+function sailboat(cutter:boolean) {
   const boat = new T.Group();
-  // Rounded hull narrowing toward the bow, with a deck and wraparound glass.
-  for (const [y, w, h, d, color] of [
-    [0.19, 1.56, 0.84, 4.7, "#243b4a"],
-    [0.45, 1.65, 0.78, 4.85, "#e3ddd1"],
-    [0.96, 1.22, 0.55, 2.4, "#344850"],
-    [1.32, 1.25, 0.25, 2.38, "#fbf2df"],
-  ] as const) {
-    const hull = new T.SphereGeometry(1, 10, 5);
-    const v = hull.attributes.position;
-    for (let i = 0; i < v.count; i++)
-      v.setXYZ(
-        i,
-        v.getX(i) * (1 - 0.32 * v.getZ(i)),
-        Math.min(0.8, v.getY(i)),
-        v.getZ(i),
-      );
-    hull.computeVertexNormals();
-    const mesh = new T.Mesh(hull, new T.MeshLambertMaterial({ color }));
-    mesh.scale.set(w, h, d);
-    mesh.position.set(0, y, 0);
-    boat.add(mesh);
+  mount(boat,cutter?'cutter':'sloop',cutter?'#d1d6ce':'#f1e4ce',0,0,0);
+  mount(boat,'deckhouse','#344850',0,0,0);
+  mount(boat,'coachRoof','#fbf2df',0,0,0);
+  for(const s of [-1,1]) {
+    mount(boat,'fender',cutter?'#cb6139':'#284662',s*1.65,.57,-.56);
+    mount(boat,'cleat','#87939c',s*.69,1.04,-4.04);
+    box(boat,'#938c7b',.048,5.58,.048,s*.79,3.54,.45).rotation.z=s*.295;
   }
+  if(cutter) box(boat,'#c79d63',.14,.17,2,0,1.09,4.35);
   box(boat, "#53534c", 0.13, 11, 0.13, 0, 6, 0.45);
   box(boat, "#e4d7bd", 0.22, 0.28, 4, 0, 2.35, -1.5);
   for (const end of [-4, 4]) {
@@ -141,13 +129,14 @@ function lamp() {
   group.add(pole);
   box(group, steel, 0.24, 0.68, 0.24, 0, 0.34, 0);
   box(group, steel, 1.86, 0.11, 0.11, -0.86, 6.86, 0).rotation.z = -0.34;
-  box(group, steel, 1.12, 0.16, 0.41, -2.16, 7.15, 0);
+  mount(group,'housing',steel,-2.16,7.15,0);
+  mount(group,'clamp','#363f45',0,.23,0).scale.z=.54;
   box(group, "#ffe4b2", 0.85, 0.06, 0.31, -2.16, 7.04, 0);
   bake(group);
   return group.children[0] as T.Mesh;
 }
 
-export function harbor(track: number): T.Group {
+export function harbor(track: number) {
   const group = new T.Group();
   let seed = 193 + track;
   const random = () =>
@@ -190,7 +179,8 @@ export function harbor(track: number): T.Group {
   for (const side of [-1, 1]) {
     const edge = side === 1 ? 15 : 23;
     const bands: [number, number, number, number, string][] = [
-      [edge, -0.08, edge + 2.35, -1.12, "#867d70"],
+      [edge, -0.08, edge + 1.63, -.8, "#867d70"],
+      [edge + 1.63, -.8, edge + 2.35, -1.12, "#514e42"],
       [edge + 2, waterline + 0.025, edge + 8, waterline + 0.025, "#324a50"],
     ];
     if (side < 0)
@@ -203,6 +193,8 @@ export function harbor(track: number): T.Group {
     for (const [x0, y0, x1, y1, color] of bands) {
       const tint = new T.Color(color);
       for (let s = 0; s < length; s += 3) {
+        if (x0>=edge && x1<edge+3)
+          tint.set(color).multiplyScalar(.96+.047*Math.sin(s*.38)+.042*Math.sin(s*3.1));
         // Keep the low shore continuous beneath the raised secret route.
         const strip = [
           pose(s, side * x0, track),
@@ -252,6 +244,7 @@ export function harbor(track: number): T.Group {
     2 * length,
   );
   const tones = ["#817669", "#b0a393", "#998675", "#736c64", "#c2b9a2"];
+  const banks:number[][]=[[],[]];
   for (let s = 0; s < length; s += 1.25 + 0.86 * random())
     for (const side of [-1, 1]) {
       if (besideBore(s, side, track)) continue;
@@ -269,8 +262,52 @@ export function harbor(track: number): T.Group {
         stones.count,
         new T.Color(tones[Math.floor(random() * tones.length)]),
       );
+      banks[side>0?1:0].push(stones.count);
       stones.setMatrixAt(stones.count++, transform.matrix);
     }
+  // Consecutive pairs alternate banks. Bound each bank separately so the
+  // empty width of the road doesn't keep both sides in view. Keep one draw.
+  const matrices=new Float32Array(stones.count*16);
+  const rgb=new Float32Array(stones.count*3);
+  const clusters=[] as {bounds:T.Sphere; first:number; end:number}[];
+  rock.computeBoundingSphere();
+  const matrix=new T.Matrix4();
+  let cursor=0;
+  const color=new T.Color();
+  for(const bank of banks) for(let start=0;start<bank.length;start+=16) {
+    const first=cursor;
+    const bounds=new T.Sphere();
+    for(const i of bank.slice(start,start+16)) {
+      stones.getMatrixAt(i,matrix);
+      stones.getColorAt(i,color);
+      matrix.toArray(matrices,cursor*16);
+      color.toArray(rgb,cursor*3);
+      cursor++;
+      bounds.union(rock.boundingSphere!.clone().applyMatrix4(matrix));
+    }
+    clusters.push({bounds,first,end:cursor});
+  }
+  stones.frustumCulled=false;
+  stones.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  stones.instanceColor!.setUsage(T.DynamicDrawUsage);
+  const frustum=new T.Frustum();
+  function prepareShore(camera:T.Camera,bake:boolean) {
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    stones.count=0;
+    for(const {bounds,first,end} of clusters) {
+      if(!bake && !frustum.intersectsSphere(bounds)) continue;
+      stones.instanceMatrix.array.set(matrices.subarray(first*16,end*16),stones.count*16);
+      stones.instanceColor!.array.set(rgb.subarray(first*3,end*3),stones.count*3);
+      stones.count+=end-first;
+    }
+    if(!stones.count) return;
+    for(const attr of [stones.instanceMatrix,stones.instanceColor!]) {
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0,stones.count*attr.itemSize);
+      attr.needsUpdate=true;
+    }
+  }
   group.add(stones);
 
   const lights = instances(lamp(), 40);
@@ -330,8 +367,54 @@ export function harbor(track: number): T.Group {
       }
     }
   }
-  const boats = instances(sailboat(), 30);
+  const furniture = new T.Group();
+  for(let s=6;s<length;s+=36) {
+    if(besideBore(s,-1,track) || inBay(s,track)) continue;
+    const p=pose(s,-15.27,track);
+    mount(furniture,'kerb','#bcb7a9',p.x,.013,p.z).rotation.y=p.a;
+    const drain=pose(s,-15.59,track);
+    box(furniture,'#373937',.32,.014,.85,drain.x,.083,drain.z,'steel').rotation.y=p.a;
+    for(let i=-2;i<=2;i++) box(furniture,'#83817b',.32,.016,.047,
+      drain.x+.15*i*Math.sin(p.a),.096,drain.z+.15*i*Math.cos(p.a),'steel').rotation.y=p.a;
+  }
+  for(const start of track===0 ? bays : []) {
+    for(let i=0;i<8;i++) {
+      const s=start+i*3.6+1.8, p=pose(s,-20.71,track);
+      if(!clear(p.x,p.z,19.5) || besideBore(s,-1,track)) continue;
+      if(i!==2 && i!==5) {
+        mount(furniture,'stop','#b3ac9d',p.x,.185,p.z).rotation.y=p.a;
+      } else {
+        mount(furniture,'bollard','#414949',p.x,.105,p.z).rotation.y=p.a;
+        mount(furniture,'lantern','#efab51',p.x,1.04,p.z).scale.setScalar(.54);
+      }
+    }
+  }
+  for(let s=13;s<length;s+=47) {
+    const p=pose(s,-17.4,track);
+    if(inBay(s,track)||besideBore(s,-1,track)||!clear(p.x,p.z,17)) continue;
+    const seat = new T.Group();
+    mount(seat,'bench','#91603d',0,.48,0);
+    mount(seat,'bench','#b1774b',-.22,.76,0).rotation.z=1.38;
+    for(const z of [-.68,.68]) {
+      box(seat,'#364345',.12,.47,.093,0,.235,z,'steel');
+      box(seat,'#364345',.075,.52,.085,-.2,.6,z,'steel');
+    }
+    seat.rotation.y=p.a;
+    seat.position.set(p.x,.08,p.z);
+    seat.updateMatrix();
+    for(const part of [...seat.children]) {
+      part.applyMatrix4(seat.matrix);
+      furniture.add(part);
+    }
+  }
+  if(furniture.children.length) {
+    bake(furniture);
+    furniture.children[0].castShadow=true;
+    group.add(furniture);
+  }
+  const fleet = [instances(sailboat(false), 30), instances(sailboat(true),30)];
   for (let i = 0; i < 30; i++) {
+    const boats = fleet[i%2];
     const s = i * 30 + 26,
       offset = (i % 4 === 3 ? -1 : 1) * (33 + random() * 48);
     const p = pose(s, offset, track);
@@ -361,6 +444,7 @@ export function harbor(track: number): T.Group {
       0.8,
     );
   }
+  for (const boats of fleet) {
   group.add(boats);
   boats.layers.enable(1);
   // Project mirrored hulls and masts onto the water from each camera. This
@@ -393,6 +477,7 @@ export function harbor(track: number): T.Group {
   reflection.instanceMatrix.array.set(boats.instanceMatrix.array.subarray(0,boats.count*16));
   reflection.frustumCulled=false;
   group.add(reflection);
+  }
   const geo = new T.BufferGeometry();
   geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   geo.setAttribute("color", new T.Float32BufferAttribute(colors, 4));
@@ -408,5 +493,5 @@ export function harbor(track: number): T.Group {
   );
   shore.renderOrder = -1;
   group.add(shore);
-  return group;
+  return Object.assign(group,{prepareShore});
 }
