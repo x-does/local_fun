@@ -89,6 +89,17 @@ test("waterfront loads far first, falls back and cancels pending requests", asyn
   cam.lookAt(0, 0, 0);
   port.prepare(cam, false, true, 4000, "first");
   assert.ok(calls.includes("scrub.bin"));
+  port.prepare(cam, false, false, 400, 'second');
+  let active = 0;
+  for (const mesh of port.children as T.InstancedMesh[]) {
+    if (!mesh.count) continue;
+    active += mesh.count;
+    for (const attribute of [mesh.instanceMatrix, mesh.instanceColor!]) {
+      assert.equal(attribute.usage, T.DynamicDrawUsage);
+      assert.deepEqual(attribute.updateRanges, [{start:0, count:mesh.count*attribute.itemSize}]);
+    }
+  }
+  assert(active > 0);
   port.cancel();
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(signals.every((s) => s.aborted));

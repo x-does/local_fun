@@ -1,5 +1,22 @@
 # Portrait steering and chase view
 
+## Full-lap follow-up
+
+Run `KART_URL=http://127.0.0.1:13726/games/kart/ TILT=1 FULL_LAP=1 node tests/reality.mjs /tmp/opencode/lap` on a disposable guest server. One 900 m lap per circuit, seven bots, Chromium 158, 390 × 844 CSS pixels. All six ended at 585 × 1266 rendering resolution. After timing, the harness rotates, checks right steering from landscape beta, waits for stale input to neutralize, then checks left steering on recovery. Physical sensor cadence and WebKit remain untested.
+
+| Circuit | Median / p95 GPU ms | p95 / max frame ms | Frames >50 ms | Peak submitted triangles |
+|---|---:|---:|---:|---:|
+| Moonlit Quay | 5.56 / 9.85 | 16.8 / 16.8 | 0 | 402,412 |
+| Ember Sound | 5.69 / 7.03 | 16.7 / 33.4 | 0 | 336,610 |
+| Glass Islands | 5.73 / 7.88 | 16.7 / 66.6 | 1 | 376,700 |
+| Relay Heights | 5.66 / 7.97 | 16.8 / 66.6 | 1 | 98,852 |
+| Tidal Vault | 5.80 / 7.81 | 16.7 / 100.0 | 1 | 92,570 |
+| Aurora Knot | 5.72 / 7.23 | 16.8 / 66.7 | 1 | 94,554 |
+
+[Before](lap-before.txt) at `83a2b1a` and [after](lap-after.txt) use the same extended harness. Uploading only the active waterfront matrix and tint ranges reduced total `ARRAY_BUFFER` subdata bytes per frame from 25,167 to 16,313 on Quay and 28,422 to 17,167 on Ember. This counter includes other dynamic geometry and excludes initial allocations. Peaks count triangle submissions across passes in one animation frame. Timing varies with traffic and recording. The four stalls warrant profiling on phones; the counters do not identify their cause.
+
+## Original short runs
+
 Chromium 158, 390 × 844, seven bots, first 140 m. Run `KART_URL=http://127.0.0.1:13726/games/kart/ TILT=1 SHORT=1 MESH_STATS=1 node tests/reality.mjs /tmp/opencode/portrait` against a disposable guest server. The harness injects orientation events, holds the touch drift button, checks steering in server snapshots, then rotates to landscape after timing.
 
 | Circuit | Drift | Bend | Median GPU ms (samples) | p95 / max frame ms |

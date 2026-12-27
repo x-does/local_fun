@@ -16,6 +16,7 @@ try {
     .split(",")
     .map(Number)) {
     const tilt = !!process.env.TILT;
+    const lap = !!process.env.FULL_LAP;
     const landscape = process.env.SMALL ? {width:667,height:375} : { width: 844, height: 390 };
     const viewport = tilt ? {width:landscape.height,height:landscape.width} : landscape;
     const p = await browser.newPage({
@@ -24,7 +25,7 @@ try {
       isMobile: true,
       recordVideo: track === 0 ? { dir, size: viewport } : undefined,
     });
-    if (process.env.MESH_STATS) await p.addInitScript(() => {
+    if (process.env.MESH_STATS || lap) await p.addInitScript(() => {
       // GPU queries are optional (privacy settings and software adapters).
       // Sample every eighth frame and read asynchronously to avoid stalls.
       window.gpuMs = [];
@@ -40,6 +41,26 @@ try {
       const raf = window.requestAnimationFrame.bind(window);
       let pending, frame=0, last=-1, drew=false;
       const gl = WebGL2RenderingContext.prototype;
+      const upload = gl.bufferSubData;
+      window.uploadBytes=window.peakTriangles=0;
+      gl.bufferSubData = function(target,offset,data,start=0,length=0) {
+        if (this.canvas.id==='view' && target===gl.ARRAY_BUFFER)
+          window.uploadBytes += length ? length*data.BYTES_PER_ELEMENT : data.byteLength-start*(data.BYTES_PER_ELEMENT||1);
+        return upload.apply(this,arguments);
+      };
+      let triangles=0,stamp=-1;
+      for (const [method,index,instances] of [['drawElements',1],['drawArrays',2],['drawElementsInstanced',1,4],['drawArraysInstanced',2,3]]) {
+        const draw=gl[method];
+        gl[method]=function(...args) {
+          if (this.canvas.id==='view' && args[0]===gl.TRIANGLES) {
+            const now=document.timeline.currentTime;
+            if(stamp!==now) {stamp=now;triangles=0;}
+            triangles+=args[index]/3*(instances?args[instances]:1);
+            window.peakTriangles=Math.max(window.peakTriangles,triangles);
+          }
+          return draw.apply(this,args);
+        };
+      }
       const elements = gl.drawElements;
       gl.drawElements = function(...args) {
         if (this===window.gpuContext?.ctx) drew=true;
@@ -190,7 +211,7 @@ try {
         });
       held = signature;
     }
-    const measure = track === 0 && !process.env.SHORT;
+    const measure = !lap && track === 0 && !process.env.SHORT;
     async function reach(s) {
       const until = Date.now() + 60000;
       while (!state || state.cars[0].s < s) {
@@ -217,7 +238,7 @@ try {
         await p.waitForTimeout(40);
       }
     }
-    if (measure || process.env.MESH_STATS) {
+    if (measure || process.env.MESH_STATS || lap) {
       await p.evaluate(() => {
         window.framesMs = [];
         let last;
@@ -229,7 +250,8 @@ try {
       });
     }
     await reach(1);
-    if (process.env.MESH_STATS) await p.evaluate(() => {
+    if (process.env.MESH_STATS || lap) await p.evaluate(() => {
+      window.uploadBytes=window.peakTriangles=0;
       window.meshStats.clear();
       window.gpuMs.length = 0;
       window.framesMs.length = 0;
@@ -247,10 +269,17 @@ try {
     assert(charged, "Steering and drift did not register");
     console.log("Turn", track, "lateral position", state.cars[0].x.toFixed(2));
     await p.screenshot({ path: dir + "/turn-" + track + ".png" });
-    if (process.env.MESH_STATS) console.log(await p.evaluate(() => ({
+    if (lap) {
+      await reach(900);
+      console.log('Lap distance',state.cars[0].s.toFixed(1));
+    }
+    if (process.env.MESH_STATS || lap) console.log(await p.evaluate(() => ({
+      resolution: [document.querySelector('#view').width,document.querySelector('#view').height],
+      peakTriangles, arrayUploadBytesPerFrame: Math.round(uploadBytes/framesMs.length),
       frames: framesMs.length,
       gpuSamples: gpuMs.length,
       gpuMedianMs: gpuMs.sort((a,b)=>a-b)[Math.floor(gpuMs.length*.5)],
+      gpuP95Ms: gpuMs[Math.floor(gpuMs.length*.95)],
       medianFPS: 1000 / framesMs.sort((a,b)=>a-b)[Math.floor(framesMs.length*.5)],
       p95: framesMs[Math.floor(framesMs.length*.95)],
       worst: framesMs.at(-1),
@@ -280,6 +309,18 @@ try {
     if (measure) assert(fired, "Item button did not register");
     await p.setViewportSize({ width: viewport.height, height: viewport.width });
     await p.waitForTimeout(500);
+    if (tilt) {
+      const steer = beta => p.evaluate(beta=>window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{beta,gamma:0})),beta);
+      await steer(0);
+      await steer(35);
+      await p.waitForTimeout(300);
+      assert(state.cars[0].steering>.5,'landscape beta did not steer right');
+      await p.waitForTimeout(500);
+      assert(Math.abs(state.cars[0].steering)<.15,'stale tilt did not return to neutral');
+      await steer(-35);
+      await p.waitForTimeout(250);
+      assert(state.cars[0].steering<-.5,'landscape steering did not recover');
+    }
     await p.screenshot({ path: `${dir}/${tilt?'landscape':'portrait'}-${track}.png` });
     await p.close();
     console.log("Captured", track);

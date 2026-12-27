@@ -10,7 +10,13 @@ try {
     isMobile: true, hasTouch: true, viewport: {width: 568, height: 320},
   });
   page.setDefaultTimeout(12000);
+  await page.addInitScript(() => localStorage.setItem('pref:control', 'Tilt'));
   await page.goto(process.env.TANK_URL || "http://127.0.0.1:13201/games/tanks/");
+  assert.equal(await page.inputValue('#control'), 'Auto-go');
+  assert.equal(await page.evaluate(() => {
+    for (const beta of [0, 35]) window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', {beta, gamma:0}));
+    return window.ondeviceorientation === null && localStorage.getItem('pref:control') === 'Tilt';
+  }), true, 'kart tilt must not activate tank steering or lose its preference');
   await page.tap("#create");
   if (process.env.ONLINE) await page.check("#online");
   await page.fill("#bots", "0");

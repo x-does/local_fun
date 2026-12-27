@@ -77,14 +77,15 @@ const pref = [
 ];
 for (const id of pref) {
   const el = $(id),
-    v = local.getItem("pref:" + id);
+    prefKey = tank && id === 'control' ? 'pref:tanks:control' : 'pref:' + id,
+    v = local.getItem(prefKey);
   if (v !== null) {
     if (el.type === "checkbox") el.checked = v === "true";
     else el.value = v;
   }
   el.onchange = () => {
     local.setItem(
-      "pref:" + id,
+      prefKey,
       el.type === "checkbox" ? String(el.checked) : el.value,
     );
     apply();
@@ -305,7 +306,7 @@ async function calibrate(askPermission = true) {
   }
 }
 click('calibrate', () => void calibrate());
-if ($('control').value === 'Tilt') {
+if (!tank && $('control').value === 'Tilt') {
   // Resume already authorized sensors. Only request permission on a tap.
   if (typeof DeviceOrientationEvent !== 'undefined') void calibrate(false);
   else notice('Use touch or enable tilt in Settings');

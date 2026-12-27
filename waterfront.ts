@@ -195,6 +195,9 @@ export class Waterfront extends T.Group {
           this.dirty = true;
           if (name === "marina") mesh.layers.enable(1);
           mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+          mesh.instanceColor = new T.InstancedBufferAttribute(
+            new Float32Array(matrices.length * 3), 3,
+          ).setUsage(T.DynamicDrawUsage);
           mesh.count = 0;
           batch[level] = mesh;
           if (!batch.instances.length) {
@@ -262,8 +265,11 @@ export class Waterfront extends T.Group {
         mesh.setMatrixAt(mesh.count++, matrix);
       }
       for(const mesh of [near,far]) if (mesh?.count) {
-        mesh.instanceMatrix.needsUpdate = true;
-        mesh.instanceColor!.needsUpdate = true;
+        for (const attribute of [mesh.instanceMatrix, mesh.instanceColor!]) {
+          attribute.clearUpdateRanges();
+          attribute.addUpdateRange(0, mesh.count * attribute.itemSize);
+          attribute.needsUpdate = true;
+        }
       }
     }
   }
