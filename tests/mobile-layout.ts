@@ -58,6 +58,9 @@ try {
   await page.locator("#track label").nth(3).tap();
   await check("#config","#setup .primary,#decisions,#track label,#bots");
   await page.tap("#setup .primary");
+  await page.waitForSelector("#steering");
+  await check("#steering","#steeringMode,#drive");
+  await page.click("#drive");
   await page.waitForSelector("#start");
   await page.evaluate(()=>{
     const roster=document.querySelector("#roster")!;

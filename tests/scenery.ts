@@ -35,6 +35,7 @@ try {
     if (!track) await save(mobile ? "phone-setup" : "setup");
     await page.fill("#bots", "5");
     await page.click("#setup .primary");
+    if (mobile) await page.click("#drive");
     // Compact landscape hides the music caption, but still shows the briefing.
     await page.waitForSelector("#briefing");
     assert((await page.textContent("#worldMusic"))?.includes(themes[track].title));

@@ -59,8 +59,8 @@ let net: Network,
 const keys = new Set<string>(),
   touch = matchMedia("(pointer:coarse)").matches;
 let tilt = 0,
-  zero = 0,
-  angle = 0,
+  setupShown = false,
+  motionAttempt = 0,
   tilting = false;
 const pref = [
   "name",
@@ -84,6 +84,10 @@ for (const id of pref) {
       "pref:" + id,
       el.type === "checkbox" ? String(el.checked) : el.value,
     );
+    if (id === "control") {
+      stopMotion();
+      if (el.value === "Tilt" && !tank) void enableTilt(false);
+    }
     apply();
   };
 }
@@ -114,6 +118,8 @@ function apply() {
   show("calibrate", $("control").value === "Tilt");
   for (const b of document.querySelectorAll<HTMLElement>("[data-key]"))
     b.hidden =
+      (!tank && tilting && $("control").value === "Tilt" &&
+        (b.dataset.key === "ArrowLeft" || b.dataset.key === "ArrowRight")) ||
       (b.dataset.key === "ArrowUp" &&
         $("control").value !== "Manual" &&
         !tank) ||
@@ -250,33 +256,92 @@ function mix() {
 }
 setInterval(mix, 50);
 document.addEventListener("visibilitychange", mix);
-click("calibrate", async () => {
+const steering = dialog("steering");
+$("steeringMode").innerHTML = $("control").innerHTML;
+function neutralKey() {
+  return innerWidth > innerHeight ? "tilt:landscape" : "tilt:portrait";
+}
+function steeringHelp() {
+  const mode = $("steeringMode").value;
+  const saved = mode === "Tilt" && local.getItem(neutralKey()) !== null;
+  show("recenter", saved);
+  text("drive", mode === "Tilt" && !saved ? "Calibrate & continue" : "Continue");
+  text("steeringHelp", mode === "Manual" ? "Tap arrows to steer and hold Go to accelerate."
+    : mode === "Auto-go" ? "Tap arrows to steer. Acceleration is automatic."
+    : saved ? "Use your saved tilt setting or hold your phone straight and recenter."
+    : "Hold your phone in your normal driving position, then calibrate.");
+}
+function stopMotion() {
+  motionAttempt++;
+  window.ondeviceorientation = null;
+  tilting = false;
+  tilt = 0;
+  text("calibrate", "Enable & calibrate tilt");
+}
+function selectMode(mode: string) {
+  $("control").value = mode;
+  local.setItem("pref:control", mode);
+  apply();
+}
+async function enableTilt(recenter: boolean) {
+  stopMotion();
+  const attempt = motionAttempt;
+  const status = steering.open ? "steeringHelp" : "calibrate";
+  text(status, "Hold steady…");
   try {
     const request = (DeviceOrientationEvent as any).requestPermission;
     if (request && (await request.call(DeviceOrientationEvent)) !== "granted")
       throw Error();
+    if (attempt !== motionAttempt) return;
+    let axis = "", zero = 0;
+    const timeout = window.setTimeout(() => {
+      if (attempt === motionAttempt && !tilting) unavailable();
+    }, 3500);
     window.ondeviceorientation = (e) => {
-      if (e.gamma === null) return;
-      angle =
-        innerWidth > innerHeight
-          ? (e.beta || 0) * (screen.orientation?.angle === 270 ? -1 : 1)
-          : e.gamma;
-      if (!tilting) zero = angle;
-      tilting = true;
+      const key = neutralKey();
+      const raw = key === "tilt:landscape" ? e.beta : e.gamma;
+      if (raw === null || !Number.isFinite(raw)) return;
+      const angle = key === "tilt:landscape" && screen.orientation?.angle === 270 ? -raw : raw;
+      if (axis !== key) {
+        const saved = local.getItem(key);
+        zero = (!axis && recenter) || saved === null ? angle : Number(saved);
+        local.setItem(key, String(zero));
+        axis = key;
+      }
+      if (!tilting) {
+        clearTimeout(timeout);
+        tilting = true;
+        selectMode("Tilt");
+        text("calibrate", "Recenter tilt");
+        steering.close();
+      }
       tilt = clamp(((angle - zero) * +$("sens").value) / 75, -1, 1);
-      // Send fresh tilt samples between polls, capped at the simulation rate.
-      if (!split && $("control").value === "Tilt" && performance.now() - lastSent >= 16)
-        sendControls();
+      if (!split && performance.now() - lastSent >= 16) sendControls();
     };
-    zero = angle;
-    tilt = 0;
-    $("control").value = "Tilt";
-    apply();
-    text("calibrate", "Recenter · touch fallback available");
   } catch {
-    text("calibrate", "Tilt unavailable · use touch");
+    unavailable();
   }
+  function unavailable() {
+    if (attempt !== motionAttempt) return;
+    stopMotion();
+    if (steering.open) text(status, "Tilt unavailable. Choose Auto-go or Manual.");
+    else text(status, "Retry tilt · touch active");
+    apply();
+  }
+}
+$("steeringMode").onchange = () => {
+  stopMotion();
+  steeringHelp();
+};
+steering.oncancel = (e) => e.preventDefault();
+click("drive", () => {
+  if ($("steeringMode").value === "Tilt") return void enableTilt(false);
+  stopMotion();
+  selectMode($("steeringMode").value);
+  steering.close();
 });
+click("recenter", () => void enableTilt(true));
+click("calibrate", () => void enableTilt(true));
 window.onkeydown = (e) => {
   if (document.querySelector("dialog[open]") || !state) return;
   if (split && (e.code.startsWith("Arrow") || e.code === "Enter")) e.preventDefault();
@@ -728,6 +793,12 @@ function event(m: any) {
       const drivers = people.filter((p) => p.play),
         bots = Math.min(8 - drivers.length, m.cfg.bots);
       const partner = people.find(p => p.localTo === net.id);
+      if (touch && !tank && me?.play && !partner && !setupShown) {
+        setupShown = true;
+        $("steeringMode").value = $("control").value;
+        steeringHelp();
+        steering.showModal();
+      }
       show("splitSetup", !tank && owner && !!me?.play && !m.active);
       $("splitSetup").disabled = !partner && drivers.length >= 8;
       text("splitSetup", partner ? "Split · On" : "Split screen");
@@ -835,7 +906,9 @@ function event(m: any) {
       if (state?.done) resultActions();
       if (quick && owner) {
         quick = false;
-        queueMicrotask(() => net.send({ type: "start" }));
+        const start = () => net.send({ type: "start" });
+        if (steering.open) steering.addEventListener("close", start, { once: true });
+        else queueMicrotask(start);
       }
       break;
     }
