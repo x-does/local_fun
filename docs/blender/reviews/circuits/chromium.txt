@@ -1,0 +1,169 @@
+158.0.8127.107
+Turn 0 lateral position 0.73
+{
+  frames: 250,
+  gpuSamples: 27,
+  gpuMedianMs: 5.699416,
+  medianFPS: 59.88023952095874,
+  p95: 16.799999999999272,
+  worst: 33.30000000000018,
+  over50: 0,
+  meshes: {
+    '12': { draws: 250, instances: 310000 },
+    '44': { draws: 250, instances: 4361 },
+    '72': { draws: 250, instances: 3933 },
+    '80': { draws: 250, instances: 67128 },
+    '112': { draws: 345, instances: 5520 },
+    '152': { draws: 250, instances: 7250 },
+    '180': { draws: 250, instances: 1384 },
+    '192': { draws: 500, instances: 4000 },
+    '200': { draws: 250, instances: 4361 },
+    '280': { draws: 250, instances: 848 },
+    '400': { draws: 284, instances: 873 },
+    '520': { draws: 750, instances: 11250 },
+    '532': { draws: 750, instances: 9000 },
+    '843': { draws: 227, instances: 906 },
+    '1085': { draws: 278, instances: 278 },
+    '2512': { draws: 500, instances: 500 },
+    '2696': { draws: 169, instances: 354 },
+    '3640': { draws: 97, instances: 111 },
+    '4612': { draws: 83, instances: 149 },
+    '4948': { draws: 127, instances: 233 },
+    '12468': { draws: 500, instances: 586 }
+  },
+  requests: [
+    [ 'pickup-far-Dfd8NGQs.bin', 18608, 9 ],
+    [ 'van-far-C6d9vlMb.bin', 18608, 9 ],
+    [ 'trailer-far-DNhVEhkp.bin', 13784, 12 ],
+    [ 'marina-far-0WjE-O18.bin', 57578, 10 ],
+    [ 'palm-far-KzUQBZGr.bin', 6596, 11 ],
+    [ 'pickup-Bw4TVaPf.bin', 201524, 6 ],
+    [ 'van-wKBNZkqB.bin', 185360, 10 ],
+    [ 'trailer-Dxs659Bk.bin', 147560, 10 ],
+    [ 'marina-CZDdRRvR.bin', 593432, 12 ],
+    [ 'palm-CqwoEA2s.bin', 116140, 9 ],
+    [ 'scrub-Bj4K3qGp.bin', 56854, 9 ]
+  ]
+}
+Captured 0
+Turn 1 lateral position 1.24
+{
+  frames: 250,
+  gpuSamples: 25,
+  gpuMedianMs: 5.595333,
+  medianFPS: 59.88023952095874,
+  p95: 16.700000000000728,
+  worst: 33.30000000000018,
+  over50: 0,
+  meshes: {
+    '12': { draws: 250, instances: 49500 },
+    '44': { draws: 250, instances: 4367 },
+    '72': { draws: 250, instances: 7557 },
+    '80': { draws: 250, instances: 77180 },
+    '152': { draws: 250, instances: 8750 },
+    '180': { draws: 250, instances: 2766 },
+    '192': { draws: 500, instances: 4000 },
+    '200': { draws: 250, instances: 4367 },
+    '336': { draws: 500, instances: 3000 },
+    '520': { draws: 750, instances: 11250 },
+    '532': { draws: 750, instances: 11250 },
+    '843': { draws: 250, instances: 2132 },
+    '2696': { draws: 250, instances: 964 }
+  },
+  requests: [
+    [ 'palm-far-KzUQBZGr.bin', 6596, 3 ],
+    [ 'palm-CqwoEA2s.bin', 116140, 7 ],
+    [ 'scrub-Bj4K3qGp.bin', 56854, 6 ]
+  ]
+}
+Captured 1
+Turn 2 lateral position -0.20
+{
+  frames: 230,
+  gpuSamples: 24,
+  gpuMedianMs: 6.343333,
+  medianFPS: 59.88023952095874,
+  p95: 16.799999999999272,
+  worst: 33.400000000000546,
+  over50: 0,
+  meshes: {
+    '44': { draws: 230, instances: 4028 },
+    '72': { draws: 230, instances: 7857 },
+    '80': { draws: 230, instances: 65438 },
+    '152': { draws: 230, instances: 8740 },
+    '180': { draws: 230, instances: 2829 },
+    '192': { draws: 460, instances: 3680 },
+    '200': { draws: 230, instances: 4028 },
+    '336': { draws: 460, instances: 3220 },
+    '520': { draws: 690, instances: 8970 },
+    '532': { draws: 690, instances: 10350 },
+    '843': { draws: 230, instances: 2284 },
+    '2696': { draws: 230, instances: 1077 }
+  },
+  requests: [
+    [ 'palm-far-KzUQBZGr.bin', 6596, 2 ],
+    [ 'palm-CqwoEA2s.bin', 116140, 4 ],
+    [ 'scrub-Bj4K3qGp.bin', 56854, 3 ]
+  ]
+}
+Captured 2
+Turn 3 lateral position 0.27
+{
+  frames: 230,
+  gpuSamples: 25,
+  gpuMedianMs: 5.421333,
+  medianFPS: 59.88023952095874,
+  p95: 16.800000000000182,
+  worst: 66.60000000000036,
+  over50: 1,
+  meshes: {
+    '12': { draws: 230, instances: 258290 },
+    '44': { draws: 230, instances: 3946 },
+    '184': { draws: 230, instances: 4600 },
+    '192': { draws: 460, instances: 3680 },
+    '200': { draws: 230, instances: 3946 },
+    '336': { draws: 460, instances: 2300 }
+  },
+  requests: []
+}
+Captured 3
+Turn 4 lateral position 0.18
+{
+  frames: 232,
+  gpuSamples: 25,
+  gpuMedianMs: 5.330083,
+  medianFPS: 59.88023952095874,
+  p95: 16.799999999999272,
+  worst: 50,
+  over50: 0,
+  meshes: {
+    '12': { draws: 232, instances: 209264 },
+    '44': { draws: 232, instances: 3989 },
+    '184': { draws: 232, instances: 3480 },
+    '192': { draws: 464, instances: 3712 },
+    '200': { draws: 232, instances: 3989 },
+    '336': { draws: 464, instances: 2320 }
+  },
+  requests: []
+}
+Captured 4
+Turn 5 lateral position 0.30
+{
+  frames: 284,
+  gpuSamples: 30,
+  gpuMedianMs: 5.22425,
+  medianFPS: 59.88023952095874,
+  p95: 16.799999999999272,
+  worst: 33.400000000000546,
+  over50: 0,
+  meshes: {
+    '12': { draws: 284, instances: 237708 },
+    '44': { draws: 284, instances: 4814 },
+    '184': { draws: 284, instances: 5964 },
+    '192': { draws: 568, instances: 4544 },
+    '200': { draws: 284, instances: 4814 },
+    '336': { draws: 568, instances: 2272 }
+  },
+  requests: []
+}
+Captured 5

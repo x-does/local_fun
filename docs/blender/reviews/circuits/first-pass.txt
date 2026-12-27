@@ -1,0 +1,63 @@
+158.0.8127.107
+Turn 0 lateral position 0.78
+{
+  frames: 249,
+  gpuSamples: 27,
+  gpuMedianMs: 5.591166,
+  medianFPS: 59.88023952095874,
+  p95: 16.700000000000728,
+  worst: 16.800000000000182,
+  over50: 0,
+  meshes: {
+    '12': { draws: 249, instances: 293571 },
+    '72': { draws: 249, instances: 4147 },
+    '76': { draws: 249, instances: 7221 },
+    '180': { draws: 249, instances: 1393 },
+    '192': { draws: 498, instances: 3984 },
+    '280': { draws: 249, instances: 842 },
+    '288': { draws: 249, instances: 4343 },
+    '380': { draws: 747, instances: 20169 },
+    '400': { draws: 283, instances: 867 },
+    '843': { draws: 211, instances: 634 },
+    '1085': { draws: 264, instances: 264 },
+    '2324': { draws: 498, instances: 498 },
+    '2696': { draws: 162, instances: 288 },
+    '3640': { draws: 97, instances: 111 },
+    '4612': { draws: 82, instances: 146 },
+    '4948': { draws: 123, instances: 228 },
+    '12468': { draws: 498, instances: 594 }
+  },
+  requests: [
+    [ 'pickup-far-DGUrWIFg.bin', 18608, 19 ],
+    [ 'van-far-DEke8Prq.bin', 18608, 19 ],
+    [ 'trailer-far-CV0B5XbN.bin', 13784, 20 ],
+    [ 'marina-far-CVYuaXxu.bin', 57578, 21 ],
+    [ 'palm-far-KzUQBZGr.bin', 6596, 22 ],
+    [ 'pickup-CLRMNpuV.bin', 201524, 8 ],
+    [ 'van-DZFDrHk-.bin', 185360, 16 ],
+    [ 'trailer-BVwMzMJs.bin', 147560, 16 ],
+    [ 'marina-BKVBgwmz.bin', 593432, 18 ],
+    [ 'palm-CqwoEA2s.bin', 116140, 16 ],
+    [ 'scrub-Bj4K3qGp.bin', 56854, 15 ]
+  ]
+}
+Captured 0
+Turn 3 lateral position -0.32
+{
+  frames: 231,
+  gpuSamples: 24,
+  gpuMedianMs: 5.317333,
+  medianFPS: 59.88023952095874,
+  p95: 16.800000000000182,
+  worst: 50,
+  over50: 0,
+  meshes: {
+    '12': { draws: 231, instances: 252483 },
+    '100': { draws: 231, instances: 4620 },
+    '192': { draws: 462, instances: 3696 },
+    '288': { draws: 231, instances: 3977 },
+    '336': { draws: 462, instances: 2310 }
+  },
+  requests: []
+}
+Captured 3

@@ -25,6 +25,17 @@ try {
   const a = await page(),
     b = await page(),
     c = await page(true);
+  const drivers = [a, b, c];
+  const launches = drivers.map(driver => new Promise<void>(resolve => {
+    driver.on('websocket', socket => {
+      const onFrame = ({payload}: {payload: string | Buffer}) => {
+        if (JSON.parse(String(payload)).type !== 'state') return;
+        socket.off('framereceived', onFrame);
+        resolve();
+      };
+      socket.on('framereceived', onFrame);
+    });
+  }));
   await a.click("#publicOpen");
   await a.click("#autoJoin");
   await a.waitForSelector("#practice");
@@ -45,7 +56,20 @@ try {
     );
     assert.equal(await p.isVisible("#start"), false);
   }
-  await Promise.all([a, b, c].map((p) => p.waitForSelector("#stage")));
+  // The ten-second matchmaking countdown and three simultaneous WebGL
+  // initializations on a software renderer need independent deadlines.
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.all(launches),
+      new Promise<never>((_, reject) => {
+        deadline = setTimeout(() => reject(new Error('Missing public race state after countdown')), 18000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(deadline);
+  }
+  await Promise.all(drivers.map(p => p.waitForSelector('#stage', {timeout: 30000})));
   assert.deepEqual(await rooms(), []);
   console.log(
     "Private isolation, directory join, auto join and three-driver launch passed",

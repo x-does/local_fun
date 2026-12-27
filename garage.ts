@@ -1,5 +1,6 @@
 import * as T from "three";
 import { model } from "./models.ts";
+import { sportsCar } from "./sports-car.ts";
 import { botNames, designCount, helmets, options, paints, parts, validDesign, visors } from "./designs.ts";
 import "./garage.css";
 
@@ -18,7 +19,7 @@ const key = new T.DirectionalLight("#fff0d8", 2.2);
 key.position.set(-4, 6, 3);
 scene.add(key, new T.HemisphereLight("#ffffff", "#c2adef", 2));
 let renderer: T.WebGLRenderer | undefined;
-let kart: ReturnType<typeof model> | undefined;
+let kart: ReturnType<typeof model> | ReturnType<typeof sportsCar> | undefined;
 let draft: number[] = [];
 let driver = false, rotation = 0;
 function render() {
@@ -29,7 +30,7 @@ function render() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  const target = driver ? 1.65 : 1.15;
+  const target = driver ? 1.65 : .77;
   const distance = driver ? 3.65 : Math.max(6.7, 8.6 / camera.aspect);
   const a = (driver ? 0.48 : 3.86) + rotation;
   camera.position.set(Math.sin(a)*distance, target + distance * (driver ? .15 : .42), Math.cos(a)*distance);
@@ -39,8 +40,13 @@ function render() {
 function clear() {
   if (!kart) return;
   scene.remove(kart);
-  kart.geometry.dispose();
-  kart.material.dispose();
+  kart.traverse(part=>{
+    if(part instanceof T.Mesh) {
+      part.geometry.dispose();
+      part.material.dispose();
+    }
+  });
+  if ('far' in kart) kart.far.dispose();
   kart = undefined;
 }
 const swatches: Record<number, string[]> = { 0: paints, 3: helmets, 4: visors };
@@ -74,7 +80,7 @@ function refresh() {
   button("kartTab").setAttribute("aria-pressed", String(!driver));
   button("driverTab").setAttribute("aria-pressed", String(driver));
   clear();
-  kart = model("kart", undefined, 0, code);
+  kart = driver ? model("kart", undefined, 0, code) : sportsCar(paints[selected[0]], code,true);
   scene.add(kart);
   render();
 }

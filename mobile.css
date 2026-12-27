@@ -166,9 +166,7 @@ body:has(dialog[open]) { overflow: hidden; }
   #cupBreak .exit { grid-area: 9/2; }
 }
 @media (orientation: portrait) and (max-width: 700px) {
-  #home #intro:has(#heroKart) { padding: 0; width: 100%; gap: 0; }
   #home h1 { font-size: min(14vw,8.5dvh); margin-block: 10px; }
-  #heroKart { width: min(97%, 45dvh); max-height: 28dvh; object-fit: contain; }
   #home #lobby { grid-template-columns: minmax(0,1fr); max-width: 480px; }
   #home #lobby .ticket { grid-template-columns: auto 1fr; gap: 2px 12px; }
   #home #lobby #qr { grid-column: 1; grid-row: 1/5; width: min(27vw,14dvh) !important; }
@@ -179,7 +177,6 @@ body:has(dialog[open]) { overflow: hidden; }
   #home #lobby #roster { max-height: min(30dvh,calc(var(--usable) - 532px)); }
 }
 @media (orientation: portrait) and (max-height: 720px) {
-  #home #intro #heroKart { max-height: 22dvh; }
   #home #lobby article { padding: 8px; }
   #home #lobby #status, #worldMusic, #setup h2, #setup #modeHelp { display: none; }
   #home #lobby .grid { gap: 4px; }
@@ -196,11 +193,9 @@ body:has(dialog[open]) { overflow: hidden; }
   #garageModel { height: 105px; }
 }
 @media (orientation: landscape) and (max-height: 620px) {
-  #home #intro:has(#heroKart) { padding-block: 0; width: min(54vw,420px); }
   #home h1 { font-size: min(6vw,11dvh); margin: 5px 0 10px; }
   #home .choices button,#home #quick { min-height: 44px; padding: 6px; font-size: 17px; }
   #home .identity label { display: none; }
-  #home #heroKart { max-height: 64dvh; object-fit: contain; }
   #home .menu { gap: 5px; }
   #home #lobby { grid-template-columns: minmax(0,.8fr) minmax(0,1.2fr); gap: 8px; }
   #home:has(#lobby:not([hidden])) header { position: absolute; top: var(--top); width: calc(40% - 24px); padding: 0; justify-content: center; }
@@ -232,10 +227,12 @@ body:has(dialog[open]) { overflow: hidden; }
   #settings h2, #settings #hostRace, #settings details { grid-column: span 2; }
   #settings h2 { align-self: center; }
   #settings label:has([type=range]) { grid-column: span 2; }
+  #settings:has(#calibrate:not([hidden])) label:has([type=range]) { grid-column: span 1; }
+  #settings input[type=range] { width: 100%; min-width: 0; }
   #settings #drivingHelp[open] { grid-column: 1/-1; }
   #config #setup { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px 10px; }
   #setup :is(h2,#modeHelp), #setup #circuitField legend, #setup #rulesField legend { display: none; }
-  #setup > fieldset { grid-area: 1/1/2/3; }
+  #config #setup > fieldset { grid-area: 1/1/2/3; }
   #setup #circuitField { grid-area: 2/1/5/3; align-self: center; }
   #setup #rulesField { grid-area: 1/3/2/5; }
   #setup #formatField { grid-area: 2/3; }

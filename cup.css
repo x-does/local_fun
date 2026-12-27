@@ -114,57 +114,120 @@
 #cupBreak #nextRace:disabled {
   display: none;
 }
-body:not(.tank)
-  #stage
-  :is(
-    #speed,
-    #telemetry,
-    #route,
-    #raceCue,
-    #feedback,
-    #challenge,
-    #board,
-    #fps,
-    #cam
-  ),
-body:not(.tank) #stage #hud {
-  border-radius: 24px;
+/* Touch controls share a continuous glass surface on each thumb side. */
+body:not(.tank) #stage :is(#telemetry, #feedback, #board:not(:empty), #fps, #cam) {
+  background: var(--glass);
+  border: 1px solid #ffffff20;
+  border-radius: 9px;
 }
-body:not(.tank) #stage #map:not(.big),
-body:not(.tank) #pad button {
-  border-radius: 50%;
+body:not(.tank) #stage #map:not(.big) {
+  border-radius: 16px;
+  background: #10192354;
+  border-color: #ffffff30;
 }
 body:not(.tank) #stage #map.big {
-  border-radius: 34px;
-}
-body:not(.tank) #stage #hud {
-  border-left: 3px solid var(--coast);
-  box-shadow: inset 0 1px #fff2;
+  border-radius: 24px;
 }
 body:not(.tank) #hud::after {
   content: "";
   position: absolute;
-  inset: auto 17px 2px;
+  inset: auto 0 -6px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(#65b2ff 0 0) left / var(--lap-fill, 0%) 100% no-repeat, #ffffff42;
+}
+body:not(.tank) #pad > div {
+  position: relative;
+  padding: 3px;
+  gap: 2px;
+  background: var(--glass);
+  border: 1px solid #ffffff25;
+  border-radius: 13px;
+}
+#tiltBar {
+  position: absolute;
+  inset: auto 13% 8px;
   height: 3px;
   border-radius: 3px;
-  background: linear-gradient(90deg, var(--coast), #fff1bd) left / var(--lap-fill, 0%) 100% no-repeat, #ffffff24;
+  background: linear-gradient(90deg,#ffffff38 49%,#fff 49% 51%,#ffffff38 51%);
+  pointer-events: none;
+  z-index: 1;
 }
-body:not(.tank) #stage #speed {
-  background:
-    linear-gradient(90deg, var(--coast), #ffda7c) 0 100% / var(--speed-fill, 0%)
-      4px no-repeat,
-    linear-gradient(120deg, #21142fee, #432640dd);
-  transform: translateX(-50%);
+body:not(.tank) #pad > div:has(#tiltBar:not([hidden])) {
+  width: min(25vw, 130px);
+  height: 20px;
+}
+#tiltBar::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: calc(50% + var(--lean,0%) * .5);
+  width: 10px;
+  height: 7px;
+  margin-left: -5px;
+  border-radius: 5px;
+  background: #8fe2ff;
+  box-shadow: 0 0 0 1px #112337;
+}
+.tank #tiltBar { display: none; }
+body:not(.tank) #pad button {
+  background: #ffffff08;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: none;
+  font: 550 clamp(11px, calc(var(--btn) * .22), 18px)/1.15 var(--ui);
+  text-shadow: none;
+  transition: none;
+}
+body:not(.tank) #stage #pad button + button {
+  box-shadow: inset 1px 0 #ffffff17;
+}
+body:not(.tank) #stage:has(#inventory.target) #pad [data-key="KeyE"] {
+  box-shadow: inset 0 0 0 2px #c2efff;
+}
+/* Auto-go needs only five controls. Keep them on one row below the car.
+   A manual accelerator still gets a full-size second row. */
+@media (orientation: portrait) and (max-width: 660px) {
+  body:not(.tank) #stage:has(#pad [data-key="ArrowUp"][hidden]) {
+    --btn: clamp(45px, (100vw - var(--left) - var(--right) - 36px) / 5, 76px);
+  }
+  body:not(.tank) #pad > div:last-child:has([data-key="ArrowUp"][hidden]) {
+    display: flex;
+  }
+  body:not(.tank) #stage:has(#pad:not([hidden]) [data-key="ArrowUp"][hidden]) #telemetry {
+    bottom: calc(var(--bottom) + var(--btn) + 16px);
+  }
+}
+#pad svg {
+  display: block;
+  width: 48%;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+  pointer-events: none;
+}
+body:not(.tank) #pad button[data-key="KeyE"] {
+  color: #b7d8ff;
+  border-color: var(--sky);
+}
+body:not(.tank) #stage:has(#item.loaded) #pad [data-key="KeyE"] {
+  color: white;
+  border-color: #b3dbff;
+  background: #1858cfe8;
+}
+body:not(.tank) #stage #pad button[data-key].held {
+  color: #0c192a;
+  background: #c7e4ff;
+  transform: scale(.96);
 }
 /* A navigation call takes precedence over a recap. Keep the live region
    available to screen readers while the visual slot is occupied. */
 #stage:has(#route:not([hidden])) #raceCue,
 #stage:has(#feedback:not([hidden])) #raceCue {
   clip-path: inset(50%);
-}
-body:not(.tank) #stage #map:not(.big) {
-  border-color: var(--coast);
-  background-color: #120e27f5;
 }
 body:not(.tank) #stage #charge {
   mask-image: none;
@@ -182,16 +245,31 @@ body:not(.tank) #stage #lineTiles {
 }
 body:not(.tank) #stage #feedback {
   transform: translateX(-50%);
+  text-transform: none;
+  font: 550 clamp(12px, 1.4vw, 16px)/1.3 var(--ui);
+  padding: 5px 10px;
 }
-body:not(.tank) #stage:has(#pad:not([hidden])) #speed {
-  left: var(--left);
-  bottom: calc(var(--bottom) + var(--btn) + 8px);
+body:not(.tank) #driftMeter {
+  font: 550 clamp(12px, 1.4vw, 16px)/1.3 var(--ui);
+}
+body:not(.tank) #stage #charge { height: 5px; }
+/* Non-navigation status sits above the driver's controls, off the horizon. */
+body:not(.tank) #stage:has(#pad:not([hidden])) #feedback {
+  left: auto;
+  right: var(--right);
+  top: auto;
+  bottom: calc(var(--bottom) + var(--btn) + 50px);
   transform: none;
+  max-width: 46vw;
+  white-space: normal;
+  text-align: center;
 }
-@media (max-width: 440px) {
-  body:not(.tank) #stage:has(#telemetry:not([hidden])) #speed {
+@media (max-width: 660px) and (orientation: portrait) {
+  body:not(.tank) #stage:has(#pad:not([hidden])) #feedback {
     left: var(--left);
-    transform: none;
+    right: auto;
+    bottom: calc(var(--bottom) + var(--btn) + 16px);
+    padding-inline: 8px;
   }
 }
 /* Touch already labels the action button with the held item. */
@@ -337,10 +415,6 @@ body:not(.tank) #stage:has(#pad:not([hidden])) #inventory {
   #stage #route {
     left: var(--prompt-center);
     top: var(--prompt-top);
-  }
-  #stage:has(#pad:not([hidden])):has(#route:not([hidden])) #feedback {
-    left: var(--prompt-center);
-    top: calc(var(--prompt-top) + 54px);
   }
   #stage:has(#lineGame:not([hidden])) #route {
     max-width: calc(100vw - var(--left) - var(--right) - 90px);

@@ -1,0 +1,91 @@
+158.0.8127.107
+Peak steering 0.978
+Turn 0 lateral position 0.91
+Lap distance 900.5
+{
+  resolution: [ 585, 1266 ],
+  peakTriangles: 398190,
+  arrayUploadBytesPerFrame: 25167,
+  frames: 1290,
+  gpuSamples: 152,
+  gpuMedianMs: 5.446916,
+  gpuP95Ms: 9.5545,
+  medianFPS: 59.880239520962,
+  p95: 16.700000000000728,
+  worst: 50,
+  over50: 0,
+  meshes: {
+    '12': { draws: 1290, instances: 1599600 },
+    '44': { draws: 1290, instances: 21259 },
+    '72': { draws: 218, instances: 1415 },
+    '80': { draws: 1291, instances: 192964 },
+    '112': { draws: 597, instances: 9552 },
+    '152': { draws: 1291, instances: 37439 },
+    '180': { draws: 282, instances: 829 },
+    '192': { draws: 2580, instances: 20640 },
+    '200': { draws: 1290, instances: 21259 },
+    '280': { draws: 179, instances: 394 },
+    '400': { draws: 358, instances: 534 },
+    '520': { draws: 3870, instances: 58050 },
+    '532': { draws: 3870, instances: 46440 },
+    '843': { draws: 441, instances: 1759 },
+    '1085': { draws: 26, instances: 34 },
+    '2512': { draws: 361, instances: 361 },
+    '2696': { draws: 765, instances: 2213 },
+    '3640': { draws: 126, instances: 154 },
+    '4612': { draws: 142, instances: 234 },
+    '4948': { draws: 203, instances: 324 },
+    '12468': { draws: 520, instances: 520 }
+  },
+  requests: [
+    [ 'pickup-far-Dfd8NGQs.bin', 18608, 5 ],
+    [ 'van-far-C6d9vlMb.bin', 18608, 8 ],
+    [ 'trailer-far-DNhVEhkp.bin', 13784, 8 ],
+    [ 'marina-far-0WjE-O18.bin', 57578, 8 ],
+    [ 'palm-far-KzUQBZGr.bin', 6596, 8 ],
+    [ 'palm-CqwoEA2s.bin', 116140, 3 ],
+    [ 'marina-CZDdRRvR.bin', 593432, 10 ],
+    [ 'scrub-Bj4K3qGp.bin', 56854, 6 ],
+    [ 'pickup-Bw4TVaPf.bin', 201524, 5 ],
+    [ 'trailer-Dxs659Bk.bin', 147560, 4 ],
+    [ 'van-wKBNZkqB.bin', 185360, 3 ]
+  ]
+}
+Captured 0
+Peak steering 0.986
+Turn 1 lateral position 0.43
+Lap distance 901.6
+{
+  resolution: [ 585, 1266 ],
+  peakTriangles: 336366,
+  arrayUploadBytesPerFrame: 28422,
+  frames: 1323,
+  gpuSamples: 151,
+  gpuMedianMs: 5.80075,
+  gpuP95Ms: 7.1165,
+  medianFPS: 59.880239520962,
+  p95: 16.700000000000728,
+  worst: 33.400000000001455,
+  over50: 0,
+  meshes: {
+    '12': { draws: 1323, instances: 261954 },
+    '44': { draws: 1323, instances: 21491 },
+    '72': { draws: 395, instances: 6555 },
+    '80': { draws: 1324, instances: 208662 },
+    '152': { draws: 1324, instances: 46340 },
+    '180': { draws: 386, instances: 2575 },
+    '192': { draws: 2646, instances: 21168 },
+    '200': { draws: 1323, instances: 21491 },
+    '336': { draws: 2645, instances: 15870 },
+    '520': { draws: 3969, instances: 59535 },
+    '532': { draws: 3969, instances: 59535 },
+    '843': { draws: 419, instances: 4284 },
+    '2696': { draws: 742, instances: 2901 }
+  },
+  requests: [
+    [ 'palm-far-KzUQBZGr.bin', 6596, 2 ],
+    [ 'palm-CqwoEA2s.bin', 116140, 4 ],
+    [ 'scrub-Bj4K3qGp.bin', 56854, 3 ]
+  ]
+}
+Captured 1

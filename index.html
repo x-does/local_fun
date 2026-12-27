@@ -6,8 +6,8 @@
       name="viewport"
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
-    <meta name="theme-color" content="#071922" />
-    <title>Tideway · Night Circuit</title>
+    <meta name="theme-color" content="#0c111a" />
+    <title>Tideway · Coastal Drive</title>
     <link rel="icon" href="./mark.svg" />
     <link rel="manifest" href="./app.webmanifest" />
     <link rel="stylesheet" href="./style.css" />
@@ -18,7 +18,7 @@
         <b
           ><svg width="37" height="28" viewBox="0 0 37 28" aria-hidden="true">
             <path
-              fill="#ffb632"
+              fill="currentColor"
               d="M8 1h29l-4 7H4zM3 11h24l-4 7H0zm7 10h10l-4 7H6z"
             /></svg
           >TIDEWAY</b
@@ -29,16 +29,13 @@
         </div>
       </header>
       <section id="intro">
-        <img id="heroKart" src="./comet.svg" alt="" />
         <div class="hero">
-          <small id="tag">Coastal kart series</small>
-          <h1>NIGHT<br /><em>CIRCUIT</em></h1>
-          <p id="desc">
-            1–8 drivers &nbsp; / &nbsp; 6 circuits &nbsp; / &nbsp; LAN + online
-          </p>
+          <small id="tag">Racing series</small>
+          <h1>Coastal Drive</h1>
+          <p id="desc">6 circuits &nbsp; · &nbsp; 1–8 drivers &nbsp; · &nbsp; LAN &amp; online</p>
         </div>
         <article class="menu">
-          <div class="identity"><label for="name">Nickname</label><input
+          <div class="identity"><label for="name">Driver</label><input
               id="name"
               maxlength="16"
               placeholder="Guest"
@@ -46,11 +43,11 @@
           /><button id="garageHome" hidden>Garage</button></div>
           <div class="choices">
             <button id="create" class="primary">
-              Host a race <span>↗</span></button
-            ><button id="joinOpen">Join race <span>→</span></button>
+              Host a race</button
+            ><button id="joinOpen">Join race</button>
           </div>
           <div class="playModes">
-          <button id="publicOpen" hidden>Public lobby ↗</button>
+          <button id="publicOpen" hidden>Public lobby</button>
           <button id="quick" class="wide">
             Quick play <small>vs bots</small> <span>»</span>
           </button>
@@ -308,8 +305,13 @@
       </div>
       <div id="pad">
         <div>
-          <button aria-label="Steer left" data-key="ArrowLeft">❮</button
-          ><button aria-label="Steer right" data-key="ArrowRight">❯</button>
+          <span id="tiltBar" hidden aria-hidden="true"></span>
+          <button aria-label="Steer left" data-key="ArrowLeft">
+            <svg aria-hidden="true" viewBox="0 0 32 32"><path d="M20 6 10 16 20 26"/></svg>
+          </button>
+          <button aria-label="Steer right" data-key="ArrowRight">
+            <svg aria-hidden="true" viewBox="0 0 32 32"><path d="M12 6 22 16 12 26"/></svg>
+          </button>
         </div>
         <div>
           <button data-key="ArrowDown">Brake</button

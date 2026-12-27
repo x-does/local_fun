@@ -1,4 +1,5 @@
 import * as T from "three";
+import { componentGeometry } from './finishes.ts';
 import {
   pickups,
   pickupReset,
@@ -26,15 +27,16 @@ export const cueColors: Record<CueKind, string> = {
 
 export class RaceEffects {
   private crates = new T.InstancedMesh(
-    new T.TorusGeometry(0.79, 0.055, 6, 24),
+    new T.TorusGeometry(0.79, 0.055, 5, 20),
     new T.MeshBasicMaterial({ color: "#94ffed" }),
     pickups.length,
   );
   private cores = new T.InstancedMesh(
-    new T.OctahedronGeometry(0.63),
-    new T.MeshLambertMaterial({
+    componentGeometry('pickup'),
+    new T.MeshStandardMaterial({
       color: "#56ffdc",
       emissive: "#106e75",
+      roughness: .23,
       flatShading: true,
     }),
     pickups.length,
@@ -100,8 +102,8 @@ export class RaceEffects {
     const p = pose(s, x, this.track);
     const ring = new T.Mesh(
       new T.RingGeometry(
-        portal ? 1.68 : 1.3,
-        portal ? 2.15 : 1.55,
+        portal ? 1.86 : 1.3,
+        portal ? 2.02 : 1.55,
         24,
         1,
         0,
@@ -116,7 +118,7 @@ export class RaceEffects {
         blending: T.AdditiveBlending,
       }),
     );
-    ring.position.set(p.x, p.y + (portal ? 2.38 : 0.3), p.z);
+    ring.position.set(p.x, p.y + (portal ? 2.18 : 0.3), p.z);
     ring.rotation.set(portal ? 0 : -Math.PI / 2, portal ? p.a : 0, 0, "YXZ");
     this.rings.push(ring);
     this.scene.add(ring);
@@ -131,9 +133,9 @@ export class RaceEffects {
       const grow =
         respawn >= pickupReset ? Math.min(1, (t - respawn + 1) / 18) : 1;
       const bob = Math.sin(t * 0.065 + i);
-      this.dummy.position.set(p.x, p.y + 1.5 + bob * 0.24, p.z);
+      this.dummy.position.set(p.x, p.y + .96 + bob * .11, p.z);
       this.dummy.rotation.set(0.18 + bob * 0.12, t * 0.032 + i, 0.16);
-      this.dummy.scale.setScalar(grow);
+      this.dummy.scale.setScalar(grow*.84);
       this.dummy.updateMatrix();
       this.crates.setMatrixAt(visible, this.dummy.matrix);
       this.cores.setMatrixAt(visible++, this.dummy.matrix);

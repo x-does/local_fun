@@ -6,6 +6,7 @@ import { garage, savedDesign } from "./garage.ts";
 import { botDesigns, validDesign } from "./designs.ts";
 import { View } from "./view.ts";
 import { Motion } from "./motion.ts";
+import { TiltSteering } from './tilt.ts';
 import { Soundtrack, themes } from "./audio.ts";
 import { pulseStatus, raceHud, resetRaceHud } from "./race-hud.ts";
 import { pitUpdate, pitClose } from "./pit-ui.ts";
@@ -58,8 +59,8 @@ let net: Network,
   logged = false;
 const keys = new Set<string>(),
   touch = matchMedia("(pointer:coarse)").matches;
-let tilt = 0,
-  setupShown = false,
+const tilt = new TiltSteering(), tiltBar = $('tiltBar');
+let setupShown = false,
   motionAttempt = 0,
   tilting = false;
 const pref = [
@@ -74,14 +75,15 @@ const pref = [
 ];
 for (const id of pref) {
   const el = $(id),
-    v = local.getItem("pref:" + id);
+    prefKey = tank && id === 'control' ? 'pref:tanks:control' : 'pref:' + id,
+    v = local.getItem(prefKey);
   if (v !== null) {
     if (el.type === "checkbox") el.checked = v === "true";
     else el.value = v;
   }
   el.onchange = () => {
     local.setItem(
-      "pref:" + id,
+      prefKey,
       el.type === "checkbox" ? String(el.checked) : el.value,
     );
     if (id === "control") {
@@ -255,7 +257,14 @@ function mix() {
   );
 }
 setInterval(mix, 50);
-document.addEventListener("visibilitychange", mix);
+document.addEventListener("visibilitychange", () => {
+  mix();
+  if (window.ondeviceorientation) interruptMotion();
+});
+screen.orientation?.addEventListener('change', () => {
+  if (window.ondeviceorientation) interruptMotion();
+  if (steering.open) steeringHelp();
+});
 const steering = dialog("steering");
 $("steeringMode").innerHTML = $("control").innerHTML;
 function neutralKey() {
@@ -279,21 +288,34 @@ function steeringHelp() {
     : "Hold your phone in your normal driving position, then calibrate.");
 }
 let motionTimeout = 0;
+function interruptMotion() {
+  // Before the first sample, keep the setup dialog's availability deadline.
+  if (!tilting) return;
+  clearTimeout(motionTimeout);
+  tilt.reset();
+  tilting = false;
+  tiltBar.hidden = true;
+  text('calibrate','No tilt signal · retry or use touch');
+  apply();
+  if (!split) sendControls();
+}
 function stopMotion() {
   clearTimeout(motionTimeout);
   motionAttempt++;
   window.ondeviceorientation = null;
   tilting = false;
-  tilt = 0;
+  tilt.reset();
+  tiltBar.hidden = true;
   text("calibrate", "Enable & calibrate tilt");
 }
 function selectMode(mode: string) {
   $("control").value = mode;
-  local.setItem("pref:control", mode);
+  local.setItem(tank ? 'pref:tanks:control' : 'pref:control', mode);
   apply();
 }
 async function enableTilt(recenter: boolean) {
   stopMotion();
+  apply();
   const attempt = motionAttempt;
   const status = steering.open ? "steeringHelp" : "calibrate";
   text(status, "Hold steady…");
@@ -302,37 +324,35 @@ async function enableTilt(recenter: boolean) {
     if (request && (await request.call(DeviceOrientationEvent)) !== "granted")
       throw Error();
     if (attempt !== motionAttempt) return;
-    let axis = "", zero = 0;
+    let axis = "";
     motionTimeout = window.setTimeout(unavailable, 3500);
-    // Keep listening through interruptions so recovery uses the same neutral.
-    function lostMotion() {
-      if (attempt !== motionAttempt) return;
-      tilt = 0;
-      tilting = false;
-      text("calibrate", "Retry tilt · touch active");
-      apply();
-      if (!split) sendControls();
-    }
     window.ondeviceorientation = (e) => {
+      if (document.hidden || attempt !== motionAttempt) return;
       const key = neutralKey();
       const raw = key === "tilt:landscape" ? e.beta : e.gamma;
       if (raw === null || !Number.isFinite(raw)) return;
       clearTimeout(motionTimeout);
-      motionTimeout = window.setTimeout(lostMotion, 3500);
-      const angle = key === "tilt:landscape" && screen.orientation?.angle === 270 ? -raw : raw;
+      motionTimeout = window.setTimeout(interruptMotion, 500);
+      const degrees = screen.orientation?.angle ?? window.orientation ?? 0;
+      const rotation = key === 'tilt:landscape' ? (degrees===270 || degrees===-90 ? 270 : 90) : degrees===180 ? 180 : 0;
+      const now = performance.now();
       if (axis !== key) {
         const saved = local.getItem(key);
-        zero = (!axis && recenter) || saved === null ? angle : Number(saved);
+        const sign = rotation === 270 || rotation === 180 ? -1 : 1;
+        const zero = (!axis && recenter) || saved === null ? raw * sign : Number(saved);
         local.setItem(key, String(zero));
+        tilt.sample(now,zero*sign,zero*sign,rotation,+$('sens').value);
         axis = key;
       }
+      const turn = tilt.sample(now,e.gamma,e.beta,rotation,+$('sens').value)!;
+      tiltBar.style.setProperty('--lean',`${Math.round(turn*100)}%`);
       if (!tilting) {
         tilting = true;
+        tiltBar.hidden = false;
         selectMode("Tilt");
         text("calibrate", "Recenter tilt");
         steering.close();
       }
-      tilt = clamp(((angle - zero) * +$("sens").value) / 75, -1, 1);
       if (!split && performance.now() - lastSent >= 16) sendControls();
     };
   } catch {
@@ -342,7 +362,7 @@ async function enableTilt(recenter: boolean) {
     if (attempt !== motionAttempt) return;
     stopMotion();
     if (steering.open) text(status, "Tilt unavailable. Choose Auto-go or Manual.");
-    else text(status, "Retry tilt · touch active");
+    else text(status, "Tilt unavailable · use touch");
     apply();
   }
 }
@@ -439,7 +459,7 @@ function input() {
     btn = (i: number) => pad?.buttons[i]?.value || 0;
   const turn =
     press("ArrowRight", "KeyD") - press("ArrowLeft", "KeyA") ||
-    (Math.abs(axis) > 0.11 ? axis : $("control").value === "Tilt" ? tilt : 0);
+    (Math.abs(axis) > 0.11 ? axis : $("control").value === "Tilt" ? tilt.read(performance.now()) : 0);
   const gas = press("ArrowDown", "KeyS")
     ? -1
     : press("ArrowUp", "KeyW") ||
@@ -1422,7 +1442,7 @@ if (sessionStorage.getItem(key + "notice")) {
   sessionStorage.removeItem(key + "notice");
 }
 void fetch('version').then(r=>r.json()).then(({environment, revision})=>{
-  const build = `${environment || 'local'} · ${revision.slice(0, 8)}`;
+  const build = revision === 'development' ? 'Local development' : `${environment || 'local'} · ${revision.slice(0, 8)}`;
   $('build').textContent = build;
   const report = document.querySelector<HTMLAnchorElement>('#report')!;
   report.onclick = () => {

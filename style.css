@@ -24,6 +24,21 @@
     16px/1.45 system-ui,
     sans-serif;
 }
+/* Let circuit colors identify landmarks and keep interactive chrome neutral.
+   Translucent fills over the race avoid a per-frame backdrop blur. */
+body:not(.tank) {
+  --ink: #0c111a;
+  --panel: #18212d;
+  --line: #ffffff2b;
+  --dim: #c3ceda;
+  --action: #2867e0;
+  --sky: #91c6ff;
+  --glass: #10161eb8;
+  --ui: system-ui, -apple-system, sans-serif;
+  --edge: #e0efff40;
+  color: #f7fbff;
+  background: var(--ink);
+}
 body,
 h1,
 h2,
@@ -154,6 +169,44 @@ h3 {
 #ready:hover {
   background: #ffdf80;
 }
+body:not(.tank) :where(dialog, #lobby, #intro, header) {
+  --gold: var(--sky);
+}
+body:not(.tank) :is(dialog, #lobby article) {
+  background: linear-gradient(150deg, #1d2735, #101722 75%);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+body:not(.tank) dialog::backdrop {
+  background: #070d18b8;
+}
+body:not(.tank) :is(#home, #config, #settings) :is(input, select, button, .segments label),
+body:not(.tank) #gear {
+  border-radius: 12px;
+}
+body:not(.tank) :is(#home, #config, #settings) :is(input, select, .segments label),
+body:not(.tank) #config input[type="number"] {
+  background-color: #0b121e;
+  color: #f4f8ff;
+}
+body:not(.tank) :is(#home, #config, #settings) button:not(.primary, .link, #ready),
+body:not(.tank) #gear {
+  background: #192536eb;
+  border-color: var(--edge);
+  color: #f3f8ff;
+}
+body:not(.tank) :is(#home, #config, #settings) button:not(.primary, .link, #ready):hover {
+  background: #2a3d56;
+}
+body:not(.tank) :is(.primary, #ready) {
+  background: var(--action);
+  color: white;
+  border-color: #80b7ff80;
+  box-shadow: inset 0 1px #ffffff20;
+}
+body:not(.tank) :is(.primary, #ready):hover:not(:disabled) {
+  background: #3478ec;
+}
 #home {
   display: flex;
   flex-direction: column;
@@ -163,63 +216,14 @@ h3 {
   padding: max(24px, var(--top)) max(var(--gutter), var(--right)) var(--bottom)
     max(var(--gutter), var(--left));
 }
-#heroKart {
-  position: absolute;
-  width: min(55vw, 95vh, calc(100vw - 460px - var(--gutter) - 48px));
-  right: 1%;
-  top: 56%;
-  transform: translateY(-50%);
-  pointer-events: none;
-  z-index: -1;
-}
-.tank #heroKart {
-  display: none;
-}
-@media (max-width: 1024px) {
-  #heroKart {
-    width: 44vw;
-    right: 0;
-    top: 50%;
-  }
-  #intro:has(#heroKart) {
-    width: 48vw;
-  }
-}
-@media (max-width: 660px) and (orientation: portrait) {
-  #heroKart {
-    position: static;
-    width: min(97%, 49vh);
-    transform: none;
-    align-self: center;
-    order: 1;
-    margin: auto;
-  }
-  #intro:has(#heroKart) {
-    gap: 0;
-    width: 100%;
-  }
-  .menu {
-    order: 2;
-  }
-}
-@media (max-height: 500px) and (orientation: landscape) {
-  #heroKart {
-    width: 40vw;
-    right: 0;
-  }
-  #intro:has(#heroKart) {
-    width: min(52vw, 400px);
-  }
-}
 #home:before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(90deg, #0d0b21f5 0%, #100d24c9 26%, transparent 60%),
-    linear-gradient(0deg, #0e0d20 0%, transparent 22%),
-    url("/circuit.svg") center/cover;
+    linear-gradient(180deg, #0a162ab0, #15233350 26%, transparent 48%, #09121c47 70%, #08101bcb),
+    url("/coast-drive.webp") center 55% / cover;
 }
 .tank #home:before {
   background:
@@ -276,6 +280,133 @@ header button {
   padding: 0;
   z-index: 4;
 }
+/* Keep the coastline visible between the title and the driver controls. */
+body:not(.tank) #home #intro {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  width: 100%;
+  gap: 24px;
+  padding: clamp(14px, 5dvh, 68px) 0 0;
+  margin: 0;
+}
+body:not(.tank) #home header b {
+  font: 650 clamp(14px, 1.4vw, 22px) var(--ui);
+  letter-spacing: .16em;
+}
+body:not(.tank) #home .hero {
+  color: white;
+  text-shadow: 0 1px 9px #0f182780;
+}
+body:not(.tank) #home #tag {
+  font: 600 12px var(--ui);
+  color: #e7f2ff;
+  letter-spacing: .16em;
+}
+body:not(.tank) #tag::before { display: none; }
+body:not(.tank) #home h1 {
+  font: 450 clamp(36px, min(6vw, 9dvh), 78px)/1.08 var(--ui);
+  transform: none;
+  margin: 6px 0;
+  letter-spacing: -.055em;
+  text-shadow: inherit;
+}
+body:not(.tank) #desc {
+  display: block;
+  font: 500 clamp(13px, 1.5vw, 17px) var(--ui);
+  margin: 8px 0 0;
+  color: white;
+  letter-spacing: 0;
+}
+body:not(.tank) #home #intro .menu {
+  display: grid;
+  width: min(100%, 980px);
+  align-self: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+  border: 1px solid #ffffff2e;
+  background: #121920dd;
+  box-shadow: 0 8px 26px #050b1633;
+}
+body:not(.tank) #home #intro .menu :is(.identity, .choices, .playModes) {
+  grid-column: auto;
+  margin: 0;
+  gap: 8px;
+  min-width: 0;
+}
+body:not(.tank) #home #intro .menu .identity {
+  grid-column: 1/-1;
+  font: 500 14px var(--ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+body:not(.tank) #home #intro .menu #name {
+  background: #05080c42;
+  border-color: #ffffff21;
+  font-weight: 500;
+}
+body:not(.tank) #home #intro .menu button,
+body:not(.tank) #home header button,
+body:not(.tank) :is(#config, #settings) button {
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 10px;
+  font: 550 clamp(13px, 1.4vw, 16px)/1.2 var(--ui);
+  text-align: center;
+  letter-spacing: -.015em;
+  text-transform: none;
+  border-radius: 10px;
+}
+body:not(.tank) #home #intro .menu button:not(.primary, .link) {
+  background: #ffffff12;
+  border-color: #ffffff16;
+}
+body:not(.tank) #home #intro .menu button:not(.primary, .link):hover {
+  background: #ffffff27;
+}
+body:not(.tank) #home header button:not(.primary),
+body:not(.tank) #gear {
+  background: #11192260;
+  border: 1px solid #ffffff24;
+  text-shadow: 0 1px 4px #07142976;
+}
+body:not(.tank) #home footer {
+  margin-top: 12px;
+}
+body:not(.tank) #config #setup .segments label,
+body:not(.tank) #config #setup #track label {
+  font: 550 clamp(12px, 1.6vw, 15px)/1.15 var(--ui);
+  letter-spacing: -.025em;
+}
+body:not(.tank) #config #setup #track label {
+  padding: 6px 1px;
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  body:not(.tank) #home #intro .menu { padding: 10px; gap: 8px; }
+  body:not(.tank) #home #intro .menu :is(.choices, .playModes) {
+    grid-column: 1/-1;
+    flex-direction: row;
+  }
+  body:not(.tank) #home header button { padding-inline: 5px; }
+  body:not(.tank) #home header b { letter-spacing: .08em; }
+}
+@media (max-width: 365px) {
+  body:not(.tank) #home header b { font-size: 0; }
+  body:not(.tank) #home #intro .menu .identity label { display: none; }
+}
+@media (orientation: landscape) and (max-height: 620px) {
+  body:not(.tank) #home #intro { padding-block: 4px 0; gap: 8px; }
+  body:not(.tank) #home #tag { display: none; }
+  body:not(.tank) #home h1 { font-size: clamp(26px, 8dvh, 40px); }
+  body:not(.tank) #home #intro .menu { padding: 7px; gap: 6px; }
+  body:not(.tank) #home #intro .menu button { padding-inline: 4px; }
+  body:not(.tank) #home #intro .menu .identity label { display: block; }
+  body:not(.tank) #home #intro .menu #garageHome { width: 24%; }
+}
 #intro {
   margin: auto 0;
   padding: 5vh 0;
@@ -302,13 +433,11 @@ h1 {
   font: 400 clamp(64px, min(8.5vw, 13vh), 154px)/0.8 var(--display);
   transform: skewX(-11deg);
   letter-spacing: -0.085em;
-  text-shadow:
-    0 0.055em #3e284b,
-    0 0.085em #110e24;
+  text-shadow: 0 3px 14px #0b0c1a66;
   margin: 20px 0 20px 0.06em;
 }
 em {
-  color: var(--gold);
+  color: #ffc96a;
   font-style: normal;
 }
 .hero p {
@@ -437,6 +566,47 @@ dialog button {
   color: var(--gold);
   border-color: var(--gold);
 }
+body:not(.tank) #config .segments label:has(:checked) {
+  background-color: #183863;
+  color: white;
+  border-color: var(--sky);
+}
+body:not(.tank) :is(#config, #settings) h2 {
+  font: 650 clamp(22px, 3vw, 30px)/1.15 system-ui, sans-serif;
+  text-transform: none;
+  letter-spacing: -.035em;
+}
+body:not(.tank) #settings :has(> #build) {
+  color: var(--dim);
+  font-size: 13px;
+}
+body:not(.tank) #settings #build {
+  font: 600 13px system-ui, sans-serif;
+  letter-spacing: 0;
+}
+body:not(.tank) #settings input[type=checkbox] {
+  appearance: none;
+  width: 38px;
+  min-height: 22px;
+  padding: 2px;
+  background: #536071;
+  border: 0;
+  cursor: pointer;
+}
+body:not(.tank) #settings input[type=checkbox]::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+}
+body:not(.tank) #settings input[type=checkbox]:checked {
+  background: var(--action);
+}
+body:not(.tank) #settings input[type=checkbox]:checked::before {
+  transform: translateX(16px);
+}
 .segments svg {
   height: 52px;
   width: 100%;
@@ -489,13 +659,13 @@ body[data-circuit="2"] {
   padding: 6px 2px 9px;
   font-size: clamp(13px, 3.4vw, 17px);
   background:
-    radial-gradient(ellipse at 50% 0, var(--haze), transparent 78%), #161126;
+    linear-gradient(180deg, color-mix(in srgb, var(--coast) 15%, transparent), transparent);
   color: #fff3e2;
   overflow: hidden;
 }
 #track label:has(:checked) {
   border-color: var(--gold);
-  box-shadow: inset 0 -4px var(--gold);
+  box-shadow: inset 0 0 0 1px var(--gold);
 }
 #track label:has(:checked)::after {
   content: "✓";
@@ -504,7 +674,7 @@ body[data-circuit="2"] {
   right: 4px;
   width: 18px;
   line-height: 18px;
-  color: #191128;
+  color: #0b1421;
   background: var(--gold);
   border-radius: 50%;
   pointer-events: none;
@@ -513,7 +683,7 @@ body[data-circuit="2"] {
   height: 44px;
   stroke: var(--coast);
   stroke-linejoin: round;
-  filter: drop-shadow(0 3px 1px #0e0a28);
+  stroke-width: 20;
   pointer-events: none;
 }
 #track circle {
@@ -671,7 +841,7 @@ output {
 }
 #stage {
   font: 700 20px var(--sign);
-  text-shadow: 0 2px 3px #07051c;
+  text-shadow: 0 1px 2px #06112480;
   --btn: clamp(54px, min(10vw, 18vh), 92px);
 }
 #stage > *:not(#view) {
@@ -763,8 +933,15 @@ output {
   color: #fff4d8;
 }
 #message.count {
-  font-size: clamp(64px, 12vw, 144px);
-  color: var(--gold);
+  top: var(--top);
+  font-size: clamp(32px, 9vmin, 80px);
+  color: white;
+  line-height: 1.15;
+}
+@media (orientation: portrait) {
+  #message.count {
+    top: max(16%, calc(var(--top) + 92px));
+  }
 }
 #speed {
   bottom: var(--bottom);
@@ -860,7 +1037,7 @@ output {
   #driver {
     font-size: 14px;
   }
-  #stage:has(#pad:not([hidden])) #speed {
+  .tank #stage:has(#pad:not([hidden])) #speed {
     bottom: calc(var(--bottom) + var(--btn) + 8px);
     font-size: 17px;
   }
@@ -899,12 +1076,6 @@ output {
   header {
     gap: 4px;
     padding-right: 50px;
-  }
-  #home:before {
-    background:
-      linear-gradient(0deg, #0d0b20 0%, #0d0b20 28%, transparent 58%),
-      linear-gradient(#0c0b21a8, transparent 32%),
-      url("/circuit.svg") 76% 0 / auto 77% no-repeat;
   }
   #intro {
     width: 100%;
@@ -990,7 +1161,7 @@ output {
   #stage:has(#pad:not([hidden])) #telemetry {
     bottom: calc(var(--bottom) + 2 * var(--btn) + 18px);
   }
-  #stage:has(#pad:not([hidden])) #speed {
+  .tank #stage:has(#pad:not([hidden])) #speed {
     bottom: calc(var(--bottom) + 2 * var(--btn) + 18px);
     left: var(--left);
     transform: none;
@@ -1054,7 +1225,7 @@ output {
   #message {
     top: 20%;
   }
-  #stage:has(#pad:not([hidden])) #speed {
+  .tank #stage:has(#pad:not([hidden])) #speed {
     bottom: calc(var(--bottom) + var(--btn) + 8px);
   }
   #hud {
@@ -1135,15 +1306,15 @@ header button {
   top: 0;
   left: 0;
   right: 0;
-  height: 5px;
-  background: #1a102dd6;
+  height: 3px;
+  background: #0b142160;
   pointer-events: none;
 }
 #progress i {
   display: block;
   width: var(--progress);
   height: 100%;
-  background: linear-gradient(90deg, #ff5e43, #ffdf69);
+  background: var(--coast, #ffcf69);
 }
 #feedback {
   bottom: 16%;
@@ -1207,6 +1378,7 @@ header button {
   }
   header button {
     min-width: 65px;
+    padding-inline: 5px;
   }
   #intro {
     gap: 20vh;
@@ -1225,13 +1397,13 @@ header button {
   #pad > div {
     gap: 4px;
   }
-  #stage:has(#pad:not([hidden])) #speed {
+  .tank #stage:has(#pad:not([hidden])) #speed {
     left: var(--left);
     transform: none;
   }
 }
 @media (min-width: 851px) and (max-width: 1080px) {
-  #stage:has(#pad:not([hidden])) #speed {
+  .tank #stage:has(#pad:not([hidden])) #speed {
     bottom: calc(var(--bottom) + var(--btn) + 10px);
   }
 }
@@ -1240,18 +1412,17 @@ header button {
 body:not(.tank) #hud {
   gap: 12px;
   min-height: 57px;
-  border: 1px solid #ffc96a65;
-  border-left: 4px solid var(--coast);
+  border: 1px solid var(--edge);
   padding: 8px 13px;
-  background: linear-gradient(115deg, #21152bf5, #321d3bf0);
+  background: var(--glass);
 }
 #raceTrack {
   display: block;
   margin-bottom: 4px;
   color: var(--coast);
-  font: 700 11px/1 var(--sign);
+  font: 700 12px/1 var(--sign);
   text-transform: uppercase;
-  letter-spacing: 0.13em;
+  letter-spacing: .08em;
 }
 #raceTrack:empty {
   display: none;
@@ -1268,16 +1439,12 @@ body:not(.tank) #stage.tv #driver {
   display: block;
 }
 body:not(.tank) #map {
-  border-radius: 12px 3px 12px 3px;
-  border: 1px solid #deb8ec65;
-  background:
-    linear-gradient(#d7b4ff12 1px, transparent 1px),
-    linear-gradient(90deg, #d7b4ff12 1px, transparent 1px), #1a142de0;
-  background-size: 15px 15px;
+  border: 1px solid var(--edge);
+  background: var(--glass);
 }
 body:not(.tank) #map.big {
   width: min(81vw, 69vh);
-  background-color: #1a142dfa;
+  background-color: #0b1421fa;
   box-shadow: 0 0 0 100vmax #100d2070;
 }
 #mapKey {
@@ -1305,27 +1472,128 @@ body:not(.tank) #map.big {
   color: #ffce73;
 }
 #mapKey span:last-child, #route[data-kind="sector"] i { color: #7dffdc; }
-body:not(.tank) #speed {
-  --accent: #ffb364;
-  min-width: 105px;
-  background:
-    linear-gradient(90deg, #ff8a62, #ffdb83) 0 100% / var(--speed-fill, 0%) 3px
-      no-repeat,
-    linear-gradient(110deg, #20152cef, #35213dee);
-  border: 1px solid #ffb36478;
-  font-size: clamp(18px, 2.3vw, 38px);
-  padding: 7px clamp(10px, 2vw, 27px) 10px;
+/* Reserve space for three digits so the lap text never shifts with speed. */
+body:not(.tank) #stage {
+  --speed-size: clamp(36px, min(10vw, 12vh), 68px);
+  --cluster-width: calc(2 * var(--speed-size));
+  --readout-shadow: 0 1px 3px #030c1c, 0 0 9px #030c1ca8;
+}
+body:not(.tank) #stage #speed {
+  top: var(--top);
+  left: var(--left);
+  bottom: auto;
+  transform: none;
+  border: 0;
+  background: none;
+  font: 400 var(--speed-size)/1 var(--ui);
+  color: white;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  letter-spacing: -.065em;
+  padding: 0;
+  text-shadow: var(--readout-shadow);
 }
 body:not(.tank) #unit {
-  font: 700 0.73em var(--sign);
-  color: var(--coast);
+  display: block;
+  margin: 2px 0 0 2px;
+  font: 600 11px/1.1 var(--ui);
+  letter-spacing: .07em;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
-body:not(.tank) #velocity {
-  display: inline-block;
-  min-width: 2.05em;
-  text-align: right;
+body:not(.tank) #stage:not(:has(#speed[hidden])) #hud {
+  left: calc(var(--left) + var(--cluster-width));
+}
+body:not(.tank) #stage #hud {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  align-items: baseline;
+  gap: 1px 5px;
+  width: max-content;
+  padding: 0;
+  border: 0;
+  min-height: 0;
+  color: white;
+  background: none;
+  text-shadow: var(--readout-shadow);
+  font: 550 clamp(12px, 1.7vw, 16px)/1.3 var(--ui);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.025em;
+}
+body:not(.tank) #hud > div { display: contents; }
+body:not(.tank) #hud #driver { grid-column: 1/-1; }
+body:not(.tank) #raceTrack {
+  grid-area: 1/1/2/-1;
+  font: 550 clamp(12px, 1.7vw, 16px)/1.3 var(--ui);
+  color: white;
+  letter-spacing: -.015em;
+  text-transform: none;
+  margin: 3px 0 0;
+}
+body:not(.tank) #place {
+  display: block;
+  grid-area: 2/1;
+  font: 650 clamp(14px, 1.8vw, 20px)/1.2 var(--ui);
+  text-shadow: 0 1px 3px #000, 0 0 5px #000;
+}
+body:not(.tank) #hud #split:not(:empty) {
+  margin-left: 0;
+  padding-left: 5px;
+  font-size: .95em;
+  color: #e5eef7;
+}
+@media (max-width: 365px) {
+  body:not(.tank) #stage:not(.split) #map:not(.big) {
+    width: 54px;
+    right: calc(var(--right) + 49px);
+  }
+  body:not(.tank) #stage #hud { gap: 1px 3px; }
+  body:not(.tank) #hud #split:not(:empty) { padding-left: 3px; }
+}
+body:not(.tank) #stage #challenge {
+  top: calc(var(--top) + var(--speed-size) + 22px);
+  border-radius: 0;
+  padding: 2px 0 6px;
+  background: none;
+  font: 600 clamp(12px, 1.4vw, 16px)/1.2 var(--ui);
+  width: max-content;
+  max-width: 45vw;
+  text-shadow: var(--readout-shadow);
+}
+body:not(.tank) #challenge #mission { color: white; }
+body:not(.tank) #challenge i { height: 2px; }
+body:not(.tank) #stage :is(#route, #raceCue) {
+  background: none;
+  border: none;
+  color: white;
+  text-shadow: var(--readout-shadow);
+  font: 550 clamp(14px, 1.8vw, 20px)/1.22 var(--ui);
+  padding: 0;
+  min-width: 0;
+}
+body:not(.tank) #stage :is(#route, #raceCue) small {
+  color: white;
+  text-transform: none;
+  font: 500 clamp(12px, 1.4vw, 16px)/1.4 var(--ui);
+  letter-spacing: 0;
+}
+body:not(.tank) #stage #route i { color: white; }
+@media (orientation: landscape) and (min-width: 700px) {
+  body:not(.tank) #stage :is(#route, #raceCue) {
+    top: calc(var(--top) + 4px);
+  }
+}
+@media (orientation: portrait) and (max-width: 660px) {
+  body:not(.tank) #stage {
+    --prompt-top: max(14%, calc(var(--top) + var(--speed-size) + 55px));
+  }
+  body:not(.tank) #stage #raceCue { top: var(--prompt-top); }
+}
+@media (orientation: landscape) and (max-width: 699px) {
+  body:not(.tank) #stage :is(#route, #raceCue) {
+    top: var(--top);
+    left: 55%;
+    max-width: 35vw;
+  }
 }
 body:not(.tank) #stage::before {
   content: "";
@@ -1333,7 +1601,10 @@ body:not(.tank) #stage::before {
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  background: radial-gradient(ellipse, transparent 56%, #110b2840);
+  background:
+    radial-gradient(ellipse 290px 140px at top left, #07111e88, transparent),
+    linear-gradient(#0815238a, transparent clamp(130px, 27vh, 280px)),
+    linear-gradient(0deg, #08111e63, transparent 25%);
 }
 body:not(.tank) #view {
   z-index: -1;
@@ -1342,7 +1613,9 @@ body:not(.tank) #stage {
   isolation: isolate;
 }
 body:not(.tank) #stage[data-effect="boost"]::before {
-  background: radial-gradient(ellipse, transparent 59%, #ff8e3540);
+  background:
+    linear-gradient(#0815238a, transparent clamp(130px, 27vh, 280px)),
+    radial-gradient(ellipse, transparent 59%, #ff8e3540);
 }
 #telemetry {
   width: clamp(137px, 17vw, 238px);
@@ -1360,7 +1633,7 @@ body:not(.tank) #stage[data-effect="boost"]::before {
 }
 #inventory {
   --item-color: #8d7a9e;
-  background: #1b142cbb;
+  background: #0a101953;
   border-bottom: 1px solid #d5abfc37;
 }
 #inventory[data-item="Boost"] {
@@ -1389,8 +1662,8 @@ body:not(.tank) #stage[data-effect="boost"]::before {
 #route small,
 #raceCue small {
   display: block;
-  color: #f0d7dc;
-  font-size: 12px;
+  color: var(--dim);
+  font-size: 14px;
   line-height: 1;
 }
 #inventory small {
@@ -1425,8 +1698,8 @@ body:not(.tank) #stage[data-effect="boost"]::before {
   white-space: nowrap;
 }
 #driftMeter {
-  font-size: 13px;
-  color: #ffe7b0;
+  font-size: 15px;
+  color: #edf5ff;
   background: linear-gradient(90deg, #ff7148, #ffb364) left bottom /
     var(--boost) 3px no-repeat;
 }
@@ -1434,7 +1707,7 @@ body:not(.tank) #stage[data-effect="boost"]::before {
   flex: 1;
   position: relative;
   margin: 0;
-  background: #473453;
+  background: #46566a;
 }
 #charge::before,
 #charge::after {
@@ -1470,7 +1743,7 @@ body:not(.tank) #stage[data-effect="boost"]::before {
   padding: 5px 10px 7px;
   border-radius: 4px 11px;
   border: 1px solid var(--cue);
-  background: linear-gradient(105deg, #22182ff5, #33203ce8);
+  background: var(--glass, #141422ed);
   line-height: 1.05;
   pointer-events: none;
 }
@@ -1529,6 +1802,11 @@ body:not(.tank) #stage[data-effect="boost"]::before {
 #feedback {
   background: #ffe0a4;
 }
+body:not(.tank) #feedback {
+  background: var(--glass);
+  color: #e6f4ff;
+  border: 1px solid var(--edge);
+}
 #stage[data-effect="hit"] #view {
   outline: 4px solid #ff657aa6;
   outline-offset: -4px;
@@ -1572,7 +1850,7 @@ body:not(.tank) #stage[data-effect="boost"]::before {
   margin-left: 6px;
   padding-left: 6px;
   border-left: 1px solid #efd1d580;
-  color: #efd1d5;
+  color: var(--dim);
   font-size: 0.82em;
   font-variant-numeric: tabular-nums;
 }
@@ -1586,7 +1864,8 @@ body:not(.tank) #stage[data-effect="boost"]::before {
   align-items: center;
   gap: 8px;
   padding: 5px 9px 7px;
-  background: linear-gradient(110deg, #21152bfa, #311d3bed);
+  background: var(--glass, #141422ed);
+  overflow: hidden;
   border-radius: 3px 9px;
   font-size: clamp(14px, 1.4vw, 21px);
   pointer-events: none;
@@ -1603,6 +1882,7 @@ body:not(.tank) #stage[data-effect="boost"]::before {
   color: #ffd37b;
 }
 #mission {
+  font-size: max(15px, 1em);
   color: var(--tone);
   overflow: hidden;
   text-overflow: ellipsis;

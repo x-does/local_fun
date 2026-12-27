@@ -1,0 +1,33 @@
+id,phase,scope,baseline,deliverables,fit_and_acceptance,status
+coupe,1,All races,sports-car.ts,Silver shell; glass roof; interior; lights; mirrors; wheel assemblies; brakes,Match existing bounds and wheelbase; ground pivot; inspect rear at race size,integrated
+garage,1,All races,designs.ts,Paint masks; wings; stripe sets; helmet; visor; headgear,Preserve six three-way choices and rival visibility,integrated
+pickup,1,Moonlit Quay,assets/parking.py,Graphite pickup; bed; tires; mirrors; trim,Maximum XYZ 2.2 x 2.0 x 5.35 m; +Z nose,integrated
+van,1,Moonlit Quay,assets/parking.py,Off-white van; doors; handles; seals; wheels,Maximum XYZ 2.2 x 2.2 x 5.35 m; +Z nose,integrated
+trailer,1,Moonlit Quay,assets/parking.py,Boat trailer; hitch; rollers; lamps; fenders,Maximum XYZ 2.2 x 1.5 x 5.35 m; +Z tow end,integrated
+palm,1,Coastal circuits,assets/palms.py,Tapered trunks; dry bases; wind-shaped crowns; multiple variants,Maximum XYZ 8 x 11.1 x 8 m; rooted base; check foliage shimmer,integrated
+scrub,1,Coastal circuits,assets/palms.py,Grass; native bushes; flowers; bare patches,Maximum XYZ 3.1 x 1.4 x 1.6 m; ground pivot,integrated
+marina,1,Moonlit Quay,assets/marina.py,Clubhouse; awnings; windows; pier; rails; pilings; furniture; moored boats,Maximum XYZ 40 x 20 x 22 m; deck 1.5 m; pilings below water; front +Z,integrated
+boat,1,Coastal circuits,harbor.ts,Sailboat hull variants; mast; rigging; cabin; fenders; cleats,Waterline pivot; match current approximately 9.7 m hull length; check reflections,integrated
+shore,1,Coastal circuits,harbor.ts,Rock clusters; riprap; retaining wall; wet edge; curb; drainage,Fit curved bands and varying water depth; no obvious tiling,integrated
+street,1,Coastal circuits,harbor.ts,Lamps; bollards; benches; parking stops; path edging,Preserve parking and shortcut clearance; test shadows,integrated
+wheel,2,Moonlit Quay,worlds.ts,Observation wheel; gondolas; bracing; supports; deck; piles,Separate rotating hub and stationary foundation; no unsupported deck,integrated
+lighthouse,2,Moonlit Quay,worlds.ts,Rock island; lantern room; rail; lighthouse; keeper shed,Check contact with water and distant silhouette,integrated
+terminal,2,Ember Sound,worlds.ts,Flare tower; tanks; pipe racks; service platforms; stacks,Keep flare animation and safe route clearance,integrated
+glass_port,2,Glass Islands,worlds.ts,Glazed terraces; marina; radar; service sheds,Preserve rotating radar pivot and glass contrast,integrated
+relay,2,Relay Heights,worlds.ts,Broadcast tower; revolving restaurant; antenna; island base,Independent rotation; match landmark animation,integrated
+bridge,2,Relay Heights,districts.ts,Cable-stayed towers; deck; tension wires; anchors; piers,Follow elevation; preserve crest visibility and underside clearance,integrated
+turbine,2,Tidal Vault,worlds.ts,Offshore wind turbine; service landing; blade hub; platform,Rotation about existing axis; clear road throughout sweep,integrated
+lab,2,Tidal Vault,districts.ts,Marine research buildings; glazed facade; fins; docks; piles,Match raised districts and foundations; check at water level,integrated
+observatory,2,Aurora Knot,worlds.ts,Research station; dish; support frame; rocky footings,Retain tracking and tilt; check full sweep,integrated
+lodge,2,Aurora Knot,districts.ts,Cedar buildings; snow roofs; balconies; windows; foundations,Keep uphill sightlines clear and vary repeated modules,integrated
+skyline,3,All races,view.ts,Hotels; waterfront blocks; service roofs; balconies; lit interiors,Cluster by district; match current skyline sites and sun gap,integrated
+terrain,3,All races,coast.ts,Headland sections; cliff strata; gullies; foothills; snow and vegetation variants,Seamless horizon and atmospheric depth; preserve open sun corridor,integrated
+road,3,All races,view.ts,Asphalt material; patch seams; edge joints; rails; reflectors; bridge underside,Bake tileable maps; keep procedural road vertices and lane markings,integrated
+signs,3,All races,coast.ts,Chevron housings; supports; marine markers; road furniture,Keep directional faces legible and avoid tunnel entrances,integrated
+course_props,3,Ember Sound and Glass Islands,models.ts,Inventory active landmark and beacon calls; replace remaining track props,Keep each distinct silhouette and transform; avoid duplicate world props,integrated
+start,3,All races,view.ts,Start gantry; timing lights; checkered fascia; supports,Preserve start marks and countdown visibility,integrated
+tunnel,3,All races,coast.ts,Tunnel portals; lining; lights; wall joints; supports,Fit generated curve and tunnel length; no camera clipping,integrated
+shortcuts,3,All races,secret-routes.ts,Bore trim; launch tube; exit; route supports,Keep procedural centerline and flight paths unchanged,integrated
+gates,3,All races,models.ts,Portal and exit frames; cannon; ramps; boost housings,Retain origins and effect alignment; distinguish entry and exit,integrated
+race_cues,3,All races,effects.ts,Pickup shells; lamp lenses; physical gate trim,Retain respawn visibility and dynamic cores; check against sun-gates.ts and lanes.ts,integrated
+workshop,4,Legacy and tanks,assets/workshop.py,Audit kart; tank; beacon; palm; tank arena and projectiles,Preserve workshop JSON and tank controls; document unused models before replacing,retained

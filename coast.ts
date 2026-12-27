@@ -1,4 +1,5 @@
 import * as T from "three";
+import { mount } from './finishes.ts';
 import { bend, boreLength, circuits, length, point, pose, secrets, tunnelLength } from "./game.ts";
 import { bake, box } from "./models.ts";
 
@@ -8,25 +9,25 @@ export const coasts = [
     light: "#ffe5a0",
     rim: "#74ebff",
     sea: "#312a5b",
-    haze: "#be678d",
+    haze: "#cbbbab",
   },
   {
     sky: ["#310e36", "#aa315a", "#ff8746", "#ffce71"],
     light: "#fff7cc",
     rim: "#ff8650",
     sea: "#48243f",
-    haze: "#d45c50",
+    haze: "#d8a185",
   },
   {
     sky: ["#091435", "#3943a2", "#a471df", "#ffb1ad"],
     light: "#7affef",
     rim: "#8eaaff",
     sea: "#192e60",
-    haze: "#716ac2",
+    haze: "#a5bacd",
   },
-  { sky: ["#181335", "#902d83", "#ff6799", "#ffe092"], light: "#fff09f", rim: "#ff82c9", sea: "#372149", haze: "#b95590" },
-  { sky: ["#061e39", "#18567d", "#41c2bd", "#ffdfaa"], light: "#dcffbf", rim: "#54ffe1", sea: "#133954", haze: "#428994" },
-  { sky: ["#140933", "#3943ad", "#37ceae", "#fcd4fc"], light: "#ffaefa", rim: "#baff88", sea: "#28215d", haze: "#5773ae" },
+  { sky: ["#181335", "#902d83", "#ff6799", "#ffe092"], light: "#fff09f", rim: "#ff82c9", sea: "#372149", haze: "#c6a5a1" },
+  { sky: ["#061e39", "#18567d", "#41c2bd", "#ffdfaa"], light: "#dcffbf", rim: "#54ffe1", sea: "#133954", haze: "#92adb1" },
+  { sky: ["#140933", "#3943ad", "#37ceae", "#fcd4fc"], light: "#ffaefa", rim: "#baff88", sea: "#28215d", haze: "#94a9c5" },
 ];
 
 // Continuous walls follow both shoulders, including the inside of hairpins.
@@ -44,10 +45,20 @@ export function tunnel(track: number) {
   for (let s = start; s < end; s += 3) {
     const rib = (s - start) % 9 === 0;
     const light = coasts[track].rim;
-    strip(s, 3, -13, 9, 13, 9, rib ? "#443358" : "#18152d");
+    strip(s, 3, -13, 9, 13, 9, rib ? "#494755" : "#272938");
     if (rib) strip(s, 0.45, -13, 8.95, 13, 8.95, light);
     for (const side of [-1, 1]) {
-      strip(s, 3, side*15, -1, side*15, 7, rib ? coasts[track].sea : "#18172e");
+      const joint = s===start || s+3>=end;
+      strip(s, 3, side*15, -1, side*15, 7, rib ? coasts[track].sea : "#343440");
+      strip(s,3,side*14.96,-.3,side*14.96,.68,'#23232a');
+      strip(s,3,side*14.92,.68,side*14.96,.87,'#68666a');
+      strip(s,.055,side*14.94,1.29,side*14.94,7,'#191b24');
+      if(joint) {
+        const at = s===start ? s : s+2.55;
+        strip(at,.45,side*14.81,0,side*14.81,6.91,'#b3ada3');
+        strip(at,.45,side*14.81,6.91,side*12.91,8.81,'#938879');
+        strip(at,.45,side*12.91,8.81,0,8.81,'#b3ada3');
+      }
       if (rib) strip(s,.32,side*14.88,1,side*14.88,7,light);
       strip(s, 3, side*15, 7, side*13, 9, "#373058");
       strip(s, 3, side*14.9, 1, side*14.9, 1.28, light);
@@ -148,25 +159,15 @@ export function besideBore(s: number, x: number, track: number) {
 }
 export function roadside(track: number) {
   const kit = new T.Group();
-  if (track === 3) {
-    for (let i=0;i<5;i++) {
-      const h=1+Math.sin(i*.65)*3;
-      box(kit,"#361c49",.8,h+1,.7,0,h/2-.5,i-2);
-      box(kit,i%2?"#ff86c0":"#fff8b6",.85,.44,.74,0,h,i-2);
-    }
-  } else if (track === 4) {
-    for (const z of [-2,2]) {
-      box(kit,"#163149",.65,4,.65,0,.7,z);
-      box(kit,"#ff9b50",.7,.6,.7,0,2.4,z);
-    }
-    for(const y of [.5,1.4]) box(kit,"#54ffe1",.4,.22,4,0,y,0);
-  } else if (track === 5) {
-    box(kit,"#272448",.55,3,.55,0,.35,0);
-    for(let i=0;i<3;i++) {
-      const tree=new T.Mesh(new T.ConeGeometry(2.1-i*.4,3.8,6),new T.MeshLambertMaterial({color:i===2?"#eeffff":"#447894"}));
-      tree.position.y=2+i*1.35;
-      kit.add(tree);
-    }
+  if (track >= 3) {
+    // Marine navigation beacons on piles that reach below the bridge deck.
+    const pole = new T.Mesh(new T.CylinderGeometry(.11,.24,21,10),new T.MeshLambertMaterial({color:'#636566'}));
+    pole.position.y=-5.8;
+    kit.add(pole);
+    box(kit,'#41494d',.72,.24,.72,0,4.69,0);
+    mount(kit,'lantern',coasts[track].light,0,4.99,0);
+    box(kit,'#55595a',.6,.12,.6,0,5.25,0);
+    for(const y of [2.4,3.2])box(kit,'#dbd3bc',.32,.26,.32,0,y,0);
   } else if (track === 0) {
     for (const z of [-3, 0, 3]) {
       box(kit, "#28203c", 0.36, 3.2, 0.36, 0, 0, z);
@@ -229,9 +230,11 @@ export function asphalt(track: number) {
   const base = ctx.createLinearGradient(0, 0, 512, 0);
   for (const [at, shade] of [
     [0, "#969299"],
-    [0.12, "#cbc5ca"],
+    [0.09, "#b2b5c5"],
+    [0.29, "#e3e3ed"],
     [0.5, "#fffaf5"],
-    [0.88, "#cbc5ca"],
+    [0.71, "#e3e3ed"],
+    [0.91, "#b2b5c5"],
     [1, "#969299"],
   ] as const)
     base.addColorStop(at, shade);
@@ -241,21 +244,45 @@ export function asphalt(track: number) {
   const random = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   for (let i = 0; i < 24000; i++) {
-    ctx.fillStyle = i % 4 ? "#11122828" : "#ffffff50";
+    ctx.fillStyle = i % 4 ? "#11122816" : "#ffffff32";
     ctx.fillRect(
       random() * 512,
       random() * 512,
-      1 + random() * 2,
-      random() * 4,
+      1 + random(),
+      1 + random() * 3,
     );
   }
   for (const x of [80, 196, 316, 432]) {
     for (let i = 0; i < 40; i++) {
-      ctx.fillStyle = "#1c112809";
+      ctx.fillStyle = "#1c112805";
       ctx.fillRect(x + random() * 32 - 16, 0, random() * 6, 512);
     }
   }
-  for (const x of [0, 512]) {
+  // Patched aggregate and hairline cracks beneath the circuit edge paint.
+  {
+    for (let i=0; i<90; i++) {
+      const x=random()*512, y=48+random()*416;
+      const stain=ctx.createRadialGradient(x,y,0,x,y,12+random()*35);
+      stain.addColorStop(0, i%3 ? '#3d312f13' : '#fff3ce15');
+      stain.addColorStop(1, '#766d6200');
+      ctx.fillStyle=stain;
+      ctx.fillRect(x-48,y-48,96,96);
+    }
+    ctx.strokeStyle='#35292042';
+    ctx.lineWidth=1.3;
+    for (let i=0;i<5;i++) {
+      let x=random()*460, y=70+random()*370;
+      ctx.beginPath(); ctx.moveTo(x,y);
+      for (let k=0;k<12;k++) ctx.lineTo(x+=random()*9,y+=random()*8-4);
+      ctx.stroke();
+    }
+  }
+  if(track!==0) for (const x of [0, 512]) {
+    const spill = ctx.createLinearGradient(x, 0, x ? 450 : 62, 0);
+    spill.addColorStop(0, coasts[track].light + "48");
+    spill.addColorStop(1, coasts[track].light + "00");
+    ctx.fillStyle = spill;
+    ctx.fillRect(0, 0, 512, 512);
     const glow = ctx.createRadialGradient(x, 256, 0, x, 256, 104);
     glow.addColorStop(0, coasts[track].rim);
     glow.addColorStop(1, coasts[track].rim + "00");
@@ -269,61 +296,50 @@ export function asphalt(track: number) {
   return texture;
 }
 
-// A ring of faceted headlands. Ember has flat volcanic summits, Glass
-// has tall, leaning shards. Leave the sun's reflection channel open.
+// Overlapping ridges, with a gap for the sun's reflection on the water.
 export function headlands(track: number) {
   const positions: number[] = [],
     colors: number[] = [];
   const palette = [
-    ["#433062", "#563c79", "#815287"],
+    ["#424944", "#63685d", "#958773"],
     ["#44203b", "#79314a", "#c85246"],
     ["#282a70", "#494da9", "#62d3e2"],
     ["#44244c", "#913970", "#ee7eac"],
     ["#124557", "#236878", "#93d1ac"],
     ["#252c65", "#778fc8", "#edfff8"],
   ][track].map((hex) => new T.Color(hex));
-  for (let i = 0; i < 48; i++) {
-    const a = i * 2.4,
-      r = 256 + (i % 5) * 12;
-    if (Math.cos(a - 0.98) > 0.93) continue;
-    const x = r * Math.sin(a),
-      z = r * Math.cos(a);
-    const h = [26, 54, 76, 43, 61, 93][track] * (0.48 + (0.65 * ((i * 13) % 19)) / 18);
-    const width = [39, 48, 18, 30, 43, 23][track] + (i % 9);
-    const summit = [.02,.35,.02,.72,.56,.05][track];
-    const corner = (j: number, top: boolean) => {
-      const angle = (j * Math.PI) / 3 + a,
-        w = width * (top ? summit : 1);
-      return [
-        x + w * Math.cos(angle) + (top ? 12 * Math.sin(i) : 0),
-        top ? h : -3,
-        z + w * Math.sin(angle),
-      ];
-    };
-    for (let j = 0; j < 6; j++) {
-      const p = corner(j, false),
-        q = corner(j + 1, false),
-        u = corner(j, true),
-        v = corner(j + 1, true);
-      positions.push(...p, ...q, ...u, ...q, ...v, ...u);
-      const shade = palette[(i + j) % 3];
-      for (const bright of [false, false, true, false, true, true]) {
-        const c = bright ? shade : palette[0];
-        colors.push(c.r, c.g, c.b);
-      }
-      if (summit > .1) {
-        positions.push(...u,...v,x,h,z);
-        const c = track === 1 ? new T.Color("#ff8634") : palette[1];
-        for(let k=0;k<3;k++) colors.push(c.r,c.g,c.b);
-      }
+  // Continuous coastal bluffs, with gullies that taper into a second skyline.
+  const indices:number[]=[];
+  for(let layer=0;layer<2;layer++) for(let j=0;j<=640;j++) {
+    const a=j*Math.PI/320, b=a+layer*1.7+track*.3;
+    const relief=.58+.23*Math.sin(6*b)+.16*Math.sin(13*b)+.075*Math.cos(32*b)+.04*Math.sin(83*b)+.02*Math.cos(221*b);
+    const gap=T.MathUtils.smoothstep(1-Math.cos(a-.98),.035,.22);
+    const height=[26,43,38,33,45,58][track]*relief*gap*(layer?1.55:.68);
+    for(let k=0;k<=5;k++){
+      const t=k/5, fold=Math.sin(49*b+t)+.45*Math.sin(118*b-3*t);
+      const r=222+layer*60+17*Math.sin(7*b)+9*Math.sin(17*b)+t*38+fold*3;
+      const i=positions.length/3;
+      positions.push(Math.sin(a)*r,-2+height*t*(1+.18*fold*(1-t)),Math.cos(a)*r);
+      const c=palette[0].clone().lerp(palette[1],t).lerp(palette[2],t*t*(layer?.84:.35));
+      const strata = Math.sin(t*21+Math.sin(7*b)*1.3+Math.sin(19*b)*.38);
+      c.multiplyScalar(.96+.09*strata);
+      if(track===5) c.lerp(palette[2],T.MathUtils.smoothstep(height*t+fold*3,20,38)*.7);
+      else if(track!==1 && !layer) c.lerp(new T.Color('#495b43'),.23*(1-t)*(.7+.3*Math.sin(37*b)));
+      c.multiplyScalar(.84+.19*Math.cos(49*b+t)+.12*Math.cos(118*b-3*t)+.18*Math.sin(b));
+      // The race fog saturates beyond the far bend. Keep ridge relief visible
+      // through a separate atmospheric gradient, with haze pooling at sea level.
+      c.lerp(new T.Color(coasts[track].haze),.58+.18*layer-.19*t);
+      colors.push(c.r,c.g,c.b);
+      if(j&&k)indices.push(i-7,i-6,i,i-7,i,i-1);
     }
   }
   const geo = new T.BufferGeometry();
+  geo.setIndex(indices);
   geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   return new T.Mesh(
     geo,
-    new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true }),
+    new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true, fog:false }),
   );
 }
 
@@ -344,7 +360,7 @@ export function turnBoards(track: number) {
     if (path.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 15.8)) continue;
     const a = p.a - side * 0.86;
     const entry = Math.abs(bend(s - 12, track)) < 0.075;
-    const size = entry ? 1.55 : 1.13;
+    const size = entry ? .96 : .7;
     function panel(
       left: number,
       right: number,
@@ -371,7 +387,11 @@ export function turnBoards(track: number) {
         colors.push(c.r, c.g, c.b);
       }
     }
-    panel(-0.13, 0.13, -1.7, 1, 0, 0, "#211836");
+    for(const x of [-1.25,1.25]) {
+      panel(x-.082,x+.082,-1.7,.85,0,0,'#44484b');
+      panel(x-.18,x+.18,-.21,.19,0,.012,'#867e71');
+    }
+    panel(-2.075,2.075,.73,3.025,0,-.015,'#aca899');
     panel(-2, 2, 0.8, 2.95, 0, 0, "#211836");
     panel(-2, 2, 2.86, 2.96, 0, 0.03, coasts[track].rim);
     for (const x of [-1.25, 0, 1.25]) {

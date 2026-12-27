@@ -10,7 +10,13 @@ try {
     isMobile: true, hasTouch: true, viewport: {width: 568, height: 320},
   });
   page.setDefaultTimeout(12000);
+  await page.addInitScript(() => localStorage.setItem('pref:control', 'Tilt'));
   await page.goto(process.env.TANK_URL || "http://127.0.0.1:13201/games/tanks/");
+  assert.equal(await page.inputValue('#control'), 'Auto-go');
+  assert.equal(await page.evaluate(() => {
+    for (const beta of [0, 35]) window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', {beta, gamma:0}));
+    return window.ondeviceorientation === null && localStorage.getItem('pref:control') === 'Tilt';
+  }), true, 'kart tilt must not activate tank steering or lose its preference');
   await page.tap("#create");
   if (process.env.ONLINE) await page.check("#online");
   await page.fill("#bots", "0");
@@ -23,8 +29,8 @@ try {
       nodes.filter(node => {
         const r = node.getBoundingClientRect();
         return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === node;
-      }).map(node => node.textContent));
-    assert.deepEqual(buttons, ["❮", "❯", "Back", "Go", "Fire"]);
+      }).map(node => node.getAttribute('aria-label') || node.textContent?.trim()));
+    assert.deepEqual(buttons, ["Steer left", "Steer right", "Back", "Go", "Fire"]);
     const score = await page.locator("#speed").boundingBox();
     assert(score && (width < height || score.x + score.width < width / 2 - 20));
   }

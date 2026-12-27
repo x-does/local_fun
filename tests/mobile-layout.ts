@@ -53,7 +53,7 @@ try {
   await check("#settings","#control,#scale,#settings .back");
   await page.tap("#settings .back");
   await page.tap("#create");
-  await check("#config","#setup .primary,#setup .back,#track label,#bots,#races");
+  await check("#config","#setup .primary,#setup .back,#setup > fieldset label,#track label,#bots,#races");
   await page.selectOption("#races","3");
   await page.locator("#track label").nth(3).tap();
   await check("#config","#setup .primary,#decisions,#track label,#bots");
