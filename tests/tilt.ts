@@ -38,6 +38,10 @@ try {
     }, value);
     await page.click("#drive");
     await page.waitForFunction(() => !!window.ondeviceorientation);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.waitForSelector('#steeringHelp:has-text("unavailable")');
+    await page.click('#drive');
+    await page.waitForFunction(() => !!window.ondeviceorientation);
     await sample(12);
     // Keep delivering readings while the game loads the first scene and rematch.
     const stream = (angle: number | null) => page.evaluate(value => {
@@ -74,10 +78,17 @@ try {
     await page.click("#drive");
     await page.waitForFunction(() => !!window.ondeviceorientation);
     await sample(26);
-    await stream(26);
+    // Verify the stored 12° center before scene compilation can interrupt delivery.
+    const lean = await page.locator('#tiltBar').evaluate(el => (el as HTMLElement).style.getPropertyValue('--lean'));
+    assert(parseFloat(lean) > 40 && parseFloat(lean) < 55, `Unexpected restored steering: ${lean}`);
+    await stream(12);
     await page.click("#start");
-    await page.waitForFunction(() => (window as any).turn > 0);
+    await page.waitForSelector('#pad');
+    await page.waitForFunction(() => (window as any).turn === 0);
     await stream(null);
+    await sample(12);
+    await sample(26);
+    await page.waitForFunction(() => (window as any).turn > 0);
     // Loss of motion during a turn must release steering and restore touch.
     await page.waitForFunction(() => (window as any).turn === 0, undefined, { timeout: 5000 });
     await page.waitForSelector('[data-key="ArrowLeft"]');

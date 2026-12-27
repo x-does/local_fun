@@ -289,6 +289,8 @@ function steeringHelp() {
 }
 let motionTimeout = 0;
 function interruptMotion() {
+  // Before the first sample, keep the setup dialog's availability deadline.
+  if (!tilting) return;
   clearTimeout(motionTimeout);
   tilt.reset();
   tilting = false;

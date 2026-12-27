@@ -112,7 +112,7 @@ try {
       if (m.type() === "error" && /shader|WebGL/i.test(m.text()))
         errors.push(m.text());
     });
-    let state, peakTilt=0, driftSent=false, charged=false;
+    let state, raceSocket, peakTilt=0, driftSent=false, charged=false;
     p.on('websocket', socket => socket.on('framesent', ({payload}) => {
       const command=JSON.parse(String(payload));
       if (state?.cars[0]?.s >= 58 && command.type==='input' && command.drift) driftSent=true;
@@ -121,6 +121,7 @@ try {
       s.on("framereceived", ({ payload }) => {
         const m = JSON.parse(String(payload));
         if (m.type === "state") {
+          raceSocket = s;
           state = m.state;
           if (state.cars[0]?.charge>0) charged=true;
           if(tilt && state.cars[0]?.s>58) peakTilt=Math.max(peakTilt,state.cars[0].steering);
@@ -324,18 +325,24 @@ try {
     await p.waitForTimeout(500);
     if (tilt) {
       const steer = beta => p.evaluate(beta=>window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{beta,gamma:0})),beta);
+      // Sensor expiry uses wall time, but the server eases steering over ticks.
+      // Check both the outgoing command and the resulting race snapshot.
+      const steering = (event, accepts) => raceSocket.waitForEvent(event, {
+        timeout: 3000,
+        predicate: ({payload}) => {
+          const m=JSON.parse(String(payload));
+          return event==='framesent' ? m.type==='input' && accepts(m.turn)
+            : m.type==='state' && accepts(m.state.cars[0].steering);
+        },
+      });
       await steer(0);
-      await steer(35);
-      await p.waitForTimeout(300);
-      assert(state.cars[0].steering>.5,'landscape beta did not steer right');
-      await p.waitForTimeout(500);
-      assert(Math.abs(state.cars[0].steering)<.15,'stale tilt did not return to neutral');
+      await Promise.all([steering('framesent', x=>x>.5), steering('framereceived', x=>x>.5), steer(35)]);
+      await p.waitForFunction(()=>document.getElementById('tiltBar').hidden,undefined,{timeout:2000});
+      await steering('framesent', x=>x===0);
+      await steering('framereceived', x=>Math.abs(x)<.15);
       await steer(-35);
-      await p.waitForTimeout(100);
-      assert(Math.abs(state.cars[0].steering)<.15,'first recovered sample must center');
-      await steer(-65);
-      await p.waitForTimeout(250);
-      assert(state.cars[0].steering<-.5,'landscape steering did not recover');
+      assert.equal(await p.locator('#tiltBar').evaluate(el=>el.style.getPropertyValue('--lean')), '0%');
+      await Promise.all([steering('framesent', x=>x<-.5), steering('framereceived', x=>x<-.5), steer(-65)]);
     }
     await p.screenshot({ path: `${dir}/${tilt?'landscape':'portrait'}-${track}.png` });
     await p.close();
