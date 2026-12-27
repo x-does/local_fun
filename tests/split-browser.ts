@@ -14,6 +14,9 @@ try {
     for (const p of [host,guest]) {
       p.setDefaultTimeout(15000);
       p.on("pageerror",e=>errors.push(e.message));
+      // Three simultaneous views share the software renderer on CI. Keep the
+      // real HUD viewport sizes and use the game's low resolution setting.
+      await p.addInitScript(() => localStorage.setItem('pref:scale', '0.5'));
       await p.goto(root);
     }
     host.on("dialog",d=>d.accept());
@@ -35,6 +38,13 @@ try {
     assert(!await guest.isVisible("#splitHud"));
     await host.waitForSelector("#secondMap");
     await host.waitForSelector('.seatRank :text("Juniper")');
+    await host.bringToFront();
+    // LAN simulation runs on the host. Do not spend the acceleration budget
+    // compiling shaders and advancing the pre-race countdown.
+    await host.waitForFunction(() => {
+      const count = document.querySelector('.seatCount')?.textContent;
+      return count === 'GO!' || count === '';
+    }, undefined, {timeout: 30000});
     if (lan) await host.keyboard.down("ArrowUp");
     else await host.evaluate(()=>{
       Object.defineProperty(navigator,"getGamepads",{value(){return [{axes:[0],buttons:Array.from({length:8},(_,i)=>({value:Number(i===7)}))}];}});

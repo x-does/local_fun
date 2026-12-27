@@ -129,7 +129,7 @@ try {
       }),
     );
     await p.goto(process.env.KART_URL || "http://127.0.0.1:13658/games/kart/");
-    const lean = async degrees => p.evaluate(gamma=>window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{beta:35,gamma})),degrees);
+    const lean = degrees => p.evaluate(gamma => { window.phoneGamma = gamma; }, degrees);
     await p.click("#create");
     await p.check("#online");
     await p.locator("#track label").nth(track).click();
@@ -140,7 +140,19 @@ try {
     await p.click('#drive');
     if (tilt) {
       await p.waitForFunction(()=>typeof window.ondeviceorientation==='function');
-      await lean(0);
+      // Sensor delivery must continue while Playwright captures the grid.
+      await p.evaluate(() => {
+        window.phoneGamma = 0;
+        let last = -Infinity;
+        function sample() {
+          const now = performance.now();
+          for (const gamma of now-last >= 450 ? [0, window.phoneGamma] : [window.phoneGamma])
+            window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{beta:35,gamma}));
+          last = now;
+        }
+        sample();
+        window.phoneSensor = setInterval(sample,40);
+      });
     }
     await p.click("#start");
     await p.waitForSelector("#stage");
@@ -320,6 +332,7 @@ try {
       }
     }
     await press([]);
+    if (tilt) await p.evaluate(() => clearInterval(window.phoneSensor));
     if (measure) assert(fired, "Item button did not register");
     await p.setViewportSize({ width: viewport.height, height: viewport.width });
     await p.waitForTimeout(500);
