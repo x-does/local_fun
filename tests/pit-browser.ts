@@ -52,6 +52,7 @@ async function play(mode: "LAN" | "online") {
       .locator("#requests")
       .getByRole("button", { name: "Accept" })
       .click();
+  await guest.click("#drive");
   await guest.click("#ready");
   await guest.waitForSelector('#ready:text-is("Unready")');
 

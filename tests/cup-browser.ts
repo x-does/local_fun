@@ -39,6 +39,7 @@ try {
   await guest.fill("#code", await host.innerText("#invite"));
   await guest.click("#join button");
   if (process.env.LAN) await host.click("#requests button");
+  await guest.click("#drive");
   await guest.click("#ready");
   await host.click("#start");
   for (let n = 1; n <= 3; n++) {

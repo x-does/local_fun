@@ -51,6 +51,7 @@ try {
   await guest.fill("#code", await host.innerText("#invite"));
   await guest.click("#join button");
   if (process.env.PIT_LAN) await host.click("#requests button");
+  await guest.click("#drive");
   await guest.click("#ready");
   await guest.waitForSelector('#ready:text-is("Unready")');
   await host.click("#pit");

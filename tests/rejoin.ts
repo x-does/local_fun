@@ -47,6 +47,7 @@ try {
       assert(await host.isDisabled("#start"), "guest still needs to ready up");
       assert.equal(await host.innerText("#invite"), code);
     }
+    await guest.click("#drive");
     await guest.click("#ready");
     await host.waitForSelector("#start:enabled");
     await guest.reload();
@@ -60,6 +61,7 @@ try {
     guest.on("pageerror", e => errors.push(e.message));
     await guest.goto(root);
     await guest.click("#rejoin");
+    await guest.click("#drive");
     await guest.waitForSelector("#stage:not(.tv)");
     await guest.click("#gear");
     assert(!await guest.isVisible("#restartRace"));

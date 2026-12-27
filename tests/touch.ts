@@ -15,6 +15,7 @@ try {
   await phone.tap("#create");
   await phone.fill("#bots", "7");
   await phone.tap("#setup .primary");
+  await phone.click("#drive");
   await phone.waitForSelector("#start");
   await phone.evaluate(() => {
     const roster = document.querySelector("#roster")!;

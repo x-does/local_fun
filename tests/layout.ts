@@ -56,6 +56,7 @@ try {
       errors.push("art overlap " + width);
   }
   await p.tap("#quick");
+  await p.click("#drive");
   await p.waitForSelector("#stage");
   await p.waitForFunction(() =>
     /\d\d km/.test(document.querySelector("#speed")!.textContent!),

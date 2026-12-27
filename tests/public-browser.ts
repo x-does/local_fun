@@ -8,8 +8,8 @@ const browser = await chromium.launch({
 });
 const errors: string[] = [];
 try {
-  const page = async () => {
-    const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const page = async (hasTouch = false) => {
+    const p = await browser.newPage({ hasTouch, viewport: { width: 390, height: 844 } });
     p.on("pageerror", (e) => errors.push(e.message));
     p.setDefaultTimeout(18000);
     await p.goto(url);
@@ -24,7 +24,7 @@ try {
   assert.deepEqual(await rooms(), []);
   const a = await page(),
     b = await page(),
-    c = await page();
+    c = await page(true);
   await a.click("#publicOpen");
   await a.click("#autoJoin");
   await a.waitForSelector("#practice");
@@ -33,6 +33,9 @@ try {
   await b.click("#publicList button");
   await c.click("#publicOpen");
   await c.click("#autoJoin");
+  await c.waitForSelector("#steering");
+  assert.equal(await c.isVisible("#lobby"), false, "setup must precede public matchmaking");
+  await c.click("#drive");
   await a.waitForSelector('#capacity:has-text("3/8")');
   assert.equal(await a.isVisible("#practice"), false);
   for (const p of [a, b, c]) {
