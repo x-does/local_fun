@@ -656,3 +656,101 @@ test("boost needs traction, consumes charge and cannot be refilled by recovery",
   d.advance(2.2);
   assert.ok(d.charge > charge);
 });
+
+test("free roam saves safe pavement, recovery stays local and travel clears history", () => {
+  const d = new Driver();
+  d.place(1);
+  d.power = 1;
+  d.advance(6);
+  const [x, z] = d.position;
+  d.recover();
+  const distance = Math.hypot(d.position[0] - x, d.position[1] - z);
+  assert.ok(distance >= 9 && distance < 30);
+  assert.ok(surface(...d.position, d.height, d.angle)?.paved);
+  d.place(3);
+  assert.deepEqual(d.position, routes[3].path[0]);
+});
+
+test("street traffic moves in free roam, shares a limited pool, and clears for races", () => {
+  for (let i = 0; i < 6; i++) {
+    const d = new Driver(),
+      room = new CityRoom();
+    d.place(i);
+    room.drivers.set(d.id, d);
+    for (let j = 0; j < 90; j++) room.tick(j * 33, 0.033);
+    const before = room.fleet.snapshot();
+    assert.ok(before.length > 0 && before.length <= 5, routes[i].name);
+    room.tick(3000, 0.033);
+    assert.notDeepEqual(room.fleet.snapshot(), before);
+    assert.equal(d.damage, 0);
+    room.action(d, "race", i, 3100);
+    room.tick(3133, 0.033);
+    assert.equal(room.fleet.cars.length, 0);
+  }
+});
+
+test("clean speed and landing chain banks once, damage cancels pending points", () => {
+  const d = new Driver();
+  d.speed = 25;
+  for (let i = 0; i < 100; i++) d.skills(0.025);
+  assert.equal(d.pending, 30);
+  d.lift = 1;
+  d.skills(0.4);
+  d.lift = 0;
+  d.skills(0.1);
+  assert.equal(d.pending, 130);
+  d.speed = 0;
+  for (let i = 0; i < 200; i++) d.skills(0.025);
+  assert.equal(d.score, 130);
+  assert.equal(d.pending, 0);
+  d.speed = 24;
+  d.skills(2.5);
+  assert.equal(d.pending, 30);
+  d.impact(10, 0, -1);
+  d.skills(0.03);
+  assert.equal(d.pending, 0);
+  assert.equal(d.score, 130);
+  d.progress = 0;
+  d.cooldown = 0;
+  d.skills(2.5);
+  assert.equal(d.pending, 0);
+});
+
+test("Sloterplas free-roam driver can pass oncoming traffic without getting pinned", () => {
+  const d = new Driver(),
+    room = new CityRoom(),
+    path = routes[4].path;
+  d.place(4);
+  room.drivers.set(d.id, d);
+  let gate = 1,
+    closest = Infinity;
+  for (let t = 0; t < 480; t++) {
+    const [x, z] = d.position;
+    let [u, v] = path[gate];
+    const dist = Math.hypot(u - x, v - z);
+    const [a, b] = path[gate + 1];
+    const f = Math.min(
+      1,
+      Math.max(0, 8 - dist) / Math.max(0.1, Math.hypot(a - u, b - v)),
+    );
+    u += (a - u) * f;
+    v += (b - v) * f;
+    const e = Math.atan2(u - x, v - z) - d.angle;
+    d.steer = Math.max(
+      -1,
+      Math.min(1, Math.atan2(Math.sin(e), Math.cos(e)) * 1.6),
+    );
+    d.power = d.speed < 15 ? 1 : 0;
+    d.input = t * 33;
+    room.tick(t * 33, 0.033);
+    for (const c of room.fleet.cars)
+      closest = Math.min(
+        closest,
+        Math.hypot(x - c.position[0], z - c.position[1]),
+      );
+    if (dist < 5) gate++;
+  }
+  assert.ok(closest < 10);
+  assert.ok(d.position[1] > 530);
+  assert.ok(d.speed > 4);
+});

@@ -58,7 +58,10 @@ body.city {
   z-index: 1;
   right: var(--right);
   top: calc(var(--top) + 52px);
-  background: var(--glass);
+  background:
+    linear-gradient(90deg, #ffd374 var(--remaining, 0%), transparent 0) bottom /
+      100% 3px no-repeat,
+    var(--glass);
   color: #ffda74;
   padding: 6px 12px;
   border-radius: 12px;
@@ -231,13 +234,13 @@ body.city {
 }
 @media (max-width: 600px) {
   #enterRace {
-    top: calc(var(--top) + 66px);
+    top: calc(var(--top) + 88px);
     right: var(--right);
     left: auto;
     transform: none;
   }
   #status {
-    margin-top: 34px;
+    margin-top: 49px;
   }
   #controls #boost {
     right: calc(clamp(54px, 15vw, 80px) + 6px);

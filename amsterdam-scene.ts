@@ -51,7 +51,13 @@ export type Car = {
   boosting: boolean;
   bend?: { distance: number; turn: number };
   score: number;
-  hit: Kind | null;
+  hit: Kind | "skills" | null;
+  combo?: {
+    points: number;
+    name: string;
+    multiplier: number;
+    remaining: number;
+  };
   slip: number;
   drifting: boolean;
   paved: boolean;
@@ -1517,6 +1523,60 @@ export function cityView(
   );
   scene.add(shadow);
   const streetLife = traffic(scene);
+  // Reuse parked-car geometry, paint and shadows. Keep the pool bounded
+  // even when people in the same room are driving in separate districts.
+  const commuters = new Map<number, { car: T.Mesh; shadow: T.Mesh }>();
+  function drawFleet(
+    fleet: number[][],
+    x: number,
+    z: number,
+    age: number,
+    f: number,
+    focal: number,
+  ) {
+    for (const [id, pair] of commuters) {
+      if (!fleet.some((c) => c[0] === id)) {
+        scene.remove(pair.car, pair.shadow);
+        commuters.delete(id);
+      }
+    }
+    for (const [id, X, Z, A, V] of fleet) {
+      const a = A / 1000,
+        d = (age * V) / 10;
+      const u = X / 100 + d * Math.sin(a),
+        v = Z / 100 + d * Math.cos(a);
+      const distance = Math.hypot(x - u, z - v);
+      const model = models[id % models.length];
+      let pair = commuters.get(id);
+      if (!pair) {
+        if (distance > 155) continue;
+        const car = model.clone(),
+          shadow = shade.clone();
+        car.position.set(u, 0.02, v);
+        car.rotation.y = a;
+        pair = { car, shadow };
+        scene.add(car, shadow);
+        commuters.set(id, pair);
+      }
+      const { car, shadow } = pair;
+      car.visible = distance < 155;
+      shadow.visible = distance < 65;
+      car.position.x += (u - car.position.x) * f;
+      car.position.z += (v - car.position.z) * f;
+      car.rotation.y +=
+        Math.atan2(Math.sin(a - car.rotation.y), Math.cos(a - car.rotation.y)) *
+        f;
+      car.geometry = detailedCar(
+        (4 * focal) / Math.max(1, distance),
+        car.geometry === model.near,
+        false,
+      )
+        ? model.near
+        : model.far;
+      shadow.position.set(car.position.x, 0.012, car.position.z);
+      shadow.rotation.set(-Math.PI / 2, car.rotation.y, 0, "YXZ");
+    }
+  }
   const tracks = skidMarks(scene);
   let driftView = 0,
     slideAngle = 0;
@@ -1528,6 +1588,7 @@ export function cityView(
     clock = performance.now(),
     hits: Hit[] = [],
     age = 0,
+    fleet: number[][] = [],
   ) {
     if (mobile && budget.sample(dt)) resize();
     const targetFov =
@@ -1682,6 +1743,7 @@ export function cityView(
       z + aheadDistance * Math.cos(a),
     );
     camera.updateMatrixWorld();
+    drawFleet(me.n < 0 && !underground ? fleet : [], x, z, age, f, focal);
     const riderNearby = streetLife(
       chunks,
       x,

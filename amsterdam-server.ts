@@ -1,5 +1,6 @@
+import { StreetFleet, Motorist } from "./amsterdam-motorists.ts";
 import { readFileSync } from "node:fs";
-import { Vehicle, nearby } from "./amsterdam-physics.ts";
+import { Vehicle, nearby, surface } from "./amsterdam-physics.ts";
 import { body, contact } from "./amsterdam-contact.ts";
 import { street, pose, points, type Kind } from "./amsterdam-street.ts";
 import { at } from "./amsterdam-sites.ts";
@@ -54,17 +55,126 @@ export class Driver extends Vehicle {
   input = 0;
   progress = -1;
   score = 0;
-  hit: Kind | null = null;
+  hit: Kind | "skills" | null = null;
+  private airborne = 0;
+  private slideDistance = 0;
+  private fastDistance = 0;
+  private bankIn = 0;
+  private basePoints = 0;
+  private multiplier = 0;
+  private skill = "";
+  get skillState() {
+    return this.pending
+      ? {
+          points: this.pending,
+          name: this.skill,
+          multiplier: this.multiplier,
+          remaining: Math.ceil(this.bankIn * 10),
+        }
+      : undefined;
+  }
+  get pending() {
+    return this.basePoints * this.multiplier;
+  }
+  private clearSkills() {
+    this.airborne =
+      this.slideDistance =
+      this.fastDistance =
+      this.basePoints =
+      this.multiplier =
+      this.bankIn =
+        0;
+    this.skill = "";
+  }
+  private combo(name: string, points: number) {
+    this.skill = name;
+    this.basePoints += points;
+    this.multiplier = Math.min(5, this.multiplier + 1);
+    this.bankIn = 3;
+  }
+  skills(dt: number) {
+    if (this.wreck || this.cooldown || this.progress >= 0) {
+      this.clearSkills();
+      return;
+    }
+    const distance = Math.max(0, this.speed) * dt;
+    if (this.lift > 0) this.airborne += distance;
+    else {
+      if (this.airborne >= 7 && this.paved) this.combo("Landing", 35);
+      this.airborne = 0;
+    }
+    this.slideDistance = this.drifting ? this.slideDistance + distance : 0;
+    if (this.slideDistance >= 5) {
+      this.slideDistance -= 5;
+      this.combo("Drift", 20);
+    }
+    this.fastDistance =
+      this.speed >= 22 && this.paved && !this.lift
+        ? this.fastDistance + distance
+        : 0;
+    if (this.fastDistance >= 60) {
+      this.fastDistance -= 60;
+      this.combo("Speed", 30);
+    }
+    if (this.bankIn > 0 && (this.bankIn -= dt) <= 0) {
+      this.score += this.pending;
+      this.hit = "skills";
+      this.clearSkills();
+    }
+  }
   event = 0;
+  private safe: { p: Point; angle: number; y: number }[] = [];
+  private rememberRoad() {
+    if (
+      !this.paved ||
+      this.lift ||
+      this.speed < 4 ||
+      this.cooldown ||
+      Math.abs(this.lateral) > 2 ||
+      this.grass > 0.25
+    )
+      return;
+    const [x, z] = this.position,
+      last = this.safe[0]?.p ?? routes[this.event].path[0];
+    if (Math.hypot(x - last[0], z - last[1]) < (this.safe.length ? 14 : 48))
+      return;
+    const ahead = surface(
+      x + Math.sin(this.angle) * 5,
+      z + Math.cos(this.angle) * 5,
+      this.height,
+      this.angle,
+    );
+    if (
+      !ahead?.paved ||
+      ahead.water ||
+      Math.abs(ahead.height - this.height) > 1
+    )
+      return;
+    this.safe.unshift({ p: this.position, angle: this.angle, y: this.height });
+    this.safe.length = Math.min(3, this.safe.length);
+  }
   constructor() {
     super();
     this.place(0);
   }
   place(index: number) {
+    this.safe = [];
     this.event = index;
     this.recover();
   }
   recover() {
+    this.clearSkills();
+    if (this.progress < 0 && this.safe.length) {
+      const { p, angle, y } =
+        this.safe.find(
+          ({ p }) =>
+            Math.hypot(p[0] - this.position[0], p[1] - this.position[1]) > 9,
+        ) ?? this.safe[0];
+      this.reset(p, [p[0] + Math.sin(angle), p[1] + Math.cos(angle)], y);
+      this.safe = [];
+      this.safe.push({ p, angle, y });
+      return;
+    }
     const { path, heights } = routes[this.event],
       i = Math.max(0, this.progress);
     this.reset(path[i], path[i + 1], heights[i]);
@@ -97,7 +207,10 @@ export class Driver extends Vehicle {
         }
         continue;
       }
-      if (this.progress < 0) continue;
+      if (this.progress < 0) {
+        this.rememberRoad();
+        continue;
+      }
       const n = this.progress + 1,
         [x, z] = path[n];
       if (
@@ -116,11 +229,12 @@ export class Driver extends Vehicle {
 export class CityRoom {
   // Cars may be placed on the same starting grid or recovery gate. Only
   // suppress contact for that pair, until their footprints first separate.
+  fleet = new StreetFleet();
   private pairs = new WeakMap<
-    Driver,
-    WeakMap<Driver, { a: number; b: number; clear: boolean }>
+    Vehicle,
+    WeakMap<Vehicle, { a: number; b: number; clear: boolean }>
   >();
-  resolveCars(a: Driver, b: Driver) {
+  resolveCars(a: Vehicle, b: Vehicle) {
     if (
       a.wreck === "water" ||
       b.wreck === "water" ||
@@ -150,7 +264,7 @@ export class CityRoom {
     }
     if (!pair.clear) return;
     const { nx, nz, depth } = hit;
-    const push = (d: Driver, k: number) => !d.wreck && d.move(nx * k, nz * k);
+    const push = (d: Vehicle, k: number) => !d.wreck && d.move(nx * k, nz * k);
     const half = (depth + 0.002) / 2;
     const movedA = push(a, half),
       movedB = push(b, -half);
@@ -160,14 +274,18 @@ export class CityRoom {
       [bx, bz] = b.velocity();
     const closing = (bx - ax) * nx + (bz - az) * nz;
     if (closing <= 0) return;
-    const impulse = closing * (a.wreck || b.wreck ? 1.12 : 0.56);
+    // Give the player more inertia against ambient cars, keeping the
+    // equal-mass rule for competitive player-to-player contact.
+    const lighter = b instanceof Motorist;
+    const impulse =
+      closing * (a.wreck || b.wreck ? 1.12 : lighter ? 0.36 : 0.56);
     const friction = Math.max(
       -impulse * 0.27,
       Math.min(impulse * 0.27, ((bx - ax) * nz - (bz - az) * nx) * 0.5),
     );
     const ix = impulse * nx + friction * nz,
       iz = impulse * nz - friction * nx;
-    const apply = (d: Driver, x: number, z: number, sign: number) => {
+    const apply = (d: Vehicle, x: number, z: number, sign: number) => {
       if (d.wreck) return;
       d.setVelocity(x + ix * sign, z + iz * sign);
       d.spin = Math.max(
@@ -177,7 +295,7 @@ export class CityRoom {
       d.impact(impulse, nx * sign, nz * sign);
     };
     apply(a, ax, az, 1);
-    apply(b, bx, bz, -1);
+    apply(b, bx, bz, lighter && !a.wreck ? -2.1 : -1);
   }
   hits = new Map<string, number>();
   collide(d: Driver, now: number) {
@@ -293,6 +411,8 @@ export class CityRoom {
       if (d.gone || (d.progress >= 0 && now < this.start)) continue;
       active.push(d);
     }
+    const roaming = active.filter((d) => d.progress < 0);
+    this.fleet.update(dt, roaming);
     const steps = Math.max(1, Math.ceil(dt * 60));
     for (let i = 0; i < steps; i++) {
       const time = now - ((steps - i - 1) * dt * 1000) / steps;
@@ -303,8 +423,16 @@ export class CityRoom {
           );
         else this.collide(d, time);
       }
+      for (const d of roaming)
+        for (const c of this.fleet.cars)
+          if (
+            Math.abs(d.position[0] - c.position[0]) < 6 &&
+            Math.abs(d.position[1] - c.position[1]) < 6
+          )
+            this.resolveCars(d, c);
       for (let j = 0; j < active.length; j++)
         for (let k = 0; k < j; k++) this.resolveCars(active[k], active[j]);
+      for (const d of roaming) d.skills(dt / steps);
     }
     if (![...this.drivers.values()].some((d) => d.progress >= 0))
       this.event = -1;
@@ -328,6 +456,7 @@ setInterval(() => {
     const cars = [...room.drivers.values()].filter((d) => !d.gone);
     const state = JSON.stringify({
       clock: now,
+      fleet: room.fleet.snapshot(),
       hits: [...room.hits],
       event: room.event,
       time: room.start - now,
@@ -348,6 +477,7 @@ setInterval(() => {
           charge: d.charge,
           boosting: d.boosting,
           score: d.score,
+          combo: d.skillState,
           hit: d.hit,
           slip: d.lateral,
           drifting: d.drifting,

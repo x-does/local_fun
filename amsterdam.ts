@@ -22,9 +22,9 @@ document.body.innerHTML = `<canvas id="driveCity"></canvas>
 <p>Drive with ↑ or W. Hold ↓ or S to brake, then reverse. Steer with ← → or A D. Slow down before bends and follow the gates in order. Press M for the map or R to recover.</p>
 <p>Slide between the arrows for finer steering. Hold Boost or Shift to accelerate on pavement. Driving refills the meter, drifting refills it faster. Race braking helps before tight turns. Hold Drift to take over.</p>
 <p>Tap Jump or press J above 15 km/h to clear low obstacles. On pavement above 18 km/h, steer and hold Space or Drift to slide. Countersteer to adjust the slide and release to regain grip. The touch Drift button also applies throttle.</p>
-<p>Hard impacts dent the car. Smoke warns of damage before the car explodes at 100%. Drive into open water and it sinks. After either wreck you return to your last gate or starting point.</p>
-<p>Free roam: cones +10, wooden crates +25, barrels +50, cyclists +100. Objects return after 18 seconds. Your score lasts for this room session.</p>
-<button id="sound"></button> <button id="recover">Return to start or last gate</button>
+<p>Hard impacts dent the car. Smoke warns of damage before the car explodes at 100%. Drive into open water and it sinks. After either wreck you return to a recent safe road or your last race gate.</p>
+<p>Free roam: cones +10, wooden crates +25, barrels +50, cyclists +100. Objects return after 18 seconds. Chain drifts, fast runs and clean landings for up to 5× points. Avoid damage for three seconds after your last trick to bank them. Your score lasts for this room session.</p>
+<button id="sound"></button> <button id="recover">Recover on road or last gate</button>
 <button id="leaveRace">Withdraw from race</button> <a href="?classic">Classic modes ↗</a>
 <p>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · adapted under ODbL. Boundary: Kadaster / PDOK. Cropped and rectified facade photos: <a href="https://data.overheid.nl/dataset/jtwywakh0dstkg">City of Amsterdam</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></section>
 <section id="roomInfo"><h2>Drive together</h2><p id="roster"></p><label>Driver <input maxlength="16" id="cityDriver"></label>
@@ -94,6 +94,7 @@ let riderNearby = false,
   until = 0;
 type State = {
   clock: number;
+  fleet: number[][];
   hits: Hit[];
   cars: Car[];
   time: number;
@@ -103,6 +104,7 @@ type State = {
 };
 let state: State = {
     clock: 0,
+    fleet: [],
     hits: [],
     cars: [],
     time: 0,
@@ -480,6 +482,7 @@ function frame(now: number) {
     state.clock + age * 1000,
     state.hits,
     age,
+    state.fleet,
   );
   prev = now;
   if (now - lastHUD < 120) return;
@@ -507,8 +510,18 @@ function frame(now: number) {
   el("boost").style.setProperty("--charge", Math.round(me.charge * 100) + "%");
   el("boost").classList.toggle("active", me.boosting);
   el("drift").classList.toggle("sliding", me.drifting);
+  el("points").style.setProperty(
+    "--remaining",
+    me.combo ? (me.combo.remaining / 30) * 100 + "%" : "0%",
+  );
   el("points").textContent =
-    racing || !ready ? "" : now < until ? bonus : `${me.score} pts`;
+    racing || !ready
+      ? ""
+      : me.combo
+        ? `${me.combo.name} ×${me.combo.multiplier} · ${me.combo.points}`
+        : now < until
+          ? bonus
+          : `${me.score} pts`;
   buttons.forEach((b) => (b.disabled = racing || !!me!.wreck));
   el("condition").textContent = me.damage
     ? `Damage ${me.damage}%`
