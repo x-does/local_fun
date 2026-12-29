@@ -11,6 +11,44 @@ import type { Tile } from "../amsterdam-scene.ts";
 import { surface } from "../amsterdam-physics.ts";
 import { walls } from "../amsterdam-walls.ts";
 import { clearance, collectWalls, type Wall } from "../amsterdam-effects.ts";
+import { street, pose } from "../amsterdam-street.ts";
+
+test("street objects are shared, scored once in free roam and restored after 18 seconds", () => {
+  const room = new CityRoom(),
+    a = new Driver(),
+    b = new Driver();
+  room.drivers.set(a.id, a);
+  room.drivers.set(b.id, b);
+  for (let i = 0; i < 110; i++) {
+    a.input = b.input = i * 33;
+    a.power = b.power = 1;
+    room.tick(i * 33, 0.033);
+  }
+  assert.equal(a.score + b.score, 110);
+  assert.equal(room.hits.size, 2);
+  assert.ok([...room.hits.keys()].some((id) => id.endsWith("rider")));
+  a.recover();
+  b.recover();
+  room.tick(23000, 0.033);
+  assert.equal(room.hits.size, 0);
+  a.progress = 0;
+  for (let i = 0; i < 110; i++) {
+    a.input = 24000 + i * 33;
+    a.power = 1;
+    room.tick(a.input, 0.033);
+  }
+  assert.equal(room.hits.size, 0);
+  assert.equal(a.score + b.score, 110);
+});
+
+test("riders move deterministically along level streets and skip bridges", () => {
+  const road = [0, 0, 0, 40, 5, 0, 0, 0, 0, 0];
+  const r = street(road)[0];
+  assert.equal(r.kind, "rider");
+  assert.notEqual(pose(r, 1).z, pose(r, 2).z);
+  assert.deepEqual(pose(r, 5), pose(street([...road])[0], 5));
+  assert.deepEqual(street([...road.slice(0, 6), 1, 0, 0, 0]), []);
+});
 
 test("camera retracts before a wall without slicing it or reacting to walls ahead", () => {
   const walls: Wall[] = [];

@@ -7,11 +7,13 @@ import {
   type Point,
 } from "./amsterdam-scene.ts";
 import QRCode from "qrcode";
+import { soundscape } from "./amsterdam-audio.ts";
+import type { Hit } from "./amsterdam-street.ts";
 
 document.title = "Amsterdam · Tideway";
 document.body.className = "city";
 document.body.innerHTML = `<canvas id="driveCity"></canvas>
-<div id="dash"><strong id="condition">AMSTERDAM</strong><span id="citySpeed">Loading streets…</span></div>
+<div id="dash"><strong id="condition">AMSTERDAM</strong><span id="citySpeed">Loading streets…</span></div><output id="points"></output>
 <nav><button id="friends">Room</button><button id="more" aria-label="More options">•••</button></nav>
 <button id="mini" aria-label="Open city map"><canvas width="360" height="360"></canvas><span>N</span></button>
 <div id="status" role="status"></div><button id="enterRace" hidden></button>
@@ -19,7 +21,8 @@ document.body.innerHTML = `<canvas id="driveCity"></canvas>
 <dialog id="panel"><button id="closePanel" aria-label="Close">×</button><section id="options"><h2>Amsterdam</h2>
 <p>Drive with ↑ or W. Hold ↓ or S to brake, then reverse. Steer with ← → or A D. Slow down before bends and follow the gates in order. Press M for the map or R to recover.</p>
 <p>Hard impacts dent the car. Smoke warns of damage before the car explodes at 100%. Drive into open water and it sinks. After either wreck you return to your last gate or starting point.</p>
-<button id="recover">Return to start or last gate</button>
+<p>Free roam: cones +10, wooden crates +25, barrels +50, cyclists +100. Objects return after 18 seconds. Your score lasts for this room session.</p>
+<button id="sound"></button> <button id="recover">Return to start or last gate</button>
 <button id="leaveRace">Withdraw from race</button> <a href="?classic">Classic modes ↗</a>
 <p>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · adapted under ODbL. Boundary: Kadaster / PDOK. Cropped and rectified facade photos: <a href="https://data.overheid.nl/dataset/jtwywakh0dstkg">City of Amsterdam</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></section>
 <section id="roomInfo"><h2>Drive together</h2><p id="roster"></p><label>Driver <input maxlength="16" id="cityDriver"></label>
@@ -39,14 +42,58 @@ const { tiles, events }: { tiles: Record<string, string>; events: Event[] } =
   }).then((r) => r.json());
 const view = cityView(el("driveCity") as HTMLCanvasElement, tiles, events);
 const pressed = new Set<string>();
+let ctx: AudioContext | undefined,
+  audio: ReturnType<typeof soundscape> | undefined;
+let enabled = localStorage.getItem("city-audio") !== "off";
+function unlock() {
+  if (!enabled || !window.AudioContext) return;
+  if (!ctx) {
+    ctx = new AudioContext();
+    audio = soundscape(ctx);
+  }
+  if (ctx.state !== "running") void ctx.resume().catch(() => {});
+}
+function label() {
+  el("sound").textContent = enabled ? "Sound: on" : "Sound: off";
+}
+label();
+el("sound").onclick = () => {
+  enabled = !enabled;
+  localStorage.setItem("city-audio", enabled ? "on" : "off");
+  label();
+  unlock();
+};
+addEventListener("keydown", unlock);
+addEventListener("pointerdown", unlock);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    pressed.clear();
+    send("drive");
+    void ctx?.suspend();
+  } else if (enabled && ctx) void ctx.resume().catch(() => {});
+});
+let riderNearby = false,
+  received = 0,
+  bonus = "",
+  until = 0;
 type State = {
+  clock: number;
+  hits: Hit[];
   cars: Car[];
   time: number;
   event: number;
   results: string[];
   entrants: string[];
 };
-let state: State = { cars: [], time: 0, event: -1, results: [], entrants: [] },
+let state: State = {
+    clock: 0,
+    hits: [],
+    cars: [],
+    time: 0,
+    event: -1,
+    results: [],
+    entrants: [],
+  },
   me: Car | undefined,
   id = "",
   socket: WebSocket;
@@ -95,8 +142,21 @@ function connect() {
       void QRCode.toCanvas(el("inviteQR"), location.href, { width: 145 });
       return;
     }
+    const previous = me;
+    received = performance.now();
     state = m;
     me = state.cars.find((c) => c.id === id);
+    if (me && previous && me.score > previous.score) {
+      bonus = `+${me.score - previous.score} · ${me.hit}`;
+      until = received + 1200;
+    }
+    if (me)
+      audio?.(
+        me,
+        pressed.has("ArrowUp") || pressed.has("ArrowDown"),
+        enabled && !document.hidden,
+        riderNearby,
+      );
     if (travelling && me && loading >= 0) {
       const [x, z] = events[loading].path[0];
       if (Math.hypot(me.p[0] - x, me.p[1] - z) < 3 || me.n >= 0) {
@@ -110,6 +170,7 @@ function connect() {
   socket.onclose = (e) => {
     id = "";
     me = undefined;
+    void ctx?.suspend();
     pressed.clear();
     ready = false;
     status.textContent = e.reason || "Reconnecting…";
@@ -126,6 +187,7 @@ connect();
 setInterval(() => send("drive"), 100);
 function open(id: string) {
   pressed.clear();
+  send("drive");
   for (const section of panel.querySelectorAll("section"))
     section.hidden = section.id !== id;
   panel.showModal();
@@ -228,7 +290,10 @@ addEventListener("keyup", (e) => {
   pressed.delete(keys[e.key] || e.key);
   send("drive");
 });
-addEventListener("blur", () => pressed.clear());
+addEventListener("blur", () => {
+  pressed.clear();
+  send("drive");
+});
 function map(canvas: HTMLCanvasElement, driver: Car) {
   const g = canvas.getContext("2d")!,
     full = canvas === big;
@@ -350,7 +415,16 @@ function frame(now: number) {
   }
   const [x, z] = me.p;
   ready = view.chunks.has(`${Math.floor(x / 512)}_${Math.floor(z / 512)}`);
-  view.draw(state.cars, me, (now - prev) / 1000, state.event);
+  const age = Math.max(0, Math.min(0.07, (now - received) / 1000));
+  riderNearby = view.draw(
+    state.cars,
+    me,
+    (now - prev) / 1000,
+    state.event,
+    state.clock + age * 1000,
+    state.hits,
+    age,
+  );
   prev = now;
   if (now - lastHUD < 120) return;
   lastHUD = now;
@@ -374,6 +448,8 @@ function frame(now: number) {
     enter.onclick = () => send("race", near);
   }
   el("leaveRace").hidden = !racing;
+  el("points").textContent =
+    racing || !ready ? "" : now < until ? bonus : `${me.score} pts`;
   buttons.forEach((b) => (b.disabled = racing || !!me!.wreck));
   el("condition").textContent = me.damage
     ? `Damage ${me.damage}%`

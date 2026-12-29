@@ -9,7 +9,7 @@ const inventory = JSON.parse(
 type Cell = { roads: number[][]; walls: Point[][][]; water: Point[][][] };
 const cache = new Map<string, Map<number, Cell>>();
 const floor = Math.floor;
-function nearby(x: number, z: number) {
+export function nearby(x: number, z: number) {
   const i = floor(x / 512),
     j = floor(z / 512),
     key = `${i}_${j}`;
@@ -199,7 +199,11 @@ export class Vehicle {
     this.cooldown = Math.max(0, this.cooldown - dt);
     const grip = this.paved ? 10 : 4,
       v = this.speed;
-    this.wheel += clamp(this.steer * 0.62 - this.wheel, dt * 2.7);
+    // Keep tight parking turns, but give short steering taps less bite at speed.
+    const fast = Math.max(0, Math.abs(v) - 6);
+    const target = (this.steer * 0.62) / (1 + fast * 0.12);
+    const rate = this.wheel * this.steer <= 0 ? 4.8 : 2.7 / (1 + fast * 0.08);
+    this.wheel += clamp(target - this.wheel, dt * rate);
     const braking = v * this.power < 0;
     const drive = braking ? 13 : this.power > 0 ? 7 : 4;
     const resistance =

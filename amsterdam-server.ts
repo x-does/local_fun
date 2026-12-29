@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { Vehicle } from "./amsterdam-physics.ts";
+import { Vehicle, nearby } from "./amsterdam-physics.ts";
+import { street, pose, points, type Kind } from "./amsterdam-street.ts";
 import { at } from "./amsterdam-sites.ts";
 import { randomBytes } from "node:crypto";
 import type { WebSocket } from "ws";
@@ -24,6 +25,8 @@ export class Driver extends Vehicle {
   gone = 0;
   input = 0;
   progress = -1;
+  score = 0;
+  hit: Kind | null = null;
   event = 0;
   constructor() {
     super();
@@ -69,6 +72,34 @@ export class Driver extends Vehicle {
   }
 }
 export class CityRoom {
+  hits = new Map<string, number>();
+  collide(d: Driver, now: number) {
+    if (
+      d.progress >= 0 ||
+      d.wreck ||
+      Math.abs(d.height) > 0.6 ||
+      Math.abs(d.speed) < 1.5
+    )
+      return;
+    const [x, z] = d.position,
+      s = Math.sin(d.angle),
+      c = Math.cos(d.angle);
+    for (const road of nearby(x, z)?.roads ?? [])
+      for (const item of street(road)) {
+        if (this.hits.has(item.id)) continue;
+        const p = pose(item, now / 1000),
+          dx = p.x - x,
+          dz = p.z - z;
+        if (Math.abs(dx * c - dz * s) > 1.3 || Math.abs(dx * s + dz * c) > 2.24)
+          continue;
+        this.hits.set(item.id, now);
+        if (this.hits.size > 128)
+          this.hits.delete(this.hits.keys().next().value!);
+        d.score += points[item.kind];
+        d.hit = item.kind;
+        d.speed *= item.kind === "cone" ? 0.98 : 0.89;
+      }
+  }
   drivers = new Map<string, Driver>();
   event = -1;
   start = 0;
@@ -114,6 +145,8 @@ export class CityRoom {
     }
   }
   tick(now: number, dt: number) {
+    for (const [id, time] of this.hits)
+      if (now - time >= 18000) this.hits.delete(id);
     for (const [id, d] of this.drivers) {
       if (d.gone && now - d.gone > 20000) {
         this.action(d, "withdraw", 0, now);
@@ -121,10 +154,12 @@ export class CityRoom {
         continue;
       }
       if (now - d.input > 600) d.power = d.steer = 0;
-      if (!d.gone && (d.progress < 0 || now >= this.start) && d.advance(dt))
+      if (d.gone || (d.progress >= 0 && now < this.start)) continue;
+      if (d.advance(dt))
         this.results.push(
           `${this.results.length + 1}. ${d.name} · ${((now - this.start) / 1000).toFixed(2)} s`,
         );
+      else this.collide(d, now);
     }
     if (![...this.drivers.values()].some((d) => d.progress >= 0))
       this.event = -1;
@@ -147,6 +182,8 @@ setInterval(() => {
     if (frame % 2) continue;
     const cars = [...room.drivers.values()].filter((d) => !d.gone);
     const state = JSON.stringify({
+      clock: now,
+      hits: [...room.hits],
       event: room.event,
       time: room.start - now,
       results: [...room.results, ...room.retired],
@@ -160,6 +197,10 @@ setInterval(() => {
           a: d.angle,
           pitch: d.pitch,
           v: d.speed,
+          score: d.score,
+          hit: d.hit,
+          slip: d.lateral,
+          paved: d.paved,
           damage: d.damage,
           wreck: d.wreck,
           elapsed: d.elapsed,

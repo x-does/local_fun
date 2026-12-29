@@ -60,6 +60,18 @@ try {
   await host.waitForSelector('#citySpeed:has-text("km/h")');
   assert.ok(!downloads.includes(first));
   await metrics(host, "repeat");
+  await host.tap("#more");
+  await host.tap("#sound");
+  assert.equal(await host.textContent("#sound"), "Sound: off");
+  await host.tap("#sound");
+  await host.tap("#closePanel");
+  await host.keyboard.down("w");
+  await host.waitForFunction(() =>
+    /\+|^[1-9]/.test(document.querySelector("#points")?.textContent || ""),
+  );
+  await host.keyboard.up("w");
+  await host.keyboard.press("r");
+  await host.waitForSelector('#citySpeed:text-is("0 km/h")');
   await guest.addInitScript(() => {
     for (const key of ["indexedDB", "localStorage", "sessionStorage"])
       Object.defineProperty(window, key, {

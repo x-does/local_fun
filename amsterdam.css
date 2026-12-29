@@ -53,6 +53,22 @@ body.city {
   color: #78f3eb;
   font-size: 17px;
 }
+#points:not(:empty) {
+  position: fixed;
+  z-index: 1;
+  right: var(--right);
+  top: calc(var(--top) + 52px);
+  background: var(--glass);
+  color: #ffda74;
+  padding: 6px 12px;
+  border-radius: 12px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.city #controls button:active {
+  background: #fff1b1;
+  transform: scale(0.96);
+}
 .city nav {
   top: var(--top);
   right: var(--right);

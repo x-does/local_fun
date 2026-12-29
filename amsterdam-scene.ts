@@ -16,6 +16,8 @@ import {
   contactShadow,
 } from "./amsterdam-materials.ts";
 import { sportsCar } from "./sports-car.ts";
+import { traffic } from "./amsterdam-traffic.ts";
+import type { Hit, Kind } from "./amsterdam-street.ts";
 export type Point = [number, number];
 export type Event = {
   name: string;
@@ -31,6 +33,10 @@ export type Car = {
   a: number;
   pitch: number;
   v: number;
+  score: number;
+  hit: Kind | null;
+  slip: number;
+  paved: boolean;
   n: number;
   damage: number;
   wreck: "water" | "fire" | null;
@@ -934,8 +940,17 @@ export function cityView(
     }),
   );
   scene.add(shadow);
-  function draw(all: Car[], me: Car, dt: number, event: number) {
-    const f = 1 - Math.exp(-dt * 13);
+  const streetLife = traffic(scene);
+  function draw(
+    all: Car[],
+    me: Car,
+    dt: number,
+    event: number,
+    clock = performance.now(),
+    hits: Hit[] = [],
+    age = 0,
+  ) {
+    const f = 1 - Math.exp(-dt * 21);
     for (const [id, car] of cars)
       if (!all.some((c) => c.id === id)) {
         scene.remove(car);
@@ -956,9 +971,9 @@ export function cityView(
       }
       const sinking = c.wreck === "water";
       look.set(
-        c.p[0],
+        c.p[0] + age * (c.v * Math.sin(c.a) + (c.slip || 0) * Math.cos(c.a)),
         c.y + 0.02 - (sinking ? Math.min(3, c.elapsed * 1.35) : 0),
-        c.p[1],
+        c.p[1] + age * (c.v * Math.cos(c.a) - (c.slip || 0) * Math.sin(c.a)),
       );
       const jump = car.position.distanceTo(look) > 5;
       car.position.lerp(look, jump ? 1 : f);
@@ -981,6 +996,14 @@ export function cityView(
       y = me.wreck === "water" ? me.y : car.position.y,
       a = car.rotation.y;
     const underground = y < -0.05;
+    const riderNearby = streetLife(
+      chunks,
+      x,
+      z,
+      clock / 1000,
+      hits,
+      me.n < 0 && !underground,
+    );
     // Keep a ground plane beneath the camera through tunnel approaches.
     grass.position.set(
       Math.round(x / 40) * 40,
@@ -1053,6 +1076,7 @@ export function cityView(
       last = performance.now();
     }
     renderer.render(scene, camera);
+    return riderNearby;
   }
   return { draw, prepare, chunks };
 }
