@@ -842,28 +842,61 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       for (let i = -22; i < 24; i += 2) shrubs.push(at(site, i, 24));
       strip(-2.05, -2, 5.3, 14.5, 8, "#939ca0", -0.003);
       strip(-28, 12.5, 58, 5.3, 8, "#939ca0", -0.002);
-      for (const sign of [-1, 1])
+      for (const sign of [-1, 1]) {
+        const edge = 0.6 + sign * 2.65;
+        strip(edge, -4, sign * 1.65, 13.5, 9, "#929797", 0.065);
+        strip(edge, -4, sign * 0.15, 13.5, 0, "#898881", 0.08);
+        face(
+          0,
+          [
+            pos(edge, -4, 0),
+            pos(edge, 9.5, 0),
+            pos(edge, 9.5, 0.08),
+            pos(edge, -4, 0.08),
+          ],
+          "#515351",
+        );
+        strip(0.6 + sign * 5.65, 10.85, sign * 17, 1.65, 9, "#929797", 0.065);
+        strip(0.6 + sign * 5.65, 12.35, sign * 17, 0.15, 0, "#898881", 0.08);
         for (let i = 0; i < 10; i++) {
-          const curb = (n: number, r: number) =>
+          const curb = (n: number, r: number, y = 0.08) =>
             pos(
               0.6 + sign * (5.65 - r * Math.cos((n * Math.PI) / 20)),
               9.5 + r * Math.sin((n * Math.PI) / 20),
-              0.005,
+              y,
             );
           face(
+            9,
+            [
+              curb(i, 1.35, 0.065),
+              curb(i, 2.85, 0.065),
+              curb(i + 1, 2.85, 0.065),
+              curb(i + 1, 1.35, 0.065),
+            ],
+            "#929797",
+            0.5,
+            0.14,
+          );
+          face(
             0,
-            [curb(i, 3), curb(i, 3.16), curb(i + 1, 3.16), curb(i + 1, 3)],
+            [curb(i, 3, 0), curb(i + 1, 3, 0), curb(i + 1, 3), curb(i, 3)],
+            "#515351",
+          );
+          face(
+            0,
+            [curb(i, 3), curb(i, 2.85), curb(i + 1, 2.85), curb(i + 1, 3)],
             "#898881",
           );
           face(
             8,
-            [pos(0.6 + sign * 2.65, 12.5, 0.002), curb(i, 3), curb(i + 1, 3)],
+            [pos(edge, 12.5, 0.002), curb(i, 3, 0.002), curb(i + 1, 3, 0.002)],
             "#939ca0",
             1,
             1,
             [0, 1, 2],
           );
         }
+      }
     }
   });
   if (shrubs.length) {
