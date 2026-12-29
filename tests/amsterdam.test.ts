@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { CityRoom, Driver, routes, citySocket } from "../amsterdam-server.ts";
 import { WebSocket, WebSocketServer } from "ws";
 import { once } from "node:events";
-import { ahead } from "../amsterdam-scene.ts";
+import { ahead, ownsStreet } from "../amsterdam-scene.ts";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
@@ -208,6 +208,17 @@ test("riders move deterministically along level streets and skip bridges", () =>
   assert.deepEqual(street([...road.slice(0, 6), 1, 0, 0, 0]), []);
 });
 
+test("crossing streets have one local deck and one collision entry, preserving long spans", () => {
+  const roads = nearby(183.85, 11.6)!.roads.filter(
+    ([x, z, u, v]) => x === 170.1 && z === -5.2 && u === 197.6 && v === 28.4,
+  );
+  assert.equal(roads.length, 1);
+  assert.ok(ownsStreet("0_0", 170.1, -5.2, 197.6, 28.4, 0));
+  assert.ok(!ownsStreet("0_-1", 170.1, -5.2, 197.6, 28.4, 0));
+  assert.ok(ownsStreet("0_-1", 170.1, -5.2, 197.6, 28.4, 1));
+  assert.ok(ownsStreet("0_-1", 170.1, -5.2, 197.6, 850, 0));
+});
+
 test("blocked street slots preserve the remaining rider and prop IDs across tile seams", () => {
   const road = [0, 0, 0, 96, 6, 0, 0, 0, 0, 0, 0];
   const all = street(road);
@@ -217,6 +228,7 @@ test("blocked street slots preserve the remaining rider and prop IDs across tile
     readFileSync("public/amsterdam/city.json", "utf8"),
   );
   const seen = new Map<string, string>();
+  const owners = new Set<string>();
   let blocked = 0,
     seams = 0;
   for (const key of Object.keys(tiles)) {
@@ -227,6 +239,7 @@ test("blocked street slots preserve the remaining rider and prop IDs across tile
       const base = r.slice(0, 11),
         id = base.join(","),
         slots = r.slice(11).join(",");
+      if (ownsStreet(key, r[0], r[1], r[2], r[3], r[6])) owners.add(id);
       if (seen.has(id)) {
         assert.equal(slots, seen.get(id));
         if (slots) seams++;
@@ -239,6 +252,7 @@ test("blocked street slots preserve the remaining rider and prop IDs across tile
       blocked += removed;
     }
   }
+  assert.equal(owners.size, seen.size);
   assert.ok(blocked > 2500 && seams > 0);
 });
 

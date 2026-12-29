@@ -92,6 +92,22 @@ export type Tile = {
   ground?: string;
   paths?: [number, number, number, number, number][];
 };
+// Every crossing segment is stored in its midpoint tile. Keep bridges with
+// tile-local piers and long viaducts available throughout their entire span.
+export function ownsStreet(
+  key: string,
+  x: number,
+  z: number,
+  u: number,
+  v: number,
+  bridge: number,
+) {
+  return (
+    !!bridge ||
+    (x - u) ** 2 + (z - v) ** 2 > 160 ** 2 ||
+    key === `${Math.floor((x + u) / 1024)}_${Math.floor((z + v) / 1024)}`
+  );
+}
 export function ahead([x, z]: Point, a: number, v: number) {
   const keys = new Set<string>();
   for (const d of [0, Math.min(700, Math.max(150, v * 17))]) {
@@ -666,6 +682,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
     y1,
     oneWay,
   ] of tile.r) {
+    if (!ownsStreet(key, x, z, X, Z, bridge)) continue;
     const len = Math.hypot(X - x, Z - z),
       dx = (X - x) / len,
       dz = (Z - z) / len;

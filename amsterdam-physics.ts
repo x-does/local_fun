@@ -37,6 +37,7 @@ export function nearby(x: number, z: number) {
   let grid = cache.get(key);
   if (!grid) {
     grid = new Map<number, Cell>();
+    const crossingRoads = new Set<string>();
     // Buildings belong to their centroid tile; index overlapping neighbours too.
     for (let u = i - 1; u <= i + 1; u++)
       for (let v = j - 1; v <= j + 1; v++) {
@@ -114,6 +115,16 @@ export function nearby(x: number, z: number) {
               b + t * (d - b) + Math.sin((i * Math.PI) / 4),
             ]);
             insert(ring, 3, (cell) => cell.walls.push([ring]));
+          }
+          // Piers above are local to each tile, but a crossing road and its
+          // traffic should enter this collision grid just once.
+          if (
+            floor(a / 512) !== floor(c / 512) ||
+            floor(b / 512) !== floor(d / 512)
+          ) {
+            const id = road.join(",");
+            if (crossingRoads.has(id)) continue;
+            crossingRoads.add(id);
           }
           insert(
             [
