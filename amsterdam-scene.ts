@@ -18,6 +18,12 @@ import {
   contactShadow,
 } from "./amsterdam-materials.ts";
 import { sportsCar } from "./sports-car.ts";
+import {
+  detailedCar,
+  focalPixels,
+  FrameBudget,
+  pixelRatio,
+} from "./amsterdam-budget.ts";
 import { traffic } from "./amsterdam-traffic.ts";
 import { skidMarks } from "./amsterdam-tracks.ts";
 import type { Hit, Kind } from "./amsterdam-street.ts";
@@ -110,12 +116,15 @@ async function download(key: string, version: string) {
 
 function district(tile: Tile, materials: T.Material[], key: string) {
   const group = new T.Group();
-  const batches = materials.map(() => ({
+  const batch = () => ({
     pos: [] as number[],
     uv: [] as number[],
     indices: [] as number[],
     colors: [] as number[],
-  }));
+  });
+  const batches = materials.map(batch);
+  const trim = new Map<string, ReturnType<typeof batch>>();
+  let detail: ReturnType<typeof batch> | undefined;
   function face(
     which: number,
     pts: number[][],
@@ -125,7 +134,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
     indices = [0, 1, 2, 0, 2, 3],
     wall?: number,
   ) {
-    const b = batches[which],
+    const b = detail ?? batches[which],
       offset = b.pos.length / 3,
       c = new T.Color(color);
     pts.forEach((p, i) => {
@@ -364,6 +373,9 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           }
         }
         if (span > 2 && h > 4) {
+          const cell = `${Math.floor((a + c) / 192)}_${Math.floor((b + d) / 192)}`;
+          detail = trim.get(cell);
+          if (!detail) trim.set(cell, (detail = batch()));
           const point = (s: number, y: number, depth: number) => [
             a + ((c - a) * s + (d - b) * depth) / span,
             y,
@@ -405,6 +417,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
               }
             }
           }
+          detail = undefined;
         }
       });
     polygon([ring, ...holes], h, "#55585a");
@@ -921,19 +934,45 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       group.add(mesh);
     }
   }
-  for (const [i, b] of batches.entries())
+  function emit(i: number, b: ReturnType<typeof batch>, small = false) {
     if (b.pos.length) {
       const geo = new T.BufferGeometry();
       geo.setIndex(b.indices);
       geo.setAttribute("position", new T.Float32BufferAttribute(b.pos, 3));
-      geo.setAttribute("color", new T.Float32BufferAttribute(b.colors, 3));
-      geo.setAttribute("uv", new T.Float32BufferAttribute(b.uv, 2));
+      if (i !== 12 && i !== 13 && i !== 14)
+        geo.setAttribute(
+          "color",
+          new T.Uint8BufferAttribute(
+            Uint8Array.from(b.colors, (v) => Math.round(v * 255)),
+            3,
+            true,
+          ),
+        );
+      if (i !== 0)
+        geo.setAttribute("uv", new T.Float32BufferAttribute(b.uv, 2));
       geo.computeVertexNormals();
+      geo.setAttribute(
+        "normal",
+        new T.Int8BufferAttribute(
+          Int8Array.from(geo.attributes.normal.array, (v) =>
+            Math.round(v * 127),
+          ),
+          3,
+          true,
+        ),
+      );
       const mesh = new T.Mesh(geo, materials[i]);
+      if (small) {
+        geo.computeBoundingSphere();
+        mesh.userData.trim = true;
+      }
       mesh.castShadow = [1, 2, 3, 10, 11, 12, 13, 15].includes(i);
       mesh.receiveShadow = true;
       group.add(mesh);
     }
+  }
+  for (const [i, b] of batches.entries()) emit(i, b);
+  for (const b of trim.values()) emit(0, b, true);
   if (treesAt.length) {
     const m = new T.Matrix4();
     for (const [geo, y] of [
@@ -973,9 +1012,18 @@ export function cityView(
   const renderer = new T.WebGLRenderer({ canvas, antialias: true }),
     camera = new T.PerspectiveCamera(64, 1, 0.15, 750),
     scene = new T.Scene();
+  const mobile =
+    matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+  const budget = new FrameBudget();
   const resize = () => {
-    renderer.setPixelRatio(Math.min(2, devicePixelRatio));
-    renderer.setSize(innerWidth, innerHeight);
+    renderer.setDrawingBufferSize(
+      innerWidth,
+      innerHeight,
+      pixelRatio(innerWidth, innerHeight, devicePixelRatio, mobile) *
+        budget.scale,
+    );
+    canvas.style.width = innerWidth + "px";
+    canvas.style.height = innerHeight + "px";
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
   };
@@ -1017,6 +1065,11 @@ export function cityView(
       depthWrite: false,
     }),
   );
+  const parked: {
+    car: T.Mesh;
+    model: ReturnType<typeof sportsCar>;
+    footprint: T.Mesh;
+  }[] = [];
   for (const [
     i,
     {
@@ -1035,6 +1088,7 @@ export function cityView(
     footprint.rotation.set(-Math.PI / 2, a, 0, "YXZ");
     footprint.position.set(x, 0.012, z);
     scene.add(footprint);
+    parked.push({ car, model, footprint });
   }
   scene.fog = new T.FogExp2("#d4dfeb", 0.0039);
   const sun = new T.DirectionalLight("#fff9ef", 3.35);
@@ -1042,7 +1096,8 @@ export function cityView(
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1536, 1536);
+  const shadowSize = mobile ? 1024 : 1536;
+  sun.shadow.mapSize.set(shadowSize, shadowSize);
   Object.assign(sun.shadow.camera, {
     left: -44,
     right: 44,
@@ -1061,7 +1116,7 @@ export function cityView(
   ground.repeat.set(128, 128);
   ground.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const grass = new T.Mesh(
-    new T.PlaneGeometry(1280, 1280, 64, 64),
+    new T.PlaneGeometry(1280, 1280, 16, 16),
     new T.MeshLambertMaterial({ map: ground }),
   );
   grass.rotation.x = -Math.PI / 2;
@@ -1102,18 +1157,38 @@ export function cityView(
         }),
     ),
   );
-  const dockMap = new T.TextureLoader().load("amsterdam/docklands.webp");
-  dockMap.colorSpace = T.SRGBColorSpace;
-  dockMap.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  materials.push(
-    new T.MeshLambertMaterial({ map: dockMap, side: T.DoubleSide }),
-  );
-  const streetMap = new T.TextureLoader().load("amsterdam/streets.webp");
-  streetMap.colorSpace = T.SRGBColorSpace;
-  streetMap.anisotropy = dockMap.anisotropy;
-  materials.push(
-    new T.MeshLambertMaterial({ map: streetMap, side: T.DoubleSide }),
-  );
+  const atlases = ["docklands", "streets"].map((name) => ({
+    name,
+    material: new T.MeshLambertMaterial({ side: T.DoubleSide }),
+    users: 0,
+  }));
+  materials.push(...atlases.map((a) => a.material));
+  function atlasUsers(group: T.Group, delta: number) {
+    for (const atlas of atlases) {
+      const { material, name } = atlas;
+      if (
+        !group.children.some(
+          (m) => m instanceof T.Mesh && m.material === material,
+        )
+      )
+        continue;
+      atlas.users += delta;
+      if (!atlas.users) {
+        material.map?.dispose();
+        material.map = null;
+        material.needsUpdate = true;
+      } else if (!material.map) {
+        const map = new T.TextureLoader().load(`amsterdam/${name}.webp`);
+        map.colorSpace = T.SRGBColorSpace;
+        map.anisotropy = Math.min(
+          mobile ? 4 : 8,
+          renderer.capabilities.getMaxAnisotropy(),
+        );
+        material.map = map;
+        material.needsUpdate = true;
+      }
+    }
+  }
   materials.push(
     new T.MeshLambertMaterial({
       map: streetSurface("grass"),
@@ -1161,6 +1236,7 @@ export function cityView(
             }
           }
           const group = district(data, materials, key);
+          atlasUsers(group, 1);
           scene.add(group);
           renderer.shadowMap.needsUpdate = true;
           chunks.set(key, { group, data });
@@ -1180,6 +1256,7 @@ export function cityView(
     for (const [key, { group }] of chunks)
       if (!wanted.includes(key)) {
         scene.remove(group);
+        atlasUsers(group, -1);
         group.traverse((m) => {
           if (m instanceof T.Mesh) m.geometry.dispose();
           if (m instanceof T.InstancedMesh) m.dispose();
@@ -1190,7 +1267,7 @@ export function cityView(
       ? wanted.slice(0, 9).every((key) => !versions[key] || chunks.has(key))
       : chunks.has(wanted[0]);
   }
-  const cars = new Map<string, T.Mesh>(),
+  const cars = new Map<string, ReturnType<typeof sportsCar>>(),
     look = new T.Vector3();
   const effects = new Map<string, ReturnType<typeof damageEffects>>();
   const gates = events.map(({ path }) => {
@@ -1210,7 +1287,7 @@ export function cityView(
   const shadow = new T.Mesh(
     new T.PlaneGeometry(3.2, 5.9),
     new T.MeshBasicMaterial({
-      map: contactShadow(),
+      map: shade.material.map,
       transparent: true,
       opacity: 0.79,
       depthWrite: false,
@@ -1230,6 +1307,8 @@ export function cityView(
     hits: Hit[] = [],
     age = 0,
   ) {
+    if (mobile && budget.sample(dt)) resize();
+    const focal = focalPixels(canvas.height);
     const f = 1 - Math.exp(-dt * 21);
     for (const [id, car] of cars)
       if (!all.some((c) => c.id === id)) {
@@ -1237,7 +1316,8 @@ export function cityView(
         effects.get(id)?.dispose();
         effects.delete(id);
         tracks.end(id);
-        car.geometry.dispose();
+        car.near.dispose();
+        car.far.dispose();
         (car.material as T.Material).dispose();
         cars.delete(id);
       }
@@ -1286,14 +1366,6 @@ export function cityView(
     slideAngle += (slipAngle - slideAngle) * (1 - Math.exp(-dt * 7));
     const a = car.rotation.y + slideAngle;
     const underground = y < -0.05;
-    const riderNearby = streetLife(
-      chunks,
-      x,
-      z,
-      clock / 1000,
-      hits,
-      me.n < 0 && !underground,
-    );
     // Keep a ground plane beneath the camera through tunnel approaches.
     grass.position.set(
       Math.round(x / 40) * 40,
@@ -1351,6 +1423,53 @@ export function cityView(
       y + Math.min(back * 0.28, portrait ? 1.45 : 1.55) - aheadDistance * tilt,
       z + aheadDistance * Math.cos(a),
     );
+    camera.updateMatrixWorld();
+    const riderNearby = streetLife(
+      chunks,
+      x,
+      z,
+      clock / 1000,
+      hits,
+      me.n < 0 && !underground,
+      camera,
+      focal,
+    );
+    for (const { group } of chunks.values())
+      for (const mesh of group.children) {
+        if (!mesh.userData.trim || !(mesh instanceof T.Mesh)) continue;
+        const sphere = mesh.geometry.boundingSphere;
+        const distance =
+          camera.position.distanceTo(sphere.center) - sphere.radius;
+        mesh.visible =
+          distance <
+          Math.min(190, Math.max(58, focal * 0.14)) + (mesh.visible ? 10 : 0);
+      }
+    for (const { car: vehicle, model, footprint } of parked) {
+      const distance = vehicle.position.distanceTo(camera.position);
+      const pixels = (4 * focal) / Math.max(1, distance);
+      vehicle.geometry = detailedCar(
+        pixels,
+        vehicle.geometry === model.near,
+        false,
+      )
+        ? model.near
+        : model.far;
+      vehicle.visible = pixels > 7 && distance < 390;
+      footprint.visible = vehicle.visible && pixels > 18;
+    }
+    for (const vehicle of cars.values())
+      if (vehicle !== car) {
+        const pixels =
+          (4 * focal) /
+          Math.max(1, vehicle.position.distanceTo(camera.position));
+        vehicle.geometry = detailedCar(
+          pixels,
+          vehicle.geometry === vehicle.near,
+          true,
+        )
+          ? vehicle.near
+          : vehicle.far;
+      }
     const now = performance.now();
     for (const c of all) effects.get(c.id)!.update(c, now, camera);
     sky.position.copy(camera.position);

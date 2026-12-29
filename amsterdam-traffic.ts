@@ -64,24 +64,25 @@ export function traffic(scene: T.Scene) {
   }
   const dark = 0x202432,
     metal = 0xa7b2b9;
-  function bike(item: Item, time: number) {
+  function bike(item: Item, time: number, small: boolean) {
     const coat = [0xfabe27, 0x259c97, 0xd95643, 0x5474ad][
       Math.floor(item.phase * 4)
     ];
     for (const z of [-0.54, 0.54]) {
       draw(wheel, dark, 0, 0.36, z, 1, 1, 1, 0, Math.PI / 2);
-      for (let j = 0; j < 3; j++)
-        draw(
-          tube,
-          metal,
-          0,
-          0.36,
-          z,
-          0.012,
-          0.6,
-          0.012,
-          time * 8 + (j * Math.PI) / 3,
-        );
+      if (!small)
+        for (let j = 0; j < 3; j++)
+          draw(
+            tube,
+            metal,
+            0,
+            0.36,
+            z,
+            0.012,
+            0.6,
+            0.012,
+            time * 8 + (j * Math.PI) / 3,
+          );
     }
     bar(dark, 0, 0.36, -0.54, 0.36, 0, 0.055);
     bar(dark, 0, 0.36, -0.54, 0.9, -0.15, 0.048);
@@ -99,10 +100,13 @@ export function traffic(scene: T.Scene) {
         z = 0.16 * side * Math.sin(time * 6);
       bar(dark, side * 0.112, 0.99, -0.14, 0.69 + z, 0.22, 0.146);
       bar(0x364565, side * 0.112, 0.69 + z, 0.22, y, z, 0.107);
-      draw(sphere, 0xf1eddc, side * 0.112, y, z, 0.12, 0.09, 0.24);
+      if (!small) draw(sphere, 0xf1eddc, side * 0.112, y, z, 0.12, 0.09, 0.24);
       bar(coat, side * 0.18, 1.41, 0.03, 1.14, 0.32, 0.11);
     }
   }
+  const frustum = new T.Frustum(),
+    projection = new T.Matrix4(),
+    bounds = new T.Sphere();
   let candidates: Item[] = [],
     lastX = Infinity,
     lastZ = Infinity,
@@ -114,9 +118,17 @@ export function traffic(scene: T.Scene) {
     time: number,
     hits: Hit[],
     active: boolean,
+    camera: T.PerspectiveCamera,
+    focal: number,
   ) => {
     for (const m of batches) m.count = 0;
     if (!active) return false;
+    frustum.setFromProjectionMatrix(
+      projection.multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse,
+      ),
+    );
     let riderNearby = false;
     if (Math.hypot(x - lastX, z - lastZ) > 12 || loaded !== chunks.size) {
       candidates = [];
@@ -146,7 +158,15 @@ export function traffic(scene: T.Scene) {
         t = hit === undefined ? -1 : Math.max(0, time - hit / 1000);
       if (t > 1.3) continue;
       const p = pose(i, hit === undefined ? time : hit / 1000);
-      if (Math.hypot(p.x - x, p.z - z) > 105) continue;
+      const distance = Math.hypot(p.x - x, p.z - z);
+      if (distance > 105) continue;
+      if (i.kind === "rider" && distance < 9 && t < 0) riderNearby = true;
+      bounds.center.set(p.x, 1, p.z);
+      bounds.radius = t >= 0 ? 4 : 1.75;
+      if (!frustum.intersectsSphere(bounds)) continue;
+      const small =
+        distance > 16 &&
+        focal * 1.8 < 44 * camera.position.distanceTo(bounds.center);
       if (++count > 60) break;
       root.position.set(p.x, 0.035, p.z);
       root.rotation.set(0, p.a, 0);
@@ -176,20 +196,21 @@ export function traffic(scene: T.Scene) {
           );
         }
       } else if (i.kind === "rider") {
-        bike(i, time);
-        if (Math.hypot(p.x - x, p.z - z) < 9) riderNearby = true;
+        bike(i, time, small);
       } else if (i.kind === "cone") {
         draw(box, dark, 0, 0.05, 0, 0.54, 0.09, 0.54);
         draw(cone, 0xff5416, 0, 0.44, 0, 1, 1, 1);
         draw(tube, 0xfff6df, 0, 0.51, 0, 0.26, 0.115, 0.26);
       } else if (i.kind === "crate") {
         draw(box, 0xb07642, 0, 0.4, 0, 0.78, 0.8, 0.78);
+        if (small) continue;
         for (const y of [0.09, 0.71])
           draw(box, 0xe3aa68, 0, y, 0, 0.84, 0.11, 0.84);
         for (const z of [-0.4, 0.4])
           draw(box, 0xe3aa68, 0, 0.4, z, 0.1, 0.63, 0.04);
       } else {
         draw(tube, 0x2475ad, 0, 0.46, 0, 0.68, 0.92, 0.68);
+        if (small) continue;
         for (const y of [0.04, 0.32, 0.6, 0.91])
           draw(tube, metal, 0, y, 0, 0.71, 0.04, 0.71);
       }
