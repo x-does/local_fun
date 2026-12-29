@@ -25,6 +25,7 @@ type Cell = {
   walls: Point[][][];
   water: Point[][][];
   trees: Point[];
+  bays: ReturnType<typeof body>[];
 };
 const cache = new Map<string, Map<number, Cell>>();
 const floor = Math.floor;
@@ -70,7 +71,13 @@ export function nearby(x: number, z: number) {
               if (!c)
                 grid!.set(
                   id,
-                  (c = { roads: [], water: [], walls: [], trees: [] }),
+                  (c = {
+                    roads: [],
+                    water: [],
+                    walls: [],
+                    trees: [],
+                    bays: [],
+                  }),
                 );
               add(c);
             }
@@ -78,12 +85,24 @@ export function nearby(x: number, z: number) {
         const indexTree = (p: Point) => insert([p], 3, (c) => c.trees.push(p));
         data.t.forEach(indexTree);
         data.canopy?.forEach(([x, z]) => indexTree([x, z]));
+        for (const [x, z, a] of data.bays ?? []) {
+          const car = body(x, z, a, 0.924, 1.932);
+          insert([[x, z]], 5, (cell) => cell.bays.push(car));
+        }
         sites.forEach(([x, z], id) => {
           if (floor(x / 512) === u && floor(z / 512) === v)
             planted[id].forEach(indexTree);
         });
         for (const [, ...rings] of data.b)
           insert(rings[0], 3, (c) => c.walls.push(rings));
+        for (const [x, z, u, v, rail] of data.quays ?? [])
+          if (rail) {
+            const line: Point[] = [
+              [x, z],
+              [u, v],
+            ];
+            insert(line, 3, (c) => c.walls.push([line]));
+          }
         for (const rings of data.w)
           if (rings[0]) insert(rings[0], 3, (c) => c.water.push(rings));
         for (const road of data.r) {
@@ -114,7 +133,7 @@ export function nearby(x: number, z: number) {
     grid.get((floor(x / 32) - 16 * i) * 16 + floor(z / 32) - 16 * j) ?? empty
   );
 }
-const empty: Cell = { roads: [], walls: [], water: [], trees: [] };
+const empty: Cell = { roads: [], walls: [], water: [], trees: [], bays: [] };
 const clamp = (n: number, max: number) => Math.max(-max, Math.min(n, max));
 function overlaps(rings: Point[][], x: number, z: number, radius: number) {
   let inside = false;
@@ -196,14 +215,15 @@ export function surface(
         return;
       }
     }
-    for (const other of parked) {
-      if (Math.abs(x - other.x) > 5 || Math.abs(z - other.z) > 5) continue;
-      const hit = contact(car, other);
-      if (hit) {
-        blocked?.(hit);
-        return;
+    for (const others of [parked, cell.bays])
+      for (const other of others) {
+        if (Math.abs(x - other.x) > 5 || Math.abs(z - other.z) > 5) continue;
+        const hit = contact(car, other);
+        if (hit) {
+          blocked?.(hit);
+          return;
+        }
       }
-    }
     for (const p of cell.trees) {
       if (Math.abs(x - p[0]) > 3 || Math.abs(z - p[1]) > 3) continue;
       const hit = trunk(

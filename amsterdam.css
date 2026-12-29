@@ -198,6 +198,25 @@ body.city {
   text-transform: none;
   letter-spacing: -0.4px;
 }
+#atlas {
+  position: relative;
+  align-self: start;
+  overflow: hidden;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px #91dbff40;
+}
+#atlas #zoomMap {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 0;
+  width: 42px;
+  height: 42px;
+  font: 600 24px system-ui;
+  background: #0d2236dd;
+  color: white;
+  border: 1px solid #d5faff66;
+}
 #big {
   border-radius: 14px;
   cursor: pointer;

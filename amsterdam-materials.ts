@@ -24,11 +24,11 @@ export function streetSurface(
 ) {
   return paint(512, (g, r) => {
     g.fillStyle = {
-      road: "#71767a",
+      road: "#55585a",
       walk: "#797675",
       pavers: "#605d58",
       grass: "#687855",
-      water: "#396779",
+      water: "#254d58",
     }[kind];
     g.fillRect(0, 0, 512, 512);
     if (kind === "pavers" || kind === "walk") {
@@ -41,8 +41,8 @@ export function streetSurface(
           for (let x = -2; x < 33; x++) {
             const phase = (x - y + 36) % 4;
             if (phase !== 0 && phase !== 3) continue;
-            const k = 149 + Math.floor(r() * 39);
-            g.fillStyle = `rgb(${k + 6},${k + 2},${k - 3})`;
+            const k = 112 + Math.floor(r() * 47);
+            g.fillStyle = `rgb(${k + 19},${k},${k - 9})`;
             g.fillRect(
               x * h,
               y * h,
@@ -77,6 +77,12 @@ export function streetSurface(
       }
       return;
     }
+    if (kind === "road") {
+      for (let i = 0; i < 180; i++) {
+        g.fillStyle = r() > 0.5 ? "#18212c09" : "#e0cba509";
+        g.fillRect(r() * 512, r() * 512 - 90, 1 + r() * 24, 100 + r() * 185);
+      }
+    }
     for (let i = 0; i < 85000; i++) {
       g.fillStyle = r() < 0.5 ? "#18212c42" : "#fff4dc32";
       g.fillRect(
@@ -101,10 +107,10 @@ export function frontage(style: number) {
       }
     for (let level = 0; level < 2; level++)
       for (let bay = 0; bay < 2; bay++) {
-        const w = [368, 282, 408][style],
+        const w = [260, 282, 382][style],
           x = bay * 512 + (512 - w) / 2,
           y = level * 512 + 76;
-        const trim = style === 2 ? "#393e42" : "#e4e6df";
+        const trim = style === 2 ? "#42454a" : "#f6efe0";
         g.fillStyle = "#302727";
         g.fillRect(x - 9, y - 9, w + 18, 337);
         g.fillStyle = trim;
@@ -127,8 +133,15 @@ export function frontage(style: number) {
           g.fillRect(x + 12 + r() * (w - 48), y + 12, 8, 296);
         }
         g.fillStyle = trim;
-        g.fillRect(x + w * 0.33, y, 10, 320);
-        if (style !== 0) g.fillRect(x, y + 94, w, 10);
+        g.fillRect(x + w * 0.5 - 5, y, 10, 320);
+        g.fillRect(x, y + 94, w, 10);
+        if (style === 0) {
+          g.fillRect(x, y + 212, w, 5);
+          g.fillStyle = "#ddc5a5";
+          g.fillRect(x - 18, y - 28, w + 36, 16);
+          g.fillStyle = "#43312e";
+          g.fillRect(x - 18, y - 12, w + 36, 5);
+        }
         g.fillStyle = "#1e191c80";
         g.fillRect(x - 12, y + 329, w + 24, 14);
         g.fillStyle = "#ccc9bf";
@@ -188,6 +201,68 @@ export function canopyShade() {
     }
   });
 }
+export function streetGarden() {
+  return paint(512, (g, r) => {
+    g.scale(1, 2);
+    g.lineCap = "round";
+    g.strokeStyle = "#20272a";
+    g.lineWidth = 7;
+    for (const x of [75, 248]) {
+      g.beginPath();
+      g.arc(x, 188, 57, 0, Math.PI * 2);
+      g.stroke();
+      g.lineWidth = 1;
+      g.strokeStyle = "#8c9699";
+      for (let j = 0; j < 12; j++) {
+        g.beginPath();
+        g.moveTo(x, 188);
+        g.lineTo(x + 55 * Math.cos(j * 0.524), 188 + 55 * Math.sin(j * 0.524));
+        g.stroke();
+      }
+      g.strokeStyle = "#20272a";
+      g.lineWidth = 7;
+    }
+    g.stroke(
+      new Path2D(
+        "M75 188 L139 102 L161 190 Z M161 190 L221 109 L141 118 M248 188 L214 72 L186 68 M116 100 H151 M12 121 H104 L75 188",
+      ),
+    );
+    g.fillStyle = "#704033";
+    g.fillRect(325, 191, 145, 60);
+    g.fillStyle = "#ae6c50";
+    g.fillRect(317, 181, 160, 20);
+    for (let i = 0; i < 38; i++) {
+      const x = 387 + (r() - 0.5) * 170,
+        y = 52 + r() * 129;
+      g.strokeStyle = "#495536";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(398, 192);
+      g.lineTo(x, y);
+      g.stroke();
+      for (let j = 0; j < 62; j++) {
+        g.fillStyle = `hsl(${75 + r() * 55} 39% ${17 + r() * 27}%)`;
+        g.beginPath();
+        g.ellipse(
+          x + r() * 48 - 24,
+          y + r() * 48 - 24,
+          3 + r() * 7,
+          4,
+          r() * 3,
+          0,
+          7,
+        );
+        g.fill();
+      }
+      if (i % 3 === 0) {
+        g.fillStyle = "#d99395";
+        g.beginPath();
+        g.arc(x, y, 6, 0, 7);
+        g.fill();
+      }
+    }
+  });
+}
 export function crown() {
   return paint(512, (g, r) => {
     g.lineCap = "round";
@@ -240,7 +315,7 @@ export function skyDome() {
       side: T.BackSide,
       fog: false,
       depthWrite: false,
-      color: new T.Color(2.5, 2.85, 3.1),
+      color: new T.Color(1.35, 1.52, 1.68),
     }),
   );
 }

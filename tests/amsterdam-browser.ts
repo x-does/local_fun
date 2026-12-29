@@ -148,6 +148,16 @@ try {
           node.getContext("2d")!.getImageData(0, 0, 1, 1).data[3] === 255,
       ),
   );
+  await host.tap("#zoomMap");
+  assert.equal(
+    await host.getAttribute("#zoomMap", "aria-label"),
+    "Show whole city",
+  );
+  await host.tap("#zoomMap");
+  assert.equal(
+    await host.getAttribute("#zoomMap", "aria-label"),
+    "Zoom to driver",
+  );
   await host.tap("#driveThere");
   await host.tap("#routes button:nth-child(2)");
   await host.waitForSelector('#status:has-text("km left")');

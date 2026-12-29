@@ -539,6 +539,10 @@ test("district scenery has matching imagery, valid roofs and mapped vegetation b
   const { tiles } = JSON.parse(
     readFileSync("public/amsterdam/city.json", "utf8"),
   );
+  let occupied = 0,
+    districts = 0,
+    boats = 0,
+    quays = 0;
   let trees = 0,
     roofs = 0,
     links = 0,
@@ -559,6 +563,17 @@ test("district scenery has matching imagery, valid roofs and mapped vegetation b
       roofs++;
     }
     if (tile.canopy!.length) covered++;
+    if (tile.bays?.length) districts++;
+    for (const [x, z, a] of tile.bays ?? []) {
+      assert.equal(`${Math.floor(x / 512)}_${Math.floor(z / 512)}`, key);
+      assert.ok(Number.isFinite(a));
+      occupied++;
+    }
+    for (const i of tile.boats ?? []) {
+      assert.ok(tile.b[i]);
+      boats++;
+    }
+    quays += tile.quays?.length ?? 0;
     for (const [x, z, height] of tile.canopy!) {
       assert.ok(Number.isFinite(x + z) && height >= 5 && height <= 25);
       trees++;
@@ -569,6 +584,27 @@ test("district scenery has matching imagery, valid roofs and mapped vegetation b
     }
   }
   assert.ok(trees > 50000 && covered > 300 && roofs > 10000 && links > 30000);
+  assert.ok(
+    occupied > 50000 && districts > 500 && boats > 1000 && quays > 15000,
+  );
+});
+
+test("surveyed vehicles and canal railings are solid at street level", () => {
+  const tile: Tile = JSON.parse(
+    gunzipSync(readFileSync("public/amsterdam/-2_-1.gz")).toString(),
+  );
+  const [x, z, a] = tile.bays![0];
+  assert.ok(nearby(x, z)?.bays.some((b) => b.x === x && b.z === z));
+  assert.equal(surface(x, z, 0, a), undefined);
+  const [u, v, w, h] = tile.quays!.find((q) => q[4])!;
+  const midX = (u + w) / 2,
+    midZ = (v + h) / 2;
+  assert.ok(
+    nearby(midX, midZ)?.walls.some(
+      ([ring]) => ring.length === 2 && ring[0][0] === u && ring[0][1] === v,
+    ),
+  );
+  assert.equal(surface(midX, midZ, 0, 0), undefined);
 });
 
 test("Amstel shoulder holds a straight line at speed", () => {

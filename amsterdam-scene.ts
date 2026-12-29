@@ -21,6 +21,7 @@ import {
   streetSurface,
   frontage,
   crown,
+  streetGarden,
   canopyShade,
   bark,
   roofTiles,
@@ -82,6 +83,9 @@ export type Tile = {
   w: Point[][][];
   t: Point[];
   canopy?: [number, number, number][];
+  bays?: [number, number, number][];
+  boats?: number[];
+  quays?: [number, number, number, number, number][];
   roofs?: Record<number, [number, Point, Point, Point, Point]>;
   ground?: string;
   paths?: [number, number, number, number, number][];
@@ -203,6 +207,77 @@ function district(tile: Tile, materials: T.Material[], key: string) {
     );
   }
   for (const rings of tile.w) polygon(rings, -0.085, "white", 6);
+  for (const [x, z, u, v, rail] of tile.quays ?? []) {
+    const length = Math.hypot(u - x, v - z);
+    const edge = (t: number, w: number, y: number) => [
+      x + (u - x) * t + ((v - z) * w) / length,
+      y,
+      z + (v - z) * t - ((u - x) * w) / length,
+    ];
+    face(
+      0,
+      [
+        edge(0, -0.28, 0.11),
+        edge(1, -0.28, 0.11),
+        edge(1, 0.28, 0.11),
+        edge(0, 0.28, 0.11),
+      ],
+      "#ada598",
+    );
+    for (const w of [-0.28, 0.28])
+      face(
+        0,
+        [
+          edge(0, w, -0.13),
+          edge(1, w, -0.13),
+          edge(1, w, 0.11),
+          edge(0, w, 0.11),
+        ],
+        "#55433b",
+      );
+    if (rail) {
+      for (const y of [0.44, 0.93])
+        face(
+          0,
+          [
+            edge(0, 0, y),
+            edge(1, 0, y),
+            edge(1, 0, y + 0.055),
+            edge(0, 0, y + 0.055),
+          ],
+          "#263336",
+        );
+      const count = Math.ceil(length / 3.2);
+      for (let j = 0; j <= count; j++) {
+        const t = j / count,
+          w = 0.047 / length;
+        face(
+          0,
+          [
+            edge(t - w, 0, 0.1),
+            edge(t + w, 0, 0.1),
+            edge(t + w, 0, 1.04),
+            edge(t - w, 0, 1.04),
+          ],
+          "#223033",
+        );
+      }
+    }
+  }
+  for (const [x, z, a] of tile.bays ?? []) {
+    const bay = (w: number, l: number) => [
+      x + w * Math.cos(a) + l * Math.sin(a),
+      -0.063,
+      z - w * Math.sin(a) + l * Math.cos(a),
+    ];
+    face(
+      8,
+      [bay(-1.26, -2.62), bay(1.26, -2.62), bay(1.26, 2.62), bay(-1.26, 2.62)],
+      "#d6d3c8",
+      0.8,
+      1.65,
+    );
+  }
   for (const [x, z, X, Z, kind] of tile.paths ?? []) {
     const length = Math.hypot(X - x, Z - z),
       dx = (X - x) / length,
@@ -229,20 +304,27 @@ function district(tile: Tile, materials: T.Material[], key: string) {
   for (const [index, [height, ring, ...holes]] of tile.b.entries()) {
     const [x, z] = ring[0],
       photo = Math.hypot(x - 4198, z + 1391) < 100;
-    const boat = houseboat(x, z),
+    const boat = houseboat(x, z) || tile.boats?.includes(index),
       terrace =
         (Math.abs(x - 1190) < 35 && Math.abs(z + 2660) < 50) ||
         (Math.abs(x - 9205) < 45 && Math.abs(z - 6380) < 28);
     const h = boat ? 1.85 : terrace && height > 6 ? 5.85 : height;
-    const tint = ["#ffe8da", "#f5ede3", "#dadce2", "#f4dbca", "#ffffff"][
-      Math.abs(Math.floor(x)) % 5
-    ];
+    const seed = Math.abs(Math.round(x * 97 + z * 131));
+    const tint = [
+      "#d6a48b",
+      "#f5ede3",
+      "#bcc1ca",
+      "#f4dbca",
+      "#ffffff",
+      "#b3a5a1",
+      "#e0bfa5",
+    ][seed % 7];
     for (const wall of [ring, ...holes])
       wall.forEach(([a, b], i) => {
         const [c, d] = wall[(i + 1) % wall.length];
         const span = Math.hypot(c - a, d - b),
           floors = Math.max(1, Math.round(h / 3.2));
-        const style = Math.abs(Math.floor(x + z)) % 3;
+        const style = seed % 3;
         const address = [a, b, c, d].join(","),
           extra = panels[address],
           panelId = walls[address] ?? extra;
@@ -252,13 +334,12 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           !photo &&
           !terrace &&
           span > 4.1 &&
-          span < 9.5 &&
-          h > 6 &&
-          h < 16 &&
-          h / span > 1.03 &&
-          h / span < 2.8
-            ? (Math.abs(Math.floor(x * 47 + z * 13)) % 7) +
-              (h < 10 || Math.hypot(x, z) > 3200 ? 8 : 0)
+          span < 10.5 &&
+          h > 9.8 &&
+          h < 19 &&
+          h / span > 0.95 &&
+          h / span < 3.2
+            ? (seed % 6) + (h < 10 || Math.hypot(x, z) > 3200 ? 8 : 0)
             : undefined;
         if (extra !== undefined && terrace) {
           const dx = ((d - b) / span) * 3.4,
@@ -389,54 +470,104 @@ function district(tile: Tile, materials: T.Material[], key: string) {
             1,
           );
         }
-        face(
-          frontageId !== undefined
-            ? 18
-            : extra !== undefined
-              ? 13
-              : panelId !== undefined
-                ? 12
-                : boat
-                  ? 0
-                  : photo
-                    ? 2 + (i % 2)
-                    : [1, 10, 11][style],
-          [
-            [a, -0.1, b],
-            [c, -0.1, d],
-            [c, h, d],
-            [a, h, b],
-          ],
-          boat ? "#666b64" : photo || panelId !== undefined ? "white" : tint,
-          photo ? 1 : Math.max(1, Math.round(span / 2.65)) / 2,
-          photo ? 1 : floors / 2,
-          undefined,
-          panelId ?? frontageId,
-        );
-        if (boat && span > 1) {
-          const windowPoint = (u: number, y: number) => [
-            a + u * (c - a) + ((d - b) * 0.025) / span,
+        // Divide long rows into individual addresses without stretching one photograph.
+        const row =
+          !boat &&
+          !photo &&
+          !terrace &&
+          panelId === undefined &&
+          span >= 10.5 &&
+          span < 65 &&
+          h > 10.6 &&
+          h < 19 &&
+          (seed % 4 !== 0 || span > 24);
+        if (row) {
+          const count = Math.max(2, Math.round(span / (h < 11 ? 6.6 : 6)));
+          const pt = (j: number, y: number) => [
+            a + ((c - a) * j) / count,
             y,
-            b + u * (d - b) - ((c - a) * 0.025) / span,
+            b + ((d - b) * j) / count,
           ];
+          for (let j = 0; j < count; j++)
+            face(
+              18,
+              [pt(j, -0.1), pt(j + 1, -0.1), pt(j + 1, h), pt(j, h)],
+              j % 2 ? tint : "white",
+              1,
+              1,
+              undefined,
+              ((seed + j * 5) % 6) +
+                (h < 11 || Math.hypot(x, z) > 3200 ? 8 : 0),
+            );
+        } else
+          face(
+            frontageId !== undefined
+              ? 18
+              : extra !== undefined
+                ? 13
+                : panelId !== undefined
+                  ? 12
+                  : boat
+                    ? 0
+                    : photo
+                      ? 2 + (i % 2)
+                      : [1, 10, 11][style],
+            [
+              [a, -0.1, b],
+              [c, -0.1, d],
+              [c, h, d],
+              [a, h, b],
+            ],
+            boat ? "#e4ded0" : photo || panelId !== undefined ? "white" : tint,
+            photo ? 1 : Math.max(1, Math.round(span / 2.65)) / 2,
+            photo ? 1 : floors / 2,
+            undefined,
+            panelId ?? frontageId,
+          );
+        if (boat && span > 1) {
+          const windowPoint = (u: number, y: number, depth = 0.03) => [
+            a + u * (c - a) - ((d - b) * depth) / span,
+            y,
+            b + u * (d - b) + ((c - a) * depth) / span,
+          ];
+          for (const [lo, hi, depth] of [
+            [-0.1, 0.38, 0.14],
+            [1.73, 1.94, 0.11],
+          ]) {
+            face(
+              0,
+              [
+                windowPoint(0, lo, depth),
+                windowPoint(1, lo, depth),
+                windowPoint(1, hi, depth),
+                windowPoint(0, hi, depth),
+              ],
+              "#283438",
+            );
+            face(
+              0,
+              [
+                windowPoint(0, hi, depth),
+                windowPoint(1, hi, depth),
+                windowPoint(1, hi, 0),
+                windowPoint(0, hi, 0),
+              ],
+              "#525c5f",
+            );
+          }
           for (let j = 0; j < Math.floor(span / 1.6); j++) {
             const l = (j * 1.6 + 0.1) / span,
               r = l + 1.35 / span;
-            for (const sign of [-1, 1]) {
-              const pt = (t: number, y: number) => {
-                const p = windowPoint(t, y);
-                return [
-                  p[0] + (sign * (d - b) * 0.05) / span,
-                  y,
-                  p[2] - (sign * (c - a) * 0.05) / span,
-                ];
-              };
-              face(
-                0,
-                [pt(l, 0.65), pt(r, 0.65), pt(r, 1.67), pt(l, 1.67)],
-                j % 3 === 0 ? "#687e88" : "#3b505b",
-              );
-            }
+            face(
+              0,
+              [
+                windowPoint(l, 0.65),
+                windowPoint(r, 0.65),
+                windowPoint(r, 1.64),
+                windowPoint(l, 1.64),
+              ],
+              j % 3 === 0 ? "#687e88" : "#3b505b",
+            );
           }
         }
         if (span > 2 && h > 4) {
@@ -460,33 +591,41 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           );
           if (
             !photo &&
+            !row &&
             panelId === undefined &&
             frontageId === undefined &&
             span > 3
           ) {
             for (let s = 1.1; s < span - 0.7; s += 7) {
-              for (const side of [-0.045, 0.045]) {
-                const panel = (
-                  w: number,
-                  lo: number,
-                  hi: number,
-                  depth: number,
-                  col: string,
-                ) =>
-                  face(
-                    0,
-                    [
-                      point(s - w, lo, depth),
-                      point(s + w, lo, depth),
-                      point(s + w, hi, depth),
-                      point(s - w, hi, depth),
-                    ],
-                    col,
-                  );
-                panel(0.74, -0.1, 2.77, side, "#b3b0a7");
-                panel(0.62, -0.1, 2.63, side * 1.25, "#25323a");
-                panel(0.47, 0.85, 2.47, side * 1.5, "#536975");
-              }
+              const side = -0.05;
+              const panel = (
+                w: number,
+                lo: number,
+                hi: number,
+                depth: number,
+                col: string,
+              ) =>
+                face(
+                  0,
+                  [
+                    point(s - w, lo, depth),
+                    point(s + w, lo, depth),
+                    point(s + w, hi, depth),
+                    point(s - w, hi, depth),
+                  ],
+                  col,
+                );
+              panel(0.74, -0.1, 2.77, side, "#b3b0a7");
+              panel(
+                0.62,
+                -0.1,
+                2.63,
+                side * 1.25,
+                ["#223334", "#422120", "#192834", "#1f3932"][seed % 4],
+              );
+              panel(0.45, 1.15, 2.43, side * 1.5, "#536975");
+              panel(0.49, 1.98, 2.05, -0.09, "#ebe0cd");
+              panel(0.83, 0.02, 0.17, -0.18, "#88827b");
             }
           }
           detail = undefined;
@@ -558,7 +697,13 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       sloter = Math.hypot(x + 4944, z - 410) < 60;
     stripe(
       width / 2 +
-        (bridge || tunnel ? 0.5 : x === 2541.9 && z === -328.9 ? 3.9 : 2.1),
+        (bridge || tunnel
+          ? 0.5
+          : dock
+            ? 3.9
+            : Math.hypot(x, z) < 2800
+              ? 3.45
+              : 2.1),
       -0.05,
       "white",
       amstel ? 0 : -0.5,
@@ -1398,8 +1543,8 @@ export function cityView(
     scene.add(footprint);
     parked.push({ car, model, footprint });
   }
-  scene.fog = new T.FogExp2("#d4dfeb", 0.0039);
-  const sun = new T.DirectionalLight("#fff9ef", 3.35);
+  scene.fog = new T.FogExp2("#b9ccdb", 0.00325);
+  const sun = new T.DirectionalLight("#fff0d6", 3.95);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -1417,7 +1562,7 @@ export function cityView(
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = 0.045;
   sun.shadow.bias = -0.00015;
-  scene.add(sun, sun.target, new T.HemisphereLight("#f4fcff", "#d8d2c2", 2.45));
+  scene.add(sun, sun.target, new T.HemisphereLight("#e1efff", "#c1afa0", 1.78));
   const ground = streetSurface("grass");
   // Keep the UV range small. Snap by whole texture periods so the pattern
   // stays anchored in world coordinates even on mobile GPUs.
@@ -1555,6 +1700,192 @@ export function cityView(
     scene.add(mesh);
     return mesh;
   });
+  // Pool the closest surveyed cars. Their bodywork shares the same geometry
+  // as traffic. Never cull the solid cars nearest the driver by view angle.
+  const capacity = 64;
+  const curbCars = models.map((model) => {
+    const mesh = new T.InstancedMesh(model.far, model.material, capacity);
+    mesh.count = 0;
+    mesh.castShadow = true;
+    scene.add(mesh);
+    return mesh;
+  });
+  // A bevelled body, glazing and tyres share one draw call beyond the near pool.
+  const shell = new T.BufferGeometry(),
+    vertices: number[] = [],
+    colors: number[] = [];
+  const bands = [
+    [0.14, 0.81, 1.8, -1.8],
+    [0.31, 0.91, 1.93, -1.93],
+    [0.8, 0.91, 1.9, -1.9],
+    [0.94, 0.85, 1.06, -1.75],
+    [1.44, 0.71, 0.42, -1.48],
+    [1.49, 0.62, 0.34, -1.4],
+  ];
+  const rings = bands.map(([y, w, f, b]) => [
+    [w, y, f - 0.22],
+    [w - 0.2, y, f],
+    [-w + 0.2, y, f],
+    [-w, y, f - 0.22],
+    [-w, y, b + 0.22],
+    [-w + 0.2, y, b],
+    [w - 0.2, y, b],
+    [w, y, b + 0.22],
+  ]);
+  function quad(a: number[], b: number[], c: number[], d: number[], k: number) {
+    for (const p of [a, b, c, a, c, d]) {
+      vertices.push(...p);
+      colors.push(k, k, k);
+    }
+  }
+  for (let i = 1; i < rings.length; i++)
+    for (let j = 0; j < 8; j++) {
+      const n = (j + 1) % 8;
+      quad(
+        rings[i - 1][j],
+        rings[i - 1][n],
+        rings[i][n],
+        rings[i][j],
+        [0, 0.16, 0.9, 0.8, 0.14, 1][i],
+      );
+    }
+  const top = rings.at(-1)!;
+  for (let j = 1; j < 7; j += 2)
+    quad(top[0], top[j], top[j + 1], top[j + 2], 1);
+  for (const w of [-0.925, 0.925])
+    for (const z of [-1.23, 1.23]) {
+      const rim = (i: number) => [
+        w,
+        0.35 + 0.35 * Math.cos((i * Math.PI) / 4),
+        z + 0.35 * Math.sin((i * Math.PI) / 4),
+      ];
+      for (let i = 1; i < 7; i += 2)
+        quad(rim(0), rim(i), rim(i + 1), rim(i + 2), 0.045);
+    }
+  shell.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+  shell.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  shell.computeVertexNormals();
+  const distant = new T.InstancedMesh(shell, materials[0], capacity);
+  scene.add(distant);
+  const curbShadows = new T.InstancedMesh(
+    shade.geometry,
+    shade.material,
+    capacity,
+  );
+  scene.add(curbShadows);
+  const canopyShadows = new T.InstancedMesh(
+    new T.PlaneGeometry(1, 1),
+    materials[16],
+    90,
+  );
+  scene.add(canopyShadows);
+  const instance = new T.Object3D();
+  // Tiny front gardens and bicycles sit flush against nearby exterior walls.
+  // Only collect candidate walls while the camera collision cache is refreshed.
+  const gardens = new T.InstancedMesh(
+    new T.PlaneGeometry(3, 1.5),
+    new T.MeshLambertMaterial({
+      map: streetGarden(),
+      side: T.DoubleSide,
+      alphaTest: 0.42,
+    }),
+    80,
+  );
+  gardens.receiveShadow = true;
+  scene.add(gardens);
+  function dressWalls() {
+    gardens.count = 0;
+    for (const [a, b, dx, dz, h] of nearbyWalls) {
+      const length = Math.hypot(dx, dz);
+      if (
+        h < 4 ||
+        length < 4.2 ||
+        sites.some(([u, v]) => Math.hypot(a - u, b - v) < 58)
+      )
+        continue;
+      const seed = Math.abs(Math.round(a * 13 + b * 47));
+      if (seed % 4 === 0) continue;
+      for (let s = 2.65; s < length - 1.42; s += 13 + (seed % 12)) {
+        const x = a + (dx * s - dz * 0.32) / length,
+          z = b + (dz * s + dx * 0.32) / length;
+        if (Math.hypot(x - wallX, z - wallZ) > 31) continue;
+        const scale = 0.92 + 0.1 * Math.sin(s + a);
+        instance.rotation.set(0, Math.atan2(-dz, dx), 0);
+        instance.position.set(x, scale * 0.75 - 0.09, z);
+        instance.scale.set(seed % 2 ? scale : -scale, scale, 1);
+        instance.updateMatrix();
+        gardens.setMatrixAt(gardens.count++, instance.matrix);
+        if (gardens.count === 80) break;
+      }
+      if (gardens.count === 80) break;
+    }
+    gardens.instanceMatrix.needsUpdate = true;
+    gardens.computeBoundingSphere();
+  }
+  let curbX = Infinity,
+    curbZ = Infinity,
+    curbAngle = 0;
+  function updateCurbs(x: number, z: number, angle: number, focal: number) {
+    if (
+      treeX !== Infinity &&
+      Math.hypot(curbX - x, curbZ - z) < 3 &&
+      Math.abs(angle - curbAngle) < 0.22
+    )
+      return;
+    curbX = x;
+    curbZ = z;
+    curbAngle = angle;
+    const cars: [number, number, number, number][] = [];
+    for (const { data } of chunks.values())
+      for (const [u, v, a] of data.bays ?? []) {
+        const d = (x - u) ** 2 + (z - v) ** 2;
+        if (
+          d < 18 ** 2 ||
+          (d < 115 ** 2 &&
+            (u - x) * Math.sin(angle) + (v - z) * Math.cos(angle) > 0)
+        )
+          cars.push([d, u, v, a]);
+      }
+    cars.sort((a, b) => a[0] - b[0]);
+    curbShadows.count = 0;
+    distant.count = 0;
+    for (const mesh of curbCars) mesh.count = 0;
+    for (const [d, u, v, a] of cars.slice(0, capacity)) {
+      const i = Math.abs(Math.round(u * 71 + v * 47)) % models.length;
+      const close =
+        d < 10 ** 2 || (curbShadows.count < 9 && d < (focal * 0.04) ** 2);
+      const mesh = close ? curbCars[i] : distant;
+      if (!close)
+        distant.setColorAt(
+          distant.count,
+          new T.Color(
+            ["#535861", "#657789", "#41464d", "#324155", "#bbb9b3", "#84453c"][
+              i
+            ],
+          ),
+        );
+      instance.position.set(u, 0, v);
+      instance.scale.set(
+        close ? 0.84 : 1,
+        [1.02, 1.14, 0.96][i % 3],
+        close ? 0.92 : 1,
+      );
+      instance.rotation.set(0, a, 0, "YXZ");
+      instance.updateMatrix();
+      mesh.setMatrixAt(mesh.count++, instance.matrix);
+      instance.position.y = 0.008;
+      instance.scale.set(1, 1, 1);
+      instance.rotation.set(-Math.PI / 2, a, 0, "YXZ");
+      instance.updateMatrix();
+      curbShadows.setMatrixAt(curbShadows.count++, instance.matrix);
+    }
+    if (distant.instanceColor) distant.instanceColor.needsUpdate = true;
+    for (const mesh of [...curbCars, curbShadows, distant]) {
+      mesh.visible = mesh.count > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }
   let treeX = Infinity,
     treeZ = Infinity;
   function updateTrees(x: number, z: number) {
@@ -1570,6 +1901,17 @@ export function cityView(
       }
     }
     nearby.sort((a, b) => a[0] - b[0]);
+    canopyShadows.count = 0;
+    for (const [d, u, v, h] of nearby) {
+      if (d > 58 ** 2 || canopyShadows.count === 90) break;
+      instance.position.set(u - h * 0.28, -0.006, v + h * 0.19);
+      instance.rotation.set(-Math.PI / 2, u, 0, "YXZ");
+      instance.scale.set(6 + h * 0.35, 5 + h * 0.35, 1);
+      instance.updateMatrix();
+      canopyShadows.setMatrixAt(canopyShadows.count++, instance.matrix);
+    }
+    canopyShadows.instanceMatrix.needsUpdate = true;
+    canopyShadows.computeBoundingSphere();
     const m = new T.Matrix4(),
       scale = new T.Vector3(),
       tint = new T.Color();
@@ -1945,6 +2287,7 @@ export function cityView(
     slideAngle += (slipAngle - slideAngle) * (1 - Math.exp(-dt * 7));
     const a = car.rotation.y + slideAngle;
     const underground = y < -0.05;
+    updateCurbs(x, z, a, focal);
     updateTrees(x, z);
     // Keep a ground plane beneath the camera through tunnel approaches.
     grass.position.set(
@@ -1958,7 +2301,7 @@ export function cityView(
     shadow.rotation.set(-Math.PI / 2 - me.pitch, car.rotation.y, 0, "YXZ");
     if (sun.target.position.distanceTo(car.position) > 12) {
       sun.target.position.copy(car.position);
-      sun.position.set(x + 38, y + 82, z - 26);
+      sun.position.set(x + 58, y + 60, z - 41);
       renderer.shadowMap.needsUpdate = true;
     }
     const portrait = camera.aspect < 1;
@@ -1970,6 +2313,7 @@ export function cityView(
       for (const { data } of chunks.values())
         for (const [height, ...rings] of data.b)
           collectWalls(rings, height, x, z, nearbyWalls);
+      dressWalls();
     }
     let limit = clearance(
       nearbyWalls,

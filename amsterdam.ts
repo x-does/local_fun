@@ -34,11 +34,11 @@ document.body.innerHTML = `<canvas id="driveCity"></canvas>
 <p>Free roam: cones +10, wooden crates +25, barrels +50, cyclists +100. Objects return after 18 seconds. Chain drifts, fast runs and clean landings for up to 5× points. Avoid damage for three seconds after your last trick to bank them. Your score lasts for this room session.</p>
 <button id="sound"></button> <button id="recover">Recover on road or last gate</button>
 <button id="leaveRace">Withdraw from race</button> <a href="?classic">Classic modes ↗</a>
-<p>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · adapted under ODbL. Boundary: Kadaster / PDOK. Trees and rectified photos: <a href="https://data.overheid.nl/dataset/jtwywakh0dstkg">City of Amsterdam</a>. Adapted heights and roof forms: <a href="https://3dbag.nl">3DBAG</a> by TU Delft 3D geoinformation research group and 3DGI. Resampled aerial imagery: Beeldmateriaal Nederland / PDOK 2025 · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></section>
+<p>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · adapted under ODbL. Boundary: Kadaster / PDOK. Trees, <a href="https://api.data.amsterdam.nl/v1/parkeervakken/">parking bays</a> and rectified photos: <a href="https://data.overheid.nl/dataset/jtwywakh0dstkg">City of Amsterdam</a>. Adapted heights and roof forms: <a href="https://3dbag.nl">3DBAG</a> by TU Delft 3D geoinformation research group and 3DGI. Resampled aerial imagery: Beeldmateriaal Nederland / PDOK 2025 · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></section>
 <section id="roomInfo"><h2>Drive together</h2><p id="roster"></p><label>Driver <input maxlength="16" id="cityDriver"></label>
 <p>Share this private room link or scan to join.</p><canvas id="inviteQR"></canvas><input id="link" readonly aria-label="Invitation link"><button id="share">Copy link</button>
 <p><input id="joinCode" placeholder="Link or room code" aria-label="Room code"><button id="joinCity">Join</button></p><a href="?new">Create a new room</a></section>
-<section id="mapInfo"><div id="routeMode"><button id="fastTravel" aria-pressed="true">Fast travel</button><button id="driveThere" aria-pressed="false">Drive there</button><button id="clearRoute" hidden>Clear</button><small id="pinHint" hidden>Choose a race or tap the map to drop a pin</small></div><canvas id="big" width="1800" height="1200"></canvas><div id="routes"></div><p id="standings"></p></section></dialog>`;
+<section id="mapInfo"><div id="routeMode"><button id="fastTravel" aria-pressed="true">Fast travel</button><button id="driveThere" aria-pressed="false">Drive there</button><button id="clearRoute" hidden>Clear</button><small id="pinHint" hidden>Choose a race or tap the map to drop a pin</small></div><div id="atlas"><canvas id="big" width="1800" height="1200"></canvas><button id="zoomMap" aria-label="Zoom to driver">+</button></div><div id="routes"></div><p id="standings"></p></section></dialog>`;
 const el = (id: string) => document.getElementById(id)!;
 const input = (id: string) => el(id) as HTMLInputElement;
 const panel = el("panel") as HTMLDialogElement;
@@ -337,7 +337,11 @@ function open(id: string) {
   for (const section of panel.querySelectorAll("section"))
     section.hidden = section.id !== id;
   panel.showModal();
-  if (id === "mapInfo" && me) map(big, me);
+  if (id === "mapInfo" && me) {
+    if (!overview.src) overview.src = "amsterdam/relief.webp";
+    if (mapScale > 1) [mapX, mapZ] = me.p;
+    map(big, me);
+  }
 }
 el("friends").onclick = () => open("roomInfo");
 el("more").onclick = () => open("options");
@@ -395,10 +399,27 @@ const overview = new Image();
 overview.onload = () => {
   if (me && panel.open && !el("mapInfo").hidden) map(big, me);
 };
-overview.src = "amsterdam/overview.png";
+overview.onerror = () => {
+  overview.onerror = null;
+  overview.src = "amsterdam/overview.png";
+};
+let mapScale = 1,
+  mapX = 1100,
+  mapZ = 1600;
+el("zoomMap").onclick = () => {
+  if (!me) return;
+  mapScale = mapScale === 1 ? 4 : 1;
+  [mapX, mapZ] = mapScale === 1 ? [1100, 1600] : me.p;
+  el("zoomMap").textContent = mapScale === 1 ? "+" : "−";
+  el("zoomMap").setAttribute(
+    "aria-label",
+    mapScale === 1 ? "Zoom to driver" : "Show whole city",
+  );
+  map(big, me);
+};
 const mapPoint = ([x, z]: Point): Point => [
-  450 + (x - 1100) * 0.032,
-  300 + (z - 1600) * 0.032,
+  450 + (x - mapX) * 0.032 * mapScale,
+  300 + (z - mapZ) * 0.032 * mapScale,
 ];
 big.onclick = (e) => {
   const r = big.getBoundingClientRect();
@@ -417,7 +438,10 @@ big.onclick = (e) => {
   });
   if (index >= 0) buttons[index].click();
   else if (driveThere) {
-    routeTo([1100 + (u - 450) / 0.032, 1600 + (v - 300) / 0.032]);
+    routeTo([
+      mapX + (u - 450) / (0.032 * mapScale),
+      mapZ + (v - 300) / (0.032 * mapScale),
+    ]);
     panel.close();
   }
 };
@@ -497,7 +521,27 @@ function map(canvas: HTMLCanvasElement, driver: Car) {
   g.fillStyle = "#102234";
   g.fillRect(0, 0, canvas.width, canvas.height);
   if (full) {
-    if (overview.naturalWidth) g.drawImage(overview, 0, 0, 900, 600);
+    if (overview.naturalWidth) {
+      const [x, y] = mapPoint([1100, 1600]);
+      g.drawImage(
+        overview,
+        x - 450 * mapScale,
+        y - 300 * mapScale,
+        900 * mapScale,
+        600 * mapScale,
+      );
+    }
+    g.fillStyle = "#06172545";
+    g.fillRect(0, 0, 900, 600);
+    g.fillStyle = "#e3f6f7";
+    g.font = "600 19px system-ui";
+    g.textAlign = "left";
+    g.fillText(
+      mapScale === 1 ? "AMSTERDAM   /   2 km" : "AMSTERDAM   /   500 m",
+      20,
+      565,
+    );
+    g.fillRect(20, 576, 64, 3);
   } else {
     const near = ([x, z]: Point) =>
       Math.abs(x - driver.p[0]) < 260 && Math.abs(z - driver.p[1]) < 260;
@@ -544,8 +588,8 @@ function map(canvas: HTMLCanvasElement, driver: Car) {
     if (!course && (driver.n < 0 || state.event === i)) {
       g.beginPath();
       for (const p of e.path) g.lineTo(...project(p));
-      g.strokeStyle = state.event === i ? "#62f9ed" : "#ebad3d";
-      g.lineWidth = full ? 6 : 5;
+      g.strokeStyle = state.event === i ? "#62f9ed" : "#ffc558";
+      g.lineWidth = full ? 3 : 5;
       g.stroke();
     }
     const [x, y] = project(e.path[0]);
@@ -557,13 +601,17 @@ function map(canvas: HTMLCanvasElement, driver: Car) {
     g.textAlign = "center";
     g.font = "bold 22px system-ui";
     g.fillText(String(i + 1), x, y + 8);
-    if (full) {
+    if (full && x > 0 && x < 900 && y > 0 && y < 600) {
       g.font = "600 21px system-ui";
       g.lineWidth = 6;
       g.strokeStyle = "#102234";
       g.fillStyle = "white";
-      const tx = x + (i === 0 ? 78 : i === 1 ? -56 : 0);
-      const ty = y + (i === 0 || i === 1 ? 46 : -30);
+      const pad = g.measureText(e.name).width / 2 + 10;
+      const tx = Math.max(
+        pad,
+        Math.min(900 - pad, x + (i === 0 ? 78 : i === 1 ? -56 : 0)),
+      );
+      const ty = y + (y < 40 || (y < 480 && (i === 0 || i === 1)) ? 46 : -30);
       g.strokeText(e.name, tx, ty);
       g.fillText(e.name, tx, ty);
     }
