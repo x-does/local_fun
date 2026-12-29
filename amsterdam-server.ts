@@ -56,11 +56,15 @@ export class Driver {
   event = 0;
   buffer = 0;
   turn = 0;
+  previous?: Edge;
+  brakeHold = 0;
   constructor() {
     loadRoads();
     this.place(0);
   }
   place(index: number) {
+    this.previous = undefined;
+    this.brakeHold = 0;
     this.event = index;
     const [a, b] = routes[index].nodes;
     this.node = a;
@@ -80,40 +84,131 @@ export class Driver {
       h + ((elevations[this.edge.to] - h) * this.distance) / this.edge.length
     );
   }
-  get position(): Point {
+  get pitch() {
+    return Math.atan2(
+      elevations[this.edge.to] - elevations[this.node],
+      this.edge.length,
+    );
+  }
+  // Use the same exit to preview the bend and to commit at the junction.
+  choose(edge: Edge, from: number, nextNode?: number) {
+    const options = exits[edge.to];
+    if (nextNode !== undefined) return options.find((e) => e.to === nextNode);
+    const forward = options.filter((e) => e.to !== from);
+    const angle =
+      edge.angle +
+      (forward.length > 1 && this.buffer > 0 ? this.turn * 1.45 : 0);
+    return (forward.length ? forward : options).reduce<Edge | undefined>(
+      (best, e) =>
+        !best || Math.cos(e.angle - angle) > Math.cos(best.angle - angle)
+          ? e
+          : best,
+      undefined,
+    );
+  }
+  get pose() {
+    const left = this.edge.length - this.distance;
+    const before = left < this.distance;
+    const a = before ? this.edge : this.previous;
+    const b = before
+      ? this.choose(
+          this.edge,
+          this.node,
+          this.progress >= 0
+            ? routes[this.event].nodes[this.progress + 2]
+            : undefined,
+        )
+      : this.edge;
+    let angle = this.edge.angle;
     const [x, z] = points[this.node],
       s = Math.sin(this.edge.angle),
       c = Math.cos(this.edge.angle);
-    return [
-      x + s * this.distance + c * this.offset,
-      z + c * this.distance - s * this.offset,
+    let px = x + s * this.distance,
+      pz = z + c * this.distance;
+    if (a && b) {
+      const radius = Math.min(5, a.length / 2, b.length / 2, a.width, b.width),
+        d = before ? -left : this.distance;
+      if (Math.abs(d) < radius && Math.cos(a.angle - b.angle) > -0.92) {
+        const t = (radius + d) / (2 * radius),
+          k = radius * Math.min(t, 1 - t) ** 2;
+        px += k * (Math.sin(b.angle) - Math.sin(a.angle));
+        pz += k * (Math.cos(b.angle) - Math.cos(a.angle));
+        angle =
+          a.angle +
+          t *
+            Math.atan2(
+              Math.sin(b.angle - a.angle),
+              Math.cos(b.angle - a.angle),
+            );
+      }
+    }
+    const position: Point = [
+      px + Math.cos(angle) * this.offset,
+      pz - Math.sin(angle) * this.offset,
     ];
+    return { position, angle };
+  }
+  get position() {
+    return this.pose.position;
   }
   advance(dt: number) {
     const racing = this.progress >= 0,
       route = routes[this.event].nodes;
+    // A deliberate hold at rest turns around only where the reverse edge exists.
+    if (!racing && this.power < 0 && this.speed === 0) {
+      const prev = this.brakeHold;
+      this.brakeHold += dt;
+      if (prev < 0.65 && this.brakeHold >= 0.65) {
+        const reverse = exits[this.edge.to].find((e) => e.to === this.node);
+        if (reverse) {
+          this.node = this.edge.to;
+          this.edge = reverse;
+          this.distance = Math.max(0, reverse.length - this.distance - 0.001);
+          this.offset = -this.offset;
+          this.previous = undefined;
+          this.buffer = 0;
+        }
+      }
+    } else this.brakeHold = 0;
     this.speed = Math.max(
       0,
       Math.min(
-        38,
-        this.speed + dt * (this.power > 0 ? 9 : this.power < 0 ? -22 : -4),
+        racing ? 38 : 29,
+        this.speed +
+          dt *
+            (this.power > 0 ? (racing ? 9 : 6.5) : this.power < 0 ? -16 : -2.5),
       ),
     );
     this.offset = Math.min(
       Math.max(0, this.edge.width / 2 - 1),
       Math.max(
         Math.min(0, 1 - this.edge.width / 2),
-        this.offset + dt * this.steer * 4,
+        this.offset +
+          dt *
+            Math.min(this.speed * 0.55, 4) *
+            (this.steer || -this.offset * 0.48),
       ),
     );
     if (this.steer) {
-      this.buffer = 1;
+      this.buffer = 1.5;
       this.turn = this.steer;
     } else this.buffer -= dt;
+    if (!racing && this.speed > 6 && this.edge.length - this.distance < 35) {
+      const exit = this.choose(this.edge, this.node);
+      if (exit) {
+        const curve = 1 - Math.cos(exit.angle - this.edge.angle);
+        const limit = Math.sqrt(
+          36 / Math.max(0.02, curve) + 18 * (this.edge.length - this.distance),
+        );
+        if (this.speed > limit)
+          this.speed = Math.max(limit, this.speed - 19 * dt);
+      }
+    }
     this.distance += this.speed * dt;
     while (this.distance >= this.edge.length) {
       this.distance -= this.edge.length;
       const last = this.node;
+      this.previous = this.edge;
       this.node = this.edge.to;
       if (racing && this.node === route[this.progress + 1]) {
         this.progress++;
@@ -136,20 +231,20 @@ export class Driver {
         if (racing) this.progress = 0;
         return false;
       }
-      const forward = options.filter((e) => e.to !== last);
-      const turn = forward.length > 1 && this.buffer > 0 ? this.turn : 0;
-      const angle = this.edge.angle + turn * 1.45;
-      const best = (forward.length ? forward : options).reduce((a, b) =>
-        Math.cos(a.angle - angle) > Math.cos(b.angle - angle) ? a : b,
-      );
-      // Keep a registered run on its directed course; controls select turns in free roam.
-      const next =
-        (racing && options.find((e) => e.to === route[this.progress + 1])) ||
-        best;
+      const turn =
+        options.filter((e) => e.to !== last).length > 1 && this.buffer > 0;
+      const next = this.choose(
+        this.edge,
+        last,
+        racing ? route[this.progress + 1] : undefined,
+      )!;
       const bend = Math.atan2(
         Math.sin(next.angle - this.edge.angle),
         Math.cos(next.angle - this.edge.angle),
       );
+      this.offset =
+        Math.sign(this.offset) *
+        Math.min(Math.abs(this.offset), Math.max(0, next.width / 2 - 1));
       if (racing && Math.abs(bend) > 0.48) {
         const limit = 30 - Math.min(18, Math.abs(bend) * 9);
         const aligned = this.buffer > 0 && this.turn === Math.sign(bend);
@@ -241,15 +336,19 @@ setInterval(() => {
       time: room.start - now,
       results: [...room.results, ...room.retired],
       entrants: [...room.entrants],
-      cars: cars.map((d) => ({
-        id: d.id,
-        name: d.name,
-        p: d.position,
-        y: d.height,
-        a: d.edge.angle,
-        v: d.speed,
-        n: d.progress,
-      })),
+      cars: cars.map((d) => {
+        const pose = d.pose;
+        return {
+          id: d.id,
+          name: d.name,
+          p: pose.position,
+          y: d.height,
+          a: pose.angle,
+          pitch: d.pitch,
+          v: d.speed,
+          n: d.progress,
+        };
+      }),
     });
     for (const d of cars)
       if (d.ws?.readyState === 1 && d.ws.bufferedAmount < 65536)

@@ -9,6 +9,39 @@ import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import type { Tile } from "../amsterdam-scene.ts";
 
+test("street steering follows continuous bends and respects one-way traffic", () => {
+  const d = new Driver();
+  d.distance = 12;
+  const forward = d.edge;
+  d.steer = 1;
+  d.power = -1;
+  for (let i = 0; i < 32; i++) d.advance(1 / 30);
+  assert.equal(d.offset, 0);
+  assert.equal(d.edge, forward);
+  d.place(1);
+  d.distance = 12;
+  d.power = -1;
+  const origin = d.node,
+    start = d.position;
+  for (let i = 0; i < 75; i++) d.advance(1 / 30);
+  assert.equal(d.edge.to, origin);
+  assert.ok(
+    Math.hypot(start[0] - d.position[0], start[1] - d.position[1]) < 0.01,
+  );
+  d.place(0);
+  d.distance = d.edge.length - 0.1;
+  d.speed = 6;
+  const before = d.pose;
+  d.advance(1 / 30);
+  assert.ok(Math.abs(before.angle - d.pose.angle) < 0.15);
+  assert.ok(
+    Math.hypot(
+      before.position[0] - d.position[0],
+      before.position[1] - d.position[1],
+    ) < 0.3,
+  );
+});
+
 test(
   "room sockets restore the same entrant and allow a roaming third driver",
   { timeout: 8000 },

@@ -1,4 +1,11 @@
 import * as T from "three";
+import {
+  streetSurface,
+  frontage,
+  crown,
+  skyDome,
+  contactShadow,
+} from "./amsterdam-materials.ts";
 import { sportsCar } from "./sports-car.ts";
 export type Point = [number, number];
 export type Event = {
@@ -13,6 +20,7 @@ export type Car = {
   p: Point;
   y: number;
   a: number;
+  pitch: number;
   v: number;
   n: number;
 };
@@ -76,31 +84,6 @@ async function download(key: string, version: string) {
   return tile;
 }
 
-function facade() {
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 256;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#edd2be";
-  g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 32; i++) {
-    g.fillStyle = "#854a3638";
-    g.fillRect(0, i * 8, 256, 1);
-    for (let j = 0; j < 12; j++) g.fillRect(j * 24 + (i % 2) * 12, i * 8, 1, 8);
-  }
-  g.fillStyle = "#fff4dc";
-  g.fillRect(51, 30, 154, 183);
-  g.fillRect(42, 211, 172, 10);
-  const glass = g.createLinearGradient(0, 40, 0, 205);
-  glass.addColorStop(0, "#88afcd");
-  glass.addColorStop(1, "#243745");
-  g.fillStyle = glass;
-  for (const x of [60, 131]) {
-    g.fillRect(x, 39, 65, 41);
-    g.fillRect(x, 86, 65, 118);
-  }
-  return new T.CanvasTexture(c);
-}
 function district(tile: Tile, materials: T.Material[]) {
   const group = new T.Group();
   const batches = materials.map(() => ({
@@ -122,8 +105,11 @@ function district(tile: Tile, materials: T.Material[]) {
       c = new T.Color(color);
     pts.forEach((p, i) => {
       b.pos.push(...p);
-      b.colors.push(c.r, c.g, c.b);
-      b.uv.push(i === 1 || i === 2 ? u : 0, i > 1 ? v : 0);
+      const shade =
+        (which === 1 || which === 10 || which === 11) && i < 2 ? 0.53 : 1;
+      b.colors.push(c.r * shade, c.g * shade, c.b * shade);
+      if (which === 6) b.uv.push(p[0] / 12, p[2] / 12);
+      else b.uv.push(i === 1 || i === 2 ? u : 0, i > 1 ? v : 0);
     });
     for (const i of indices) b.indices.push(i + offset);
   }
@@ -147,18 +133,21 @@ function district(tile: Tile, materials: T.Material[]) {
       triangles.flat(),
     );
   }
-  for (const rings of tile.w) polygon(rings, -0.085, "#488da6", 6);
+  for (const rings of tile.w) polygon(rings, -0.085, "white", 6);
   for (const [h, ring, ...holes] of tile.b) {
     const [x, z] = ring[0],
       photo = Math.hypot(x - 4198, z + 1391) < 100;
-    const tint = ["#d58564", "#ffd9ab", "#9c6960", "#ddaa91", "#e5e0d9"][
+    const tint = ["#ffe8da", "#f5ede3", "#dadce2", "#f4dbca", "#ffffff"][
       Math.abs(Math.floor(x)) % 5
     ];
     for (const wall of [ring, ...holes])
       wall.forEach(([a, b], i) => {
         const [c, d] = wall[(i + 1) % wall.length];
+        const span = Math.hypot(c - a, d - b),
+          floors = Math.max(1, Math.round(h / 3.2));
+        const style = Math.abs(Math.floor(x + z)) % 3;
         face(
-          photo ? 2 + (i % 2) : 1,
+          photo ? 2 + (i % 2) : [1, 10, 11][style],
           [
             [a, -0.1, b],
             [c, -0.1, d],
@@ -166,11 +155,54 @@ function district(tile: Tile, materials: T.Material[]) {
             [a, h, b],
           ],
           photo ? "white" : tint,
-          photo ? 1 : Math.max(1, Math.round(Math.hypot(c - a, d - b) / 3)),
-          photo ? 1 : Math.max(1, Math.round(h / 3)),
+          photo ? 1 : Math.max(1, Math.round(span / 2.65)) / 2,
+          photo ? 1 : floors / 2,
         );
+        if (span > 2 && h > 4) {
+          const point = (s: number, y: number, depth: number) => [
+            a + ((c - a) * s + (d - b) * depth) / span,
+            y,
+            b + ((d - b) * s - (c - a) * depth) / span,
+          ];
+          face(
+            0,
+            [
+              point(0, h, 0.14),
+              point(span, h, 0.14),
+              point(span, h, -0.14),
+              point(0, h, -0.14),
+            ],
+            "#c4c6bf",
+          );
+          if (!photo && span > 3) {
+            for (let s = 1.1; s < span - 0.7; s += 7) {
+              for (const side of [-0.045, 0.045]) {
+                const panel = (
+                  w: number,
+                  lo: number,
+                  hi: number,
+                  depth: number,
+                  col: string,
+                ) =>
+                  face(
+                    0,
+                    [
+                      point(s - w, lo, depth),
+                      point(s + w, lo, depth),
+                      point(s + w, hi, depth),
+                      point(s - w, hi, depth),
+                    ],
+                    col,
+                  );
+                panel(0.74, -0.1, 2.77, side, "#b3b0a7");
+                panel(0.62, -0.1, 2.63, side * 1.25, "#25323a");
+                panel(0.47, 0.85, 2.47, side * 1.5, "#536975");
+              }
+            }
+          }
+        }
       });
-    polygon([ring, ...holes], h, "#6a5856");
+    polygon([ring, ...holes], h, "#55585a");
   }
   for (const [
     x,
@@ -199,28 +231,87 @@ function district(tile: Tile, materials: T.Material[]) {
       color: string,
       start: number,
       end: number,
+      material = 0,
     ) {
       face(
-        0,
+        material,
         [p(start, -w, y), p(start, w, y), p(end, w, y), p(end, -w, y)],
         color,
+        (2 * w) / 3.2,
+        (end - start) / 3.2,
       );
     }
     stripe(
-      width / 2 + 0.5,
+      width / 2 + (bridge || tunnel ? 0.5 : 2.1),
       -0.05,
-      bridge ? "#bdc9d1" : "#c6bdb2",
+      "white",
       -0.5,
       len + 0.5,
+      9,
     );
     stripe(
       width / 2,
       -0.025,
-      tunnel ? "#313744" : major ? "#535c65" : "#736e70",
-      -width * 0.36,
-      len + width * 0.36,
+      tunnel ? "#99a5bc" : "white",
+      -width * 0.52,
+      len + width * 0.52,
+      major || width > 5 || bridge || tunnel ? 7 : 8,
     );
-    if (bridge || tunnel || Math.min(y0, y1) < -0.1) {
+    if (len > 10)
+      for (const side of [-1, 1]) {
+        const w = (side * width) / 2;
+        face(
+          0,
+          [
+            p(3, w, -0.018),
+            p(3, w + side * 0.14, -0.018),
+            p(len - 3, w + side * 0.14, -0.018),
+            p(len - 3, w, -0.018),
+          ],
+          "#b6b7b3",
+        );
+        if (!bridge && !tunnel && len > 24 && y0 === 0 && y1 === 0) {
+          for (let l = 10; l < len - 6; l += 32) {
+            if (side < 0) continue;
+            const pos = w + 1.1;
+            for (const [low, high, r] of [
+              [0, 0.85, 0.115],
+              [0.85, 5.2, 0.06],
+              [5.2, 5.4, 0.33],
+            ]) {
+              for (let j = 0; j < 6; j++) {
+                const v = (n: number, h: number) =>
+                  p(
+                    l + Math.sin((n * Math.PI) / 3) * r,
+                    pos + Math.cos((n * Math.PI) / 3) * r,
+                    h,
+                  );
+                face(
+                  0,
+                  [v(j, low), v(j + 1, low), v(j + 1, high), v(j, high)],
+                  low === 5.2 ? "#b8c2c2" : "#414b53",
+                );
+              }
+            }
+          }
+        }
+      }
+    if (Math.max(y0, y1) > 0.05) {
+      for (const side of [-1, 1]) {
+        const w = side * (width / 2 + (bridge ? 0.5 : 2.1));
+        face(
+          0,
+          [
+            p(0, w, -0.05),
+            p(len, w, -0.05),
+            p(len, w, bridge ? -0.58 : -y1 - 0.14),
+            p(0, w, bridge ? -0.58 : -y0 - 0.14),
+          ],
+          "#777d80",
+        );
+      }
+    }
+    if (bridge || (tunnel && Math.max(y0, y1) < -3)) {
       for (const side of [-1, 1]) {
         const w = side * (width / 2 + 0.45);
         const top = bridge ? 0.8 : 5;
@@ -243,7 +334,7 @@ function district(tile: Tile, materials: T.Material[]) {
       if (tunnel && Math.max(y0, y1) < -5)
         stripe(width / 2 + 0.5, 5, "#404a56", 0, len);
     }
-    if (oneWay && len > 8) {
+    if (oneWay && len > 18 && major) {
       const m = len / 2;
       face(
         0,
@@ -265,22 +356,49 @@ function district(tile: Tile, materials: T.Material[]) {
       geo.setAttribute("color", new T.Float32BufferAttribute(b.colors, 3));
       geo.setAttribute("uv", new T.Float32BufferAttribute(b.uv, 2));
       geo.computeVertexNormals();
-      group.add(new T.Mesh(geo, materials[i]));
+      const mesh = new T.Mesh(geo, materials[i]);
+      mesh.castShadow = [1, 2, 3, 10, 11].includes(i);
+      mesh.receiveShadow = true;
+      group.add(mesh);
     }
-  if (tile.t.length) {
+  // The municipal panorama shows a line of trees and parking on the west curb
+  // here which the extract omits. Keep the additions local to this street.
+  const dock = tile.r.some(([x, z]) => x === 2541.9 && z === -328.9);
+  const treesAt = dock
+    ? [
+        ...tile.t,
+        ...([
+          [2540, -312],
+          [2543, -298],
+          [2552, -294],
+          [2546, -285],
+          [2537, -285],
+        ] as Point[]),
+      ]
+    : tile.t;
+  if (treesAt.length) {
     const m = new T.Matrix4();
     for (const [geo, y] of [
       [new T.CylinderGeometry(0.17, 0.24, 4, 6), 2],
-      [new T.IcosahedronGeometry(2.35, 1), 5],
+      [new T.PlaneGeometry(7.5, 7.5), 5.7],
+      [new T.PlaneGeometry(7.5, 7.5).rotateY(Math.PI / 2), 5.7],
     ] as const) {
       const trees = new T.InstancedMesh(
         geo,
         materials[y === 2 ? 4 : 5],
-        tile.t.length,
+        treesAt.length,
       );
-      tile.t.forEach(([x, z], i) =>
-        trees.setMatrixAt(i, m.makeTranslation(x, y, z)),
-      );
+      treesAt.forEach(([x, z], i) => {
+        const s = 1 + 0.48 * Math.abs(Math.sin(x + z));
+        trees.setMatrixAt(
+          i,
+          m
+            .makeRotationY(x)
+            .scale(new T.Vector3(s, s, s))
+            .setPosition(x, y * s, z),
+        );
+      });
+      trees.castShadow = true;
       group.add(trees);
     }
   }
@@ -295,26 +413,57 @@ export function cityView(
     camera = new T.PerspectiveCamera(64, 1, 0.15, 750),
     scene = new T.Scene();
   const resize = () => {
-    renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio));
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
   };
   resize();
   addEventListener("resize", resize);
-  scene.background = new T.Color("#bfe2f5");
-  scene.fog = new T.FogExp2("#c7e1ed", 0.0048);
-  const sun = new T.DirectionalLight("#fff0ce", 1.8);
-  sun.position.set(1, 2, 1);
-  scene.add(sun, new T.HemisphereLight("#e7f6ff", "#baa686", 2));
+  const sky = skyDome();
+  scene.add(sky);
+  for (const [i, d] of [10, 22, 28].entries()) {
+    const parked = sportsCar(["#d0d5d6", "#23354b", "#565a5c"][i]);
+    parked.scale.set(0.84, 1, 0.95);
+    parked.castShadow = true;
+    parked.rotation.y = 0.184;
+    parked.position.set(
+      2541.9 + 0.183 * d - 2.85,
+      0,
+      -328.9 + 0.983 * d + 0.53,
+    );
+    scene.add(parked);
+  }
+  scene.fog = new T.FogExp2("#d4dfeb", 0.0039);
+  const sun = new T.DirectionalLight("#fff1d9", 2.45);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1536, 1536);
+  Object.assign(sun.shadow.camera, {
+    left: -44,
+    right: 44,
+    top: 44,
+    bottom: -44,
+    near: 1,
+    far: 180,
+  });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = 0.045;
+  sun.shadow.bias = -0.00015;
+  scene.add(sun, sun.target, new T.HemisphereLight("#e1efff", "#c2b9ae", 1.75));
+  const ground = streetSurface("grass");
+  ground.repeat.set(8000, 8000);
   const grass = new T.Mesh(
     new T.PlaneGeometry(60000, 60000),
-    new T.MeshLambertMaterial({ color: "#86a16d" }),
+    new T.MeshLambertMaterial({ map: ground }),
   );
   grass.rotation.x = -Math.PI / 2;
   grass.position.y = -0.1;
+  grass.receiveShadow = true;
   scene.add(grass);
-  const materials = [null, facade(), null, null].map((map) => {
+  const materials = [null, frontage(0), null, null].map((map) => {
     if (map) {
       map.colorSpace = T.SRGBColorSpace;
       map.wrapS = map.wrapT = T.RepeatWrapping;
@@ -327,9 +476,31 @@ export function cityView(
   });
   materials.push(
     new T.MeshLambertMaterial({ color: "#634030" }),
-    new T.MeshLambertMaterial({ color: "#528449", flatShading: true }),
-    new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
+    new T.MeshLambertMaterial({
+      map: crown(),
+      alphaTest: 0.42,
+      side: T.DoubleSide,
+    }),
+    ...[
+      streetSurface("water"),
+      streetSurface("road"),
+      streetSurface("pavers"),
+      streetSurface("walk"),
+      frontage(1),
+      frontage(2),
+    ].map(
+      (map) =>
+        new T.MeshLambertMaterial({
+          map,
+          vertexColors: true,
+          side: T.DoubleSide,
+        }),
+    ),
   );
+  const cut = new T.Plane();
+  renderer.localClippingEnabled = true;
+  for (const i of [0, 1, 2, 3, 4, 5, 10, 11])
+    materials[i].clippingPlanes = [cut];
   const chunks = new Map<string, { group: T.Group; data: Tile }>(),
     pending = new Set<string>(),
     retry = new Map<string, number>();
@@ -363,6 +534,7 @@ export function cityView(
           }
           const group = district(data, materials);
           scene.add(group);
+          renderer.shadowMap.needsUpdate = true;
           chunks.set(key, { group, data });
           retry.delete(key);
         })
@@ -405,8 +577,18 @@ export function cityView(
     return ring;
   });
   let last = 0;
+  const shadow = new T.Mesh(
+    new T.PlaneGeometry(3.2, 5.9),
+    new T.MeshBasicMaterial({
+      map: contactShadow(),
+      transparent: true,
+      opacity: 0.79,
+      depthWrite: false,
+    }),
+  );
+  scene.add(shadow);
   function draw(all: Car[], me: Car, dt: number, event: number) {
-    const f = 1 - Math.exp(-dt * 17);
+    const f = 1 - Math.exp(-dt * 13);
     for (const [id, car] of cars)
       if (!all.some((c) => c.id === id)) {
         scene.remove(car);
@@ -417,13 +599,15 @@ export function cityView(
     for (const c of all) {
       let car = cars.get(c.id);
       if (!car) {
-        car = sportsCar(c.id === me.id ? "#ef5137" : "#268cdc");
+        car = sportsCar(c.id === me.id ? "#b62427" : "#268cdc");
+        car.rotation.order = "YXZ";
         cars.set(c.id, car);
         scene.add(car);
       }
       look.set(c.p[0], c.y + 0.02, c.p[1]);
       const jump = car.position.distanceTo(look) > 30;
       car.position.lerp(look, jump ? 1 : f);
+      car.rotation.x += (-c.pitch - car.rotation.x) * (jump ? 1 : f);
       car.rotation.y +=
         Math.atan2(
           Math.sin(c.a - car.rotation.y),
@@ -436,15 +620,39 @@ export function cityView(
     const car = cars.get(me.id)!,
       { x, y, z } = car.position,
       a = car.rotation.y;
-    grass.visible = materials[6].visible = y >= -0.05;
+    const underground = y < -0.05;
+    // Keep a ground plane beneath the camera through tunnel approaches.
+    grass.position.y = underground ? y - 1.6 : -0.1;
+    materials[6].visible = !underground;
+    shadow.position.set(x, y - 0.025, z);
+    shadow.rotation.set(-Math.PI / 2 + car.rotation.x, a, 0, "YXZ");
+    if (sun.target.position.distanceTo(car.position) > 12) {
+      sun.target.position.copy(car.position);
+      sun.position.set(x + 38, y + 82, z - 26);
+      renderer.shadowMap.needsUpdate = true;
+    }
+    const portrait = camera.aspect < 1;
+    const back = (portrait ? 9.6 : 7) + me.v * 0.045;
+    // Clip walls behind the rear bumper while keeping the road under the camera.
+    cut.normal.set(Math.sin(a), 0, Math.cos(a));
+    cut.constant = 3.4 - cut.normal.dot(car.position);
+    const rise = underground ? 2.7 : portrait ? 3.7 : 3.2;
     camera.position.set(
-      x - 7 * Math.sin(a),
-      y + (y < 0 ? 3 : 4.1),
-      z - 7 * Math.cos(a),
+      x - back * Math.sin(a),
+      y + rise + back * car.rotation.x,
+      z - back * Math.cos(a),
     );
-    camera.lookAt(x + 5 * Math.sin(a), y + 1.1, z + 5 * Math.cos(a));
+    camera.lookAt(
+      x + 6 * Math.sin(a),
+      y + (portrait ? 1.45 : 1.55) - 6 * car.rotation.x,
+      z + 6 * Math.cos(a),
+    );
+    sky.position.copy(camera.position);
     gates.forEach((gate, i) => {
-      gate.visible = me.n < 0 || i === event;
+      gate.visible =
+        me.n >= 0
+          ? i === event
+          : Math.hypot(x - events[i].path[0][0], z - events[i].path[0][1]) > 16;
       const index =
         me.n >= 0 && i === event
           ? Math.min(me.n + 3, events[i].path.length - 1)

@@ -13,17 +13,17 @@ document.body.className = "city";
 document.body.innerHTML = `<canvas id="driveCity"></canvas>
 <div id="dash"><strong>AMSTERDAM</strong><span id="citySpeed">Loading streets…</span></div>
 <nav><button id="friends">Room</button><button id="more" aria-label="More options">•••</button></nav>
-<button id="mini" aria-label="Open city map"><canvas width="300" height="300"></canvas><span>MAP</span></button>
+<button id="mini" aria-label="Open city map"><canvas width="360" height="360"></canvas><span>N</span></button>
 <div id="status" role="status"></div><button id="enterRace" hidden></button>
 <div id="controls"><div><button data-key="ArrowLeft" aria-label="Left">◀</button><button data-key="ArrowRight" aria-label="Right">▶</button></div><div><button data-key="ArrowDown">Brake</button><button data-key="ArrowUp">Drive</button></div></div>
 <dialog id="panel"><button id="closePanel" aria-label="Close">×</button><section id="options"><h2>Amsterdam</h2>
-<p>Hold ↑ or W to drive, ↓ or S to brake. Steer with ← → or A D to choose a turn before a junction. Race guidance follows the course. Press M for the map.</p>
+<p>Hold ↑ or W to drive, ↓ or S to brake. Hold Brake at rest to turn around on two-way streets. Steer with ← → or A D to choose a turn before a junction. Race guidance follows the course. Press M for the map.</p>
 <button id="leaveRace">Withdraw from race</button> <a href="?classic">Classic modes ↗</a>
 <p>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · adapted under ODbL. Boundary: Kadaster / PDOK. Cropped and rectified facade photos: <a href="https://data.overheid.nl/dataset/jtwywakh0dstkg">City of Amsterdam</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></section>
 <section id="roomInfo"><h2>Drive together</h2><p id="roster"></p><label>Driver <input maxlength="16" id="cityDriver"></label>
 <p>Share this private room link or scan to join.</p><canvas id="inviteQR"></canvas><input id="link" readonly aria-label="Invitation link"><button id="share">Copy link</button>
 <p><input id="joinCode" placeholder="Link or room code" aria-label="Room code"><button id="joinCity">Join</button></p><a href="?new">Create a new room</a></section>
-<section id="mapInfo"><h2>Race locations</h2><canvas id="big" width="900" height="600"></canvas><div id="routes"></div><p id="standings"></p></section></dialog>`;
+<section id="mapInfo"><h2>Race locations</h2><canvas id="big" width="1800" height="1200"></canvas><div id="routes"></div><p id="standings"></p></section></dialog>`;
 const el = (id: string) => document.getElementById(id)!;
 const input = (id: string) => el(id) as HTMLInputElement;
 const panel = el("panel") as HTMLDialogElement;
@@ -127,6 +127,7 @@ function open(id: string) {
   for (const section of panel.querySelectorAll("section"))
     section.hidden = section.id !== id;
   panel.showModal();
+  if (id === "mapInfo" && me) map(big, me);
 }
 el("friends").onclick = () => open("roomInfo");
 el("more").onclick = () => open("options");
@@ -171,6 +172,10 @@ const buttons = events.map((event, i) => {
   return b;
 });
 const overview = new Image();
+overview.onload = () => {
+  if (me && panel.open && !el("mapInfo").hidden) map(big, me);
+};
+overview.src = "amsterdam/overview.png";
 const mapPoint = ([x, z]: Point): Point => [
   450 + (x - 1100) * 0.032,
   300 + (z - 1600) * 0.032,
@@ -219,15 +224,41 @@ function map(canvas: HTMLCanvasElement, driver: Car) {
   const project = (p: Point): Point =>
     full
       ? mapPoint(p)
-      : [150 + (p[0] - driver.p[0]) * 0.65, 150 + (p[1] - driver.p[1]) * 0.65];
+      : [180 + (p[0] - driver.p[0]) * 1.24, 180 + (p[1] - driver.p[1]) * 1.24];
+  if (full) g.setTransform(2, 0, 0, 2, 0, 0);
   g.fillStyle = "#102234";
   g.fillRect(0, 0, canvas.width, canvas.height);
   if (full) {
-    if (!overview.src) overview.src = "amsterdam/overview.png";
     if (overview.naturalWidth) g.drawImage(overview, 0, 0, 900, 600);
   } else {
-    g.strokeStyle = "#76879a";
-    g.lineWidth = 4;
+    const near = ([x, z]: Point) =>
+      Math.abs(x - driver.p[0]) < 260 && Math.abs(z - driver.p[1]) < 260;
+    const shape = (rings: Point[][]) => {
+      g.beginPath();
+      for (const ring of rings) {
+        if (ring.length < 3) continue;
+        g.moveTo(...project(ring[0]));
+        for (const p of ring) g.lineTo(...project(p));
+        g.closePath();
+      }
+      g.fill("evenodd");
+    };
+    for (const [key, { data }] of view.chunks) {
+      const [i, j] = key.split("_").map(Number);
+      if (
+        Math.abs(i * 512 + 256 - driver.p[0]) > 460 ||
+        Math.abs(j * 512 + 256 - driver.p[1]) > 460
+      )
+        continue;
+      g.fillStyle = "#175170";
+      for (const rings of data.w) shape(rings);
+      g.fillStyle = "#30435a";
+      for (const [, ring, ...holes] of data.b)
+        if (near(ring[0])) shape([ring, ...holes]);
+    }
+    g.strokeStyle = "#8c9fb2";
+    g.lineCap = "round";
+    g.lineWidth = 5;
     g.beginPath();
     for (const { data } of view.chunks.values())
       for (const [x, z, X, Z] of data.r) {
@@ -250,23 +281,38 @@ function map(canvas: HTMLCanvasElement, driver: Car) {
     const [x, y] = project(e.path[0]);
     g.fillStyle = "#ffcb59";
     g.beginPath();
-    g.arc(x, y, full ? 20 : 14, 0, 7);
+    g.arc(x, y, full ? 20 : 18, 0, 7);
     g.fill();
     g.fillStyle = "#152331";
     g.textAlign = "center";
     g.font = "bold 22px system-ui";
     g.fillText(String(i + 1), x, y + 8);
+    if (full) {
+      g.font = "600 21px system-ui";
+      g.lineWidth = 6;
+      g.strokeStyle = "#102234";
+      g.fillStyle = "white";
+      const ty = y + (i === 0 ? 43 : -30);
+      g.strokeText(e.name, x, ty);
+      g.fillText(e.name, x, ty);
+    }
   });
   for (const car of state.cars) {
     const [x, y] = project(car.p);
     g.save();
     g.translate(x, y);
+    if (full) g.scale(0.6, 0.6);
     g.rotate(-car.a);
     g.fillStyle = car.id === id ? "#5effed" : "white";
+    g.strokeStyle = "#112437";
+    g.lineWidth = 5;
     g.beginPath();
-    g.moveTo(0, 14);
-    g.lineTo(10, -10);
-    g.lineTo(-10, -10);
+    g.moveTo(0, 22);
+    g.lineTo(15, -14);
+    g.lineTo(0, -8);
+    g.lineTo(-15, -14);
+    g.closePath();
+    g.stroke();
     g.fill();
     g.restore();
   }

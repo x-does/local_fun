@@ -83,6 +83,14 @@ try {
   await guest.waitForSelector('#roster:has-text("·")');
   await guest.tap("#closePanel");
   await host.tap("#mini");
+  assert.ok(
+    await host
+      .locator("#big")
+      .evaluate(
+        (node: HTMLCanvasElement) =>
+          node.getContext("2d")!.getImageData(0, 0, 1, 1).data[3] === 255,
+      ),
+  );
   await host.tap("#routes button:last-child");
   await host.waitForSelector('#enterRace:has-text("Weesp")');
   await host.tap("#enterRace");

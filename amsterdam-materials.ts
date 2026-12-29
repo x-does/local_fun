@@ -1,0 +1,170 @@
+import * as T from "three";
+
+// Reuse a small set of deterministic, mipmapped surfaces across all districts.
+function paint(
+  size: number,
+  draw: (g: CanvasRenderingContext2D, r: () => number) => void,
+) {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  let seed = 1021;
+  draw(
+    c.getContext("2d")!,
+    () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296,
+  );
+  const map = new T.CanvasTexture(c);
+  map.colorSpace = T.SRGBColorSpace;
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.anisotropy = 4;
+  return map;
+}
+
+export function streetSurface(
+  kind: "road" | "pavers" | "walk" | "water" | "grass",
+) {
+  return paint(512, (g, r) => {
+    g.fillStyle = {
+      road: "#525860",
+      walk: "#797675",
+      pavers: "#615b58",
+      grass: "#687855",
+      water: "#396779",
+    }[kind];
+    g.fillRect(0, 0, 512, 512);
+    if (kind === "pavers" || kind === "walk") {
+      const brick = kind === "pavers",
+        w = brick ? 32 : 64,
+        h = brick ? 16 : 64;
+      for (let y = 0; y < 512; y += h)
+        for (let x = -w; x < 512; x += w) {
+          const k = (brick ? 117 : 161) + Math.floor(r() * 22);
+          g.fillStyle = `rgb(${k + 5},${k},${k - 5})`;
+          g.fillRect(x + (((y / h) % 2) * w) / 2, y, w - 1, h - 1);
+          g.fillStyle = "#fffbec40";
+          g.fillRect(x + (((y / h) % 2) * w) / 2, y, w - 1, 1);
+        }
+    }
+    for (let i = 0; i < 85000; i++) {
+      g.fillStyle = r() < 0.5 ? "#18212c42" : "#fff4dc32";
+      g.fillRect(
+        r() * 512,
+        r() * 512,
+        kind === "water" ? r() * 25 : 1 + r() * 2,
+        kind === "grass" ? 4 : 1,
+      );
+    }
+  });
+}
+
+export function frontage(style: number) {
+  return paint(1024, (g, r) => {
+    g.fillStyle = "#9e8d80";
+    g.fillRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 96; i++)
+      for (let j = -1; j < 24; j++) {
+        const l = 27 + Math.floor(r() * 12) + style * 5;
+        g.fillStyle = `hsl(${16 + r() * 10} ${style === 1 ? 10 : 29}% ${l}%)`;
+        g.fillRect(((j + (i % 2) / 2) * 1024) / 24, (i * 1024) / 96, 41.8, 9.9);
+      }
+    for (let level = 0; level < 2; level++)
+      for (let bay = 0; bay < 2; bay++) {
+        const w = [368, 282, 408][style],
+          x = bay * 512 + (512 - w) / 2,
+          y = level * 512 + 76;
+        const trim = style === 2 ? "#393e42" : "#e4e6df";
+        g.fillStyle = "#302727";
+        g.fillRect(x - 9, y - 9, w + 18, 337);
+        g.fillStyle = trim;
+        g.fillRect(x, y, w, 320);
+        const glass = g.createLinearGradient(0, y, 0, y + 320);
+        glass.addColorStop(0, "#2c4151");
+        glass.addColorStop(0.38, level ? "#708d9d" : "#9ebacc");
+        glass.addColorStop(1, "#24323a");
+        g.fillStyle = glass;
+        g.fillRect(x + 12, y + 12, w - 24, 296);
+        g.fillStyle = "#19253280";
+        for (let j = 12; j < w - 20; j += 19)
+          g.fillRect(x + j, y + 155 + Math.sin(j * 0.02) * 30, 19, 120);
+        if (r() > 0.3) {
+          g.fillStyle = "#e2dace85";
+          g.fillRect(x + 12, y + 12, w - 24, r() * 160 + 22);
+        }
+        for (let j = 0; j < 20; j++) {
+          g.fillStyle = "#d9ecf410";
+          g.fillRect(x + 12 + r() * (w - 48), y + 12, 8, 296);
+        }
+        g.fillStyle = trim;
+        g.fillRect(x + w * 0.33, y, 10, 320);
+        if (style !== 0) g.fillRect(x, y + 94, w, 10);
+        g.fillStyle = "#1e191c80";
+        g.fillRect(x - 12, y + 329, w + 24, 14);
+        g.fillStyle = "#ccc9bf";
+        g.fillRect(x - 12, y + 320, w + 24, 9);
+      }
+  });
+}
+
+export function crown() {
+  return paint(512, (g, r) => {
+    g.lineCap = "round";
+    for (let i = 0; i < 34; i++) {
+      const a = i * 2.4,
+        radius = 65 + Math.sqrt(r()) * 132;
+      const x = 256 + Math.cos(a) * radius,
+        y = 252 + Math.sin(a) * radius * 0.85;
+      g.strokeStyle = "#51493b";
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(256, 470);
+      g.quadraticCurveTo(256, 320, x, y);
+      g.stroke();
+      for (let j = 0; j < 850; j++) {
+        const angle = r() * 6.28,
+          d = Math.sqrt(r()) * 60,
+          dy = Math.sin(angle) * d;
+        g.fillStyle = `hsl(${77 + Math.floor(r() * 38)} 32% ${Math.floor(19 + r() * 21 - dy * 0.2 + (300 - y) * 0.04)}%)`;
+        g.beginPath();
+        g.ellipse(
+          x + Math.cos(angle) * d,
+          y + dy,
+          2 + r() * 6,
+          2 + r() * 4,
+          angle,
+          0,
+          6.29,
+        );
+        g.fill();
+      }
+    }
+  });
+}
+
+export function skyDome() {
+  const map = new T.TextureLoader().load(
+    new URL("./assets/clouds.webp", import.meta.url).href,
+  );
+  map.colorSpace = T.SRGBColorSpace;
+  map.wrapS = T.MirroredRepeatWrapping;
+  const geo = new T.SphereGeometry(620, 64, 32),
+    uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++)
+    uv.setXY(i, 2 * uv.getX(i), 0.18 + (uv.getY(i) - 0.5) * 3);
+  return new T.Mesh(
+    geo,
+    new T.MeshBasicMaterial({
+      map,
+      side: T.BackSide,
+      fog: false,
+      depthWrite: false,
+      color: "#d5ebff",
+    }),
+  );
+}
+
+export function contactShadow() {
+  return paint(128, (g) => {
+    g.filter = "blur(8px)";
+    g.fillStyle = "#0c1521";
+    g.fillRect(18, 16, 92, 96);
+  });
+}

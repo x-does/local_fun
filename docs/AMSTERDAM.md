@@ -2,7 +2,9 @@
 
 Open `/games/kart/` to drive. Each fresh launch creates a private room; **Room** shares a URL and QR code or accepts another driver's code. Reloading the room URL in the same tab reclaims that driver for 20 seconds. On LAN, open the host's reachable address before sharing. All peers use the same server. **••• → Classic modes** or `?classic` opens the original menus; classic invite hashes still work.
 
-Use the arrow keys, WASD or the two pairs of touch buttons. Steering adjusts lateral position and queues a turn for a second. Streets follow directed road segments; on a sprint the course guides junctions and sharp bends penalize excess speed and missing steering input. Cars are non-colliding. Tap the map or press M to choose a start, or drive within 45 m. Joining opens a 12-second countdown for other drivers. Finishers immediately resume free driving. Open the map for results or use the options menu to withdraw.
+Use the arrow keys, WASD or the two pairs of touch buttons. Steering adjusts lateral position while moving and queues a turn for 1.5 seconds. Hold Brake for 0.65 seconds at rest in free roam to turn around on two-way streets. Free driving slows into bends. The server rounds junctions while scoring progress against directed road segments. On a sprint the course guides junctions and sharp bends penalize excess speed and missing steering input. Cars are non-colliding. Tap the map or press M to choose a start, or drive within 45 m. Joining opens a 12-second countdown for other drivers. Finishers immediately resume free driving. Open the map for results or use the options menu to withdraw.
+
+The [June 2025 municipal panorama at the Eastern Docklands start](https://api.data.amsterdam.nl/panorama/panoramas/recording_2025-06-16_10-53-53_02169/) informed the brick paving, glazing, tree and parked car placement. These features are illustrative. No pixels from that reference are bundled. The renderer reuses the coastal sky, creates tiled materials locally and caches a directional shadow map around the car.
 
 ## Data build
 
