@@ -292,9 +292,10 @@ function map(canvas: HTMLCanvasElement, driver: Car) {
       g.lineWidth = 6;
       g.strokeStyle = "#102234";
       g.fillStyle = "white";
-      const ty = y + (i === 0 ? 43 : -30);
-      g.strokeText(e.name, x, ty);
-      g.fillText(e.name, x, ty);
+      const tx = x + (i === 0 ? 78 : i === 1 ? -56 : 0);
+      const ty = y + (i === 0 || i === 1 ? 46 : -30);
+      g.strokeText(e.name, tx, ty);
+      g.fillText(e.name, tx, ty);
     }
   });
   for (const car of state.cars) {
