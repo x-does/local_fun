@@ -97,56 +97,199 @@ export function streetSurface(
 
 export function frontage(style: number) {
   return paint(1024, (g, r) => {
-    g.fillStyle = "#9e8d80";
-    g.fillRect(0, 0, 1024, 1024);
-    for (let i = 0; i < 96; i++)
-      for (let j = -1; j < 24; j++) {
-        const l = 27 + Math.floor(r() * 12) + style * 5;
-        g.fillStyle = `hsl(${16 + r() * 10} ${style === 1 ? 10 : 29}% ${l}%)`;
-        g.fillRect(((j + (i % 2) / 2) * 1024) / 24, (i * 1024) / 96, 41.8, 9.9);
+    // Four bays by four storeys in the original 1024² texture. Continuous
+    // brick courses and whole-bay UV offsets avoid seams between addresses.
+    const rect = (
+      color: string | CanvasGradient,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+    ) => {
+      g.fillStyle = color;
+      g.fillRect(x, y, w, h);
+    };
+    rect(["#94776b", "#a89d90", "#b9967e"][style], 0, 0, 1024, 1024);
+    for (let i = 0; i < 160; i++)
+      for (let j = -1; j < 48; j++) {
+        const l = [32, 44, 40][style] + r() * 9;
+        rect(
+          `hsl(${12 + r() * 16} ${[34, 12, 30][style]}% ${l}%)`,
+          ((j + (i % 2) / 2) * 1024) / 48,
+          i * 6.4,
+          20.5,
+          5.75,
+        );
       }
-    for (let level = 0; level < 2; level++)
-      for (let bay = 0; bay < 2; bay++) {
-        const w = [260, 282, 382][style],
-          x = bay * 512 + (512 - w) / 2,
-          y = level * 512 + 76;
-        const trim = style === 2 ? "#42454a" : "#f6efe0";
-        g.fillStyle = "#302727";
-        g.fillRect(x - 9, y - 9, w + 18, 337);
-        g.fillStyle = trim;
-        g.fillRect(x, y, w, 320);
-        const glass = g.createLinearGradient(0, y, 0, y + 320);
-        glass.addColorStop(0, "#2c4151");
-        glass.addColorStop(0.38, level ? "#708d9d" : "#9ebacc");
-        glass.addColorStop(1, "#24323a");
-        g.fillStyle = glass;
-        g.fillRect(x + 12, y + 12, w - 24, 296);
-        g.fillStyle = "#19253280";
-        for (let j = 12; j < w - 20; j += 19)
-          g.fillRect(x + j, y + 155 + Math.sin(j * 0.02) * 30, 19, 120);
-        if (r() > 0.3) {
-          g.fillStyle = "#e2dace85";
-          g.fillRect(x + 12, y + 12, w - 24, r() * 160 + 22);
+    for (let level = 0; level < 4; level++)
+      for (let bay = 0; bay < 4; bay++) {
+        g.save();
+        g.translate(bay * 256, level * 256);
+        const w = [136, 148, 194][style],
+          x = (256 - w) / 2,
+          y = 39,
+          h = 158;
+        const trim = ["#eee8d8", "#dfd8c6", "#35393b"][style];
+        const shadow = g.createLinearGradient(0, y + h + 6, 0, y + h + 29);
+        shadow.addColorStop(0, "#1c110b77");
+        shadow.addColorStop(1, "#21130b00");
+        if (style !== 2)
+          for (let k = -6; k <= 6; k++)
+            rect(k % 2 ? "#845948" : "#93624b", 122 + k * 12, y - 19, 11, 16);
+        else rect("#8c7564", 0, 219, 256, 7);
+        rect("#352b26", x - 6, y - 5, w + 12, h + 10);
+        rect("#191c21", x - 3, y - 2, w + 6, h + 5);
+        rect(trim, x, y, w, h);
+        const glass = g.createLinearGradient(0, y, 0, y + h);
+        const warm = r() < 0.13;
+        glass.addColorStop(0, "#243444");
+        glass.addColorStop(
+          0.28,
+          warm
+            ? "#bfa37e"
+            : ["#728893", "#607581", "#86989c", "#526473"][Math.floor(r() * 4)],
+        );
+        glass.addColorStop(1, warm ? "#655043" : "#24303a");
+        rect(glass, x + 6, y + 6, w - 12, h - 12);
+        const skyline = y + 58 + r() * 48;
+        for (let j = x + 6; j < x + w - 6; j += 18) {
+          const top = skyline + r() * 19;
+          rect(
+            "#11202a66",
+            j,
+            top,
+            Math.min(18, x + w - 6 - j),
+            y + h - 6 - top,
+          );
         }
-        for (let j = 0; j < 20; j++) {
-          g.fillStyle = "#d9ecf410";
-          g.fillRect(x + 12 + r() * (w - 48), y + 12, 8, 296);
+        if (r() < 0.48) {
+          const drop = 12 + r() * 88;
+          rect("#d9ceafab", x + 6, y + 6, w - 12, drop);
+          for (let l = 8; l < drop; l += 5)
+            rect("#33332a44", x + 6, y + l, w - 12, 1);
+        } else if (r() < 0.72) {
+          for (const edge of [x + 6, x + w - 27])
+            for (let j = 0; j < 21; j += 3)
+              rect(
+                j % 2 ? "#e7decb65" : "#c6c3b548",
+                edge + j,
+                y + 6,
+                3,
+                h - 12,
+              );
         }
-        g.fillStyle = trim;
-        g.fillRect(x + w * 0.5 - 5, y, 10, 320);
-        g.fillRect(x, y + 94, w, 10);
+        rect("#151a2355", x + 6, y + 6, w - 12, 7);
+        rect("#1a1f2538", x + 6, y + 13, 5, h - 19);
+        rect(trim, x, y + 43, w, 5);
         if (style === 0) {
-          g.fillRect(x, y + 212, w, 5);
-          g.fillStyle = "#ddc5a5";
-          g.fillRect(x - 18, y - 28, w + 36, 16);
-          g.fillStyle = "#43312e";
-          g.fillRect(x - 18, y - 12, w + 36, 5);
-        }
-        g.fillStyle = "#1e191c80";
-        g.fillRect(x - 12, y + 329, w + 24, 14);
-        g.fillStyle = "#ccc9bf";
-        g.fillRect(x - 12, y + 320, w + 24, 9);
+          rect(trim, x, y + 102, w, 4);
+          rect(trim, 126, y, 4, h);
+        } else if (style === 2) {
+          for (const dx of [-35, 35]) rect(trim, 125 + dx, y, 6, h);
+        } else rect(trim, 125, y + 44, 6, h - 44);
+        rect(shadow, x - 9, y + h + 6, w + 18, 23);
+        rect("#74665a", x - 8, y + h + 5, w + 16, 4);
+        rect("#c9c4b8", x - 9, y + h, w + 18, 6);
+        rect("#ebe8da", x - 9, y + h, w + 18, 2);
+        g.restore();
       }
+  });
+}
+
+// Reuse a single atlas for entrances, service buildings and narrow brick piers.
+export function entrances() {
+  return paint(512, (g, r) => {
+    g.fillStyle = "white";
+    g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 4; i++) {
+      g.save();
+      g.translate(i * 128 + 4, 8);
+      const rect = (
+        x: number,
+        y: number,
+        w: number,
+        h: number,
+        c: string | CanvasGradient,
+      ) => {
+        g.fillStyle = c;
+        g.fillRect(x, y, w, h);
+      };
+      const paint = ["#204239", "#612f27", "#243440", "#3f474a"][i];
+      const trim = i === 3 ? "#424949" : "#ddd6c3";
+      rect(0, 0, 120, 240, "#48403b");
+      rect(3, 3, 114, 234, trim);
+      rect(8, 9, 104, 224, "#151d24");
+      rect(11, 12, 98, 220, paint);
+      const glass = g.createLinearGradient(0, 14, 0, 168);
+      glass.addColorStop(0, "#39495a");
+      glass.addColorStop(0.4, "#83949f");
+      glass.addColorStop(1, "#21313a");
+      rect(10, 9, 100, 34, glass);
+      rect(7, 43, 106, 7, trim);
+      for (const x of [34, 59, 84]) rect(x, 8, 2, 36, trim);
+      const count = i === 3 ? 2 : 1;
+      const width = 98 / count;
+      for (let j = 0; j < count; j++) {
+        const x = 11 + j * width;
+        for (const y of [59, 166]) {
+          rect(x + 6, y, width - 12, y === 59 ? 90 : 54, "#ffffff3b");
+          rect(x + 6, y, width - 13, y === 59 ? 88 : 52, "#182326");
+          rect(
+            x + 9,
+            y + 3,
+            width - 18,
+            y === 59 ? 82 : 46,
+            y === 59 ? glass : paint,
+          );
+        }
+        if (i !== 3) {
+          for (let k = 0; k < 8; k++)
+            rect(x + 10 + k * 10, 95 + r() * 16, 10, 32, "#1c2a354a");
+          rect(58, 59, 4, 89, paint);
+          rect(18, 98, 84, 5, paint);
+          rect(43, 153, 34, 7, "#c7af79");
+          rect(45, 155, 30, 3, "#212323");
+        }
+        rect(x + (j ? 4 : width - 9), 137, 5, 17, "#c9b788");
+      }
+      rect(2, 3, 116, 7, "#1e131343");
+      rect(0, 232, 120, 8, "#928d82");
+      g.restore();
+    }
+    // Brick, metal cladding, a roll-up shutter and vertical timber boards.
+    for (let i = 0; i < 4; i++) {
+      g.save();
+      g.translate(i * 128, 256);
+      g.fillStyle = ["#a28575", "#999c9d", "#505459", "#55493c"][i];
+      g.fillRect(0, 0, 128, 256);
+      if (i === 0) {
+        for (let y = 0; y < 40; y++)
+          for (let x = -1; x < 6; x++) {
+            g.fillStyle = `hsl(${12 + r() * 16} 27% ${32 + r() * 12}%)`;
+            g.fillRect(((x + (y % 2) / 2) * 128) / 6, y * 6.4, 20.5, 5.75);
+          }
+      } else if (i === 2) {
+        for (let y = 8; y < 248; y += 8) {
+          g.fillStyle = "#889094";
+          g.fillRect(6, y, 116, 7);
+          g.fillStyle = "#bbc3c2";
+          g.fillRect(6, y, 116, 1);
+        }
+        for (let x = 14; x < 110; x += 26) {
+          g.fillStyle = "#39454a";
+          g.fillRect(x, 73, 21, 14);
+          g.fillStyle = "#82939a";
+          g.fillRect(x + 1, 74, 19, 6);
+        }
+      } else
+        for (let x = 0; x < 128; x += 8) {
+          g.fillStyle = i === 1 ? "#adb1b0" : `hsl(26 18% ${35 + r() * 12}%)`;
+          g.fillRect(x, 0, 7, 256);
+          g.fillStyle = "#ffffff33";
+          g.fillRect(x, 0, 2, 256);
+        }
+      g.restore();
+    }
   });
 }
 

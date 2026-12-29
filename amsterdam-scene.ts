@@ -1,4 +1,9 @@
 import {
+  facadePlan,
+  partyWalls,
+  pitchedRoof,
+} from "./amsterdam-architecture.ts";
+import {
   bayStyle,
   commuterGeometry,
   commuterMaterial,
@@ -27,6 +32,7 @@ import * as T from "three";
 import {
   streetSurface,
   frontage,
+  entrances,
   crown,
   streetGarden,
   canopyShade,
@@ -170,6 +176,7 @@ async function download(key: string, version: string) {
 
 function district(tile: Tile, materials: T.Material[], key: string) {
   const group = new T.Group();
+  const entrancesAt: number[] = [];
   const batch = () => ({
     pos: [] as number[],
     uv: [] as number[],
@@ -187,6 +194,8 @@ function district(tile: Tile, materials: T.Material[], key: string) {
     v = 1,
     indices = [0, 1, 2, 0, 2, 3],
     wall?: number,
+    u0 = 0,
+    v0 = 0,
   ) {
     const b = detail ?? batches[which],
       offset = b.pos.length / 3,
@@ -204,7 +213,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
               (which === 13 ? 2048 : 1024),
         );
       else if (which === 6) b.uv.push(p[0] / 12, p[2] / 12);
-      else b.uv.push(i === 1 || i === 2 ? u : 0, i > 1 ? v : 0);
+      else b.uv.push(u0 + (i === 1 || i === 2 ? u : 0), v0 + (i > 1 ? v : 0));
     });
     for (const i of indices) b.indices.push(i + offset);
   }
@@ -325,15 +334,35 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       length / 3.2,
     );
   }
-  for (const [index, [height, ring, ...holes]] of tile.b.entries()) {
-    const [x, z] = ring[0],
-      photo = Math.hypot(x - 4198, z + 1391) < 100;
-    const boat = houseboat(x, z) || tile.boats?.includes(index),
-      terrace =
-        (Math.abs(x - 1190) < 35 && Math.abs(z + 2660) < 50) ||
-        (Math.abs(x - 9205) < 45 && Math.abs(z - 6380) < 28);
-    const h = boat ? 1.85 : terrace && height > 6 ? 5.85 : height;
-    const seed = Math.abs(Math.round(x * 97 + z * 131));
+  const boats = new Set(tile.boats);
+  const buildings = tile.b.map(([height, ring], index) => {
+    const [x, z] = ring[0];
+    const photo = Math.hypot(x - 4198, z + 1391) < 100;
+    const boat = houseboat(x, z) || boats.has(index);
+    const terrace =
+      height > 6 &&
+      ((Math.abs(x - 1190) < 35 && Math.abs(z + 2660) < 50) ||
+        (Math.abs(x - 9205) < 45 && Math.abs(z - 6380) < 28)) &&
+      ring.some(
+        ([a, b], i) =>
+          panels[[a, b, ...ring[(i + 1) % ring.length]].join(",")] !==
+          undefined,
+      );
+    const h = boat ? 1.85 : terrace ? 5.85 : height;
+    return { photo, boat, terrace, h };
+  });
+  const adjoining = partyWalls(
+    tile.b,
+    buildings.map((b) => b.h),
+  );
+  for (const [index, [, ring, ...holes]] of tile.b.entries()) {
+    const [x, z] = ring[0];
+    const { photo, boat, terrace, h } = buildings[index];
+    let roof =
+      !boat && !terrace && !photo && !holes.length
+        ? tile.roofs?.[index]
+        : undefined;
+    const seed = bayStyle(x, z);
     const tint = [
       "#d6a48b",
       "#f5ede3",
@@ -346,9 +375,28 @@ function district(tile: Tile, materials: T.Material[], key: string) {
     for (const wall of [ring, ...holes])
       wall.forEach(([a, b], i) => {
         const [c, d] = wall[(i + 1) % wall.length];
-        const span = Math.hypot(c - a, d - b),
-          floors = Math.max(1, Math.round(h / 3.2));
-        const style = seed % 3;
+        const span = Math.hypot(c - a, d - b);
+        if (span < 0.001) return;
+        const shared =
+          wall === ring ? adjoining.get(`${c},${d},${a},${b}`) : undefined;
+        if (shared !== undefined) {
+          // Exposed masonry above a neighbouring roof has no doors or windows.
+          if (shared < h)
+            face(
+              0,
+              [
+                [a, shared, b],
+                [c, shared, d],
+                [c, h, d],
+                [a, h, b],
+              ],
+              ["#815847", "#8d7866", "#9a7360"][seed % 3],
+            );
+          return;
+        }
+        const style = h > 19 ? (seed % 2) + 1 : seed % 3;
+        const plan = facadePlan(span, h, style, seed);
+        const { floors, bays, sections } = plan;
         const address = [a, b, c, d].join(","),
           extra = panels[address],
           panelId = walls[address] ?? extra;
@@ -363,30 +411,29 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           h < 19 &&
           h / span > 0.95 &&
           h / span < 3.2
-            ? (seed % 6) + (h < 10 || Math.hypot(x, z) > 3200 ? 8 : 0)
+            ? ((seed >>> 4) % 6) + (h < 11 || Math.hypot(x, z) > 3200 ? 8 : 0)
             : undefined;
-        if (extra !== undefined && terrace) {
-          const dx = ((d - b) / span) * 3.4,
-            dz = ((a - c) / span) * 3.4;
-          for (const [u, v] of [
-            [a, b],
-            [c, d],
-          ])
-            face(
-              0,
-              [
-                [u, h, v],
-                [u + dx, h + 2.25, v + dz],
-                [u + 2 * dx, h, v + 2 * dz],
-              ],
-              "#896858",
-              1,
-              1,
-              [0, 1, 2],
-            );
-          const roof = (t: number, s: number, lift = 0) => [
+        if (extra !== undefined && terrace && span > 4) {
+          // One ridge per house, even where the frontage includes a small porch.
+          const nx = (d - b) / span,
+            nz = (a - c) / span;
+          const depths = ring.map(([x, z]) => (x - a) * nx + (z - b) * nz);
+          const lo = Math.min(...depths),
+            hi = Math.max(...depths);
+          const depth = (lo + hi) / 2;
+          const dx = nx * depth,
+            dz = nz * depth;
+          const rise = tile.b[index][0] - h;
+          roof = [
+            rise,
+            [a + nx * lo, b + nz * lo],
+            [a + nx * hi, b + nz * hi],
+            [c + nx * hi, d + nz * hi],
+            [c + nx * lo, d + nz * lo],
+          ];
+          const slope = (t: number, s: number, lift = 0) => [
             a + t * (c - a) + s * dx,
-            h + 2.25 * s + lift,
+            h + (rise * (s * depth - lo)) / (depth - lo) + lift,
             b + t * (d - b) + s * dz,
           ];
           if (extra === 22)
@@ -395,10 +442,10 @@ function district(tile: Tile, materials: T.Material[], key: string) {
               face(
                 0,
                 [
-                  roof(t, 0.22, 0.04),
-                  roof(t + 0.19, 0.22, 0.04),
-                  roof(t + 0.19, 0.85, 0.04),
-                  roof(t, 0.85, 0.04),
+                  slope(t, 0.22, 0.04),
+                  slope(t + 0.19, 0.22, 0.04),
+                  slope(t + 0.19, 0.85, 0.04),
+                  slope(t, 0.85, 0.04),
                 ],
                 "#26394d",
               );
@@ -407,10 +454,10 @@ function district(tile: Tile, materials: T.Material[], key: string) {
             face(
               0,
               [
-                roof(0.18, 0.25),
-                roof(0.82, 0.25),
-                roof(0.82, 0.25, 1.14),
-                roof(0.18, 0.25, 1.14),
+                slope(0.18, 0.25),
+                slope(0.82, 0.25),
+                slope(0.82, 0.25, rise * 0.51),
+                slope(0.18, 0.25, rise * 0.51),
               ],
               "#e4e3de",
             );
@@ -419,10 +466,10 @@ function district(tile: Tile, materials: T.Material[], key: string) {
               face(
                 0,
                 [
-                  roof(t, 0.24, 0.1),
-                  roof(t + 0.18, 0.24, 0.1),
-                  roof(t + 0.18, 0.24, 1.06),
-                  roof(t, 0.24, 1.06),
+                  slope(t, 0.24, 0.1),
+                  slope(t + 0.18, 0.24, 0.1),
+                  slope(t + 0.18, 0.24, rise * 0.47),
+                  slope(t, 0.24, rise * 0.47),
                 ],
                 "#374450",
               );
@@ -430,17 +477,17 @@ function district(tile: Tile, materials: T.Material[], key: string) {
             face(
               0,
               [
-                roof(0.15, 0.21, 1.23),
-                roof(0.85, 0.21, 1.23),
-                roof(0.85, 0.76),
-                roof(0.15, 0.76),
+                slope(0.15, 0.21, rise * 0.55),
+                slope(0.85, 0.21, rise * 0.55),
+                slope(0.85, 0.76),
+                slope(0.15, 0.76),
               ],
               "#484849",
             );
             for (const t of [0.18, 0.82])
               face(
                 0,
-                [roof(t, 0.25), roof(t, 0.25, 1.14), roof(t, 0.76)],
+                [slope(t, 0.25), slope(t, 0.25, rise * 0.51), slope(t, 0.76)],
                 "#797771",
                 1,
                 1,
@@ -454,12 +501,17 @@ function district(tile: Tile, materials: T.Material[], key: string) {
               [0.04 + 0.48 / span, 0.96],
               [0.04 + 0.48 / span, 0.78],
             ];
-            const top = (t: number, s: number) => roof(t, s, 3 - 2.25 * s);
+            const top = (t: number, s: number) =>
+              slope(
+                t,
+                s,
+                rise + 0.75 - (rise * (s * depth - lo)) / (depth - lo),
+              );
             corners.forEach(([t, s], i) => {
               const [u, v] = corners[(i + 1) % 4];
               face(
                 0,
-                [roof(t, s), roof(u, v), top(u, v), top(t, s)],
+                [slope(t, s), slope(u, v), top(u, v), top(t, s)],
                 "#826659",
               );
             });
@@ -469,30 +521,42 @@ function district(tile: Tile, materials: T.Material[], key: string) {
               "#585554",
             );
           }
-          face(
-            15,
-            [
-              [a, h, b],
-              [c, h, d],
-              [c + dx, h + 2.25, d + dz],
-              [a + dx, h + 2.25, b + dz],
-            ],
-            x > 9000 ? "#ece9e6" : "#ffb49a",
-            span / 3,
-            1,
-          );
-          face(
-            15,
-            [
-              [a + dx, h + 2.25, b + dz],
-              [c + dx, h + 2.25, d + dz],
-              [c + 2 * dx, h, d + 2 * dz],
-              [a + 2 * dx, h, b + 2 * dz],
-            ],
-            "#b4a39a",
-            span / 3,
-            1,
-          );
+        }
+        // Avoid squeezing a full window into a pier or putting residential
+        // windows across a low storage shed or a long loading hall.
+        const hall = span > 40 && h >= 3.6 && h < 10 && !roof;
+        if (
+          !boat &&
+          !photo &&
+          panelId === undefined &&
+          (span < 1.6 || h < 3.6 || hall)
+        ) {
+          const count = Math.max(1, Math.round(span / (hall ? 6 : 3.5)));
+          const pt = (j: number, y: number) => [
+            a + ((c - a) * j) / count,
+            y,
+            b + ((d - b) * j) / count,
+          ];
+          for (let j = 0; j < count; j++) {
+            const shutter = hall && (j + seed) % 4 === 0;
+            const panel = hall ? 1 : h < 3.6 && seed % 3 === 0 ? 3 : 0;
+            const base = shutter ? Math.min(4.5, h * 0.83) : -0.1;
+            const strip = (lo: number, hi: number, k: number) =>
+              face(
+                19,
+                [pt(j, lo), pt(j + 1, lo), pt(j + 1, hi), pt(j, hi)],
+                tint,
+                (Math.min(1, span / count / 1.6) * 124) / 512,
+                252 / 512,
+                undefined,
+                undefined,
+                (k * 128 + 2) / 512,
+                2 / 512,
+              );
+            strip(base, h, panel);
+            if (shutter) strip(-0.1, base, 2);
+          }
+          return;
         }
         // Divide long rows into individual addresses without stretching one photograph.
         const row =
@@ -501,7 +565,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           !terrace &&
           panelId === undefined &&
           span >= 10.5 &&
-          span < 65 &&
+          span < 50 &&
           h > 10.6 &&
           h < 19 &&
           (seed % 4 !== 0 || span > 24);
@@ -520,9 +584,39 @@ function district(tile: Tile, materials: T.Material[], key: string) {
               1,
               1,
               undefined,
-              ((seed + j * 5) % 6) +
+              ((seed + j * (seed % 2 ? 5 : 1)) % 6) +
                 (h < 11 || Math.hypot(x, z) > 3200 ? 8 : 0),
             );
+        } else if (
+          sections > 1 &&
+          h > 4 &&
+          !photo &&
+          !boat &&
+          panelId === undefined
+        ) {
+          // Give each stairwell its own run of windows. Preserve the floor
+          // lines and bay widths across sections, including the final one.
+          const pt = (bay: number, y: number) => [
+            a + ((c - a) * bay) / bays,
+            y,
+            b + ((d - b) * bay) / bays,
+          ];
+          for (let j = 0; j < sections; j++) {
+            const start = Math.round((j * bays) / sections),
+              end = Math.round(((j + 1) * bays) / sections);
+            const tone = bayStyle(a + j, b - j);
+            face(
+              [1, 10, 11][style],
+              [pt(start, -0.1), pt(end, -0.1), pt(end, h), pt(start, h)],
+              j % 2 ? tint : ["#fff7ec", "#ded6ca", "#e5e3de"][tone % 3],
+              (end - start) / 4,
+              floors / 4,
+              undefined,
+              undefined,
+              (tone % 4) / 4,
+              ((tone >>> 4) % 4) / 4,
+            );
+          }
         } else
           face(
             frontageId !== undefined
@@ -543,10 +637,12 @@ function district(tile: Tile, materials: T.Material[], key: string) {
               [a, h, b],
             ],
             boat ? "#e4ded0" : photo || panelId !== undefined ? "white" : tint,
-            photo ? 1 : Math.max(1, Math.round(span / 2.65)) / 2,
-            photo ? 1 : floors / 2,
+            photo ? 1 : bays / 4,
+            photo ? 1 : floors / 4,
             undefined,
             panelId ?? frontageId,
+            photo ? 0 : ((seed >>> 6) % 4) / 4,
+            photo ? 0 : ((seed >>> 8) % 4) / 4,
           );
         if (boat && span > 1) {
           const windowPoint = (u: number, y: number, depth = 0.03) => [
@@ -603,77 +699,156 @@ function district(tile: Tile, materials: T.Material[], key: string) {
             y,
             b + ((d - b) * s - (c - a) * depth) / span,
           ];
-          face(
-            0,
-            [
-              point(0, h, 0.14),
-              point(span, h, 0.14),
-              point(span, h, -0.14),
-              point(0, h, -0.14),
-            ],
-            "#c4c6bf",
-          );
+          const band = (lo: number, hi: number, depth: number, color: string) =>
+            face(
+              0,
+              [
+                point(0, lo, depth),
+                point(span, lo, depth),
+                point(span, hi, depth),
+                point(0, hi, depth),
+              ],
+              color,
+            );
+          // Vertical fascia below the eave avoids coplanar trim on flat roofs.
+          band(h - 0.19, h, -0.045, seed % 3 === 0 ? "#62594e" : "#d1c9b9");
+          if (row || frontageId !== undefined) {
+            // A slim coping casts a dark line across photographic frontages.
+            band(h - 0.29, h - 0.19, -0.026, "#584b43");
+          }
           if (
             !photo &&
             !row &&
             panelId === undefined &&
             frontageId === undefined &&
-            span > 3
+            span >= 4.2
           ) {
-            for (let s = 1.1; s < span - 0.7; s += 7) {
-              const side = -0.05;
-              const panel = (
-                w: number,
-                lo: number,
-                hi: number,
-                depth: number,
-                col: string,
-              ) =>
-                face(
-                  0,
+            const { width, level, doors } = plan;
+            const cap = Math.min(3.5, level * 0.94);
+            if (sections > 1) {
+              for (let j = 1; j < sections; j++) {
+                const s = Math.round((j * bays) / sections) * width;
+                const r = Math.min(0.18, width * 0.065);
+                // Fold both edges back into the wall. Keep clear of the
+                // projecting entrance frames and horizontal stone bands.
+                for (const [u, v, left, right, color] of [
+                  [s - r, s - r, 0, -0.105, "#62554c"],
                   [
-                    point(s - w, lo, depth),
-                    point(s + w, lo, depth),
-                    point(s + w, hi, depth),
-                    point(s - w, hi, depth),
+                    s - r,
+                    s + r,
+                    -0.105,
+                    -0.105,
+                    style === 2 ? "#736454" : "#b09a88",
                   ],
-                  col,
-                );
-              panel(0.74, -0.1, 2.77, side, "#b3b0a7");
-              panel(
-                0.62,
-                -0.1,
-                2.63,
-                side * 1.25,
-                ["#223334", "#422120", "#192834", "#1f3932"][seed % 4],
+                  [s + r, s + r, -0.105, 0, "#62554c"],
+                ] as const)
+                  face(
+                    0,
+                    [
+                      point(u, 0.34, left),
+                      point(v, 0.34, right),
+                      point(v, h - 0.19, right),
+                      point(u, h - 0.19, left),
+                    ],
+                    color,
+                  );
+              }
+            }
+            band(-0.12, 0.34, -0.012, ["#7e736a", "#999184", "#685f55"][style]);
+            if (floors >= 3)
+              band(
+                level - 0.16,
+                level - 0.046,
+                -0.032,
+                style === 2 ? "#635247" : "#cec2ad",
               );
-              panel(0.45, 1.15, 2.43, side * 1.5, "#536975");
-              panel(0.49, 1.98, 2.05, -0.09, "#ebe0cd");
-              panel(0.83, 0.02, 0.17, -0.18, "#88827b");
+            const frame = width * [0.339, 0.355, 0.423][style];
+            for (const [j, s] of doors.entries()) {
+              const [x, , z] = point(s, 0, 0);
+              entrancesAt.push(x, z, Math.atan2(c - a, d - b), frame);
+              const pane =
+                style === 2 || frame > 1.16 ? 3 : ((seed >>> 4) + j) % 3;
+              // A single atlas panel replaces five stacked rectangles. Keep
+              // doors visible past the small-detail cutoff with the main walls.
+              detail = undefined;
+              face(
+                19,
+                [
+                  point(s - frame, -0.12, -0.024),
+                  point(s + frame, -0.12, -0.024),
+                  point(s + frame, cap, -0.024),
+                  point(s - frame, cap, -0.024),
+                ],
+                "white",
+                118 / 512,
+                238 / 512,
+                undefined,
+                undefined,
+                (pane * 128 + 5) / 512,
+                265 / 512,
+              );
+              detail = trim.get(cell);
+              // Connect the lintel to the wall with a shaded underside.
+              const w = frame + 0.066;
+              face(
+                0,
+                [
+                  point(s - w, cap, 0),
+                  point(s + w, cap, 0),
+                  point(s + w, cap, -0.15),
+                  point(s - w, cap, -0.15),
+                ],
+                "#645c52",
+              );
+              face(
+                0,
+                [
+                  point(s - w, cap, -0.15),
+                  point(s + w, cap, -0.15),
+                  point(s + w, cap + 0.083, -0.15),
+                  point(s - w, cap + 0.083, -0.15),
+                ],
+                "#d9cebb",
+              );
             }
           }
           detail = undefined;
         }
       });
-    const roof = tile.roofs?.[index];
-    if (roof && !boat && !terrace && !photo) {
-      const [rise, a, b, c, d] = roof;
-      const eave = ([x, z]: Point) => [x, h, z];
-      const ridge = (p: Point, q: Point) => [
-        (p[0] + q[0]) / 2,
-        h + rise,
-        (p[1] + q[1]) / 2,
-      ];
-      const front = ridge(a, b),
-        back = ridge(d, c);
-      const color = Math.sin(x + z) > 0 ? "#ffab80" : "#999da2";
+    if (roof) {
+      const color = terrace
+        ? x > 9000
+          ? "#ece9e6"
+          : "#ffb49a"
+        : ["#9ca8b3", "#f3a185", "#d59075", "#b7b2aa", "#dfa585"][seed % 5];
+      const [, a, , , d] = roof;
       const length = Math.hypot(a[0] - d[0], a[1] - d[1]);
-      face(15, [eave(a), eave(d), back, front], color, length / 3, rise / 2);
-      face(15, [eave(c), eave(b), front, back], color, length / 3, rise / 2);
-      face(0, [eave(a), eave(b), front], "#896558", 1, 1, [0, 1, 2]);
-      face(0, [eave(c), eave(d), back], "#896558", 1, 1, [0, 1, 2]);
-    }
-    polygon([ring, ...holes], h, "#55585a");
+      pitchedRoof(ring, h, roof, (pts, gable) => {
+        face(
+          gable ? 0 : 15,
+          pts,
+          gable ? "#916955" : color,
+          1,
+          1,
+          pts.length === 3 ? [0, 1, 2] : undefined,
+        );
+        if (!gable) {
+          const uv = batches[15].uv;
+          let j = uv.length - 2 * pts.length;
+          for (const [u, y, v] of pts) {
+            uv[j++] =
+              ((u - a[0]) * (d[0] - a[0]) + (v - a[1]) * (d[1] - a[1])) /
+              (3 * length);
+            uv[j++] = (y - h) / 2;
+          }
+        }
+      });
+    } else
+      polygon(
+        [ring, ...holes],
+        h,
+        ["#55585a", "#676562", "#46494b", "#736f69", "#5b605e"][seed % 5],
+      );
   }
   for (const [
     x,
@@ -1425,7 +1600,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       group.add(trees);
     }
   }
-  return group;
+  return { group, entrancesAt: new Float32Array(entrancesAt) };
 }
 export function cityView(
   canvas: HTMLCanvasElement,
@@ -1630,7 +1805,14 @@ export function cityView(
     }),
   );
   const fronts = materials[1].clone();
-  materials.push(fronts);
+  materials.push(
+    fronts,
+    new T.MeshLambertMaterial({
+      map: entrances(),
+      side: T.DoubleSide,
+      vertexColors: true,
+    }),
+  );
   new T.TextureLoader().load("amsterdam/fronts.webp", (texture) => {
     texture.colorSpace = T.SRGBColorSpace;
     texture.anisotropy = 4;
@@ -1745,11 +1927,20 @@ export function cityView(
           body(a, b, Math.atan2(u - x, v - z), w, length / 2 + extra),
         );
     }
-    for (const [key, { data }] of chunks) {
+    for (const [key, { data, entrancesAt }] of chunks) {
       // Water is clipped to tile boundaries and street furniture has a single
       // owner. Include neighbouring tiles before the driver reaches the seam.
       const [i, j] = key.split("_").map(Number);
       if (!close(i * 512 + 256, j * 512 + 256, 256 + 64)) continue;
+      // Leave a clear approach to doorways, including along district seams.
+      for (let i = 0; i < entrancesAt.length; i += 4) {
+        const x = entrancesAt[i],
+          z = entrancesAt[i + 1];
+        if (close(x, z))
+          blockers.push(
+            body(x, z, entrancesAt[i + 2], 0.86, entrancesAt[i + 3] + 0.15),
+          );
+      }
       for (const [x, z, a] of data.bays ?? [])
         if (close(x, z)) blockers.push(streetBody(x, z, a));
       for (const points of [data.t, data.canopy ?? [], data.lamps ?? []])
@@ -1932,7 +2123,10 @@ export function cityView(
   let wallX = Infinity,
     wallZ = Infinity,
     arm = 10;
-  const chunks = new Map<string, { group: T.Group; data: Tile }>(),
+  const chunks = new Map<
+      string,
+      { group: T.Group; data: Tile; entrancesAt: Float32Array }
+    >(),
     pending = new Set<string>(),
     retry = new Map<string, number>();
   let wanted: string[] = [];
@@ -1997,12 +2191,12 @@ export function cityView(
               materials[2 + i].needsUpdate = true;
             }
           }
-          const group = district(data, materials, key);
+          const { group, entrancesAt } = district(data, materials, key);
           if (data.ground) terrain(group, key, data.ground);
           atlasUsers(group, 1);
           scene.add(group);
           renderer.shadowMap.needsUpdate = true;
-          chunks.set(key, { group, data });
+          chunks.set(key, { group, data, entrancesAt });
           treeX = Infinity;
           wallX = Infinity;
           retry.delete(key);

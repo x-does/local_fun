@@ -28,6 +28,126 @@ import {
   wallContact,
 } from "../amsterdam-contact.ts";
 import { Motorist } from "../amsterdam-motorists.ts";
+import {
+  facadePlan,
+  partyWalls,
+  pitchedRoof,
+} from "../amsterdam-architecture.ts";
+
+test("shared walls keep only the masonry above the adjacent building", () => {
+  const pair: Tile["b"] = [
+    [
+      6,
+      [
+        [0, 0],
+        [0, 5],
+        [4, 5],
+        [4, 0],
+      ],
+    ],
+    [
+      9,
+      [
+        [4, 0],
+        [4, 5],
+        [9, 5],
+        [9, 0],
+      ],
+    ],
+  ];
+  const walls = partyWalls(pair, [6, 9]);
+  assert.equal(walls.get("4,5,4,0"), 6);
+  assert.equal(walls.get("4,0,4,5"), 9);
+  assert.equal(walls.get("4,5,0,5"), undefined);
+  assert.equal(partyWalls(pair.slice(0, 1), [6]).get("4,0,4,5"), undefined);
+});
+
+test("entrances replace whole ground-floor bays and leave corner clearance", () => {
+  for (const style of [0, 1, 2])
+    for (const span of [1.5, 4, 4.2, 6.8, 14, 31, 86])
+      for (const seed of [0, 1]) {
+        const { bays, width, floors, doors, sections } = facadePlan(
+          span,
+          12,
+          style,
+          seed,
+        );
+        assert.ok(Number.isInteger(bays) && Number.isInteger(floors));
+        assert.ok(Math.abs(width * bays - span) < 1e-8);
+        assert.equal(doors.length > 0, span >= 4.2);
+        assert.equal(sections > 1, span >= 26);
+        assert.ok(sections <= bays);
+        for (const s of doors) {
+          assert.ok(Math.min(s, span - s) >= width * 0.5 - 1e-8);
+          assert.ok(Math.abs(s / width - Math.floor(s / width) - 0.5) < 1e-8);
+        }
+      }
+  assert.deepEqual(facadePlan(8, 3, 1, 0).doors, []);
+});
+
+function checkRoof(
+  ring: Tile["b"][number][1],
+  h: number,
+  roof: NonNullable<Tile["roofs"]>[number],
+) {
+  let area = 0,
+    peak = h;
+  pitchedRoof(ring, h, roof, (points, gable) => {
+    const a = points[0];
+    for (const [, y] of points) peak = Math.max(peak, y);
+    for (let i = 2; i < points.length; i++) {
+      const b = points[i - 1],
+        c = points[i];
+      const [x, y, z] = b.map((v, k) => Math.fround(v) - Math.fround(a[k]));
+      const [u, v, w] = c.map((v, k) => Math.fround(v) - Math.fround(a[k]));
+      assert.ok(Math.hypot(x * v - y * u, x * w - z * u, y * w - z * v) > 0);
+      if (!gable)
+        area += Math.abs(
+          (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]),
+        );
+    }
+  });
+  const expected = ring.reduce((sum, [x, z], i) => {
+    const [u, v] = ring[(i + 1) % ring.length];
+    return sum + x * v - z * u;
+  }, 0);
+  assert.ok(Math.abs(area - Math.abs(expected)) < 1e-5);
+  assert.equal(peak, h + roof[0]);
+}
+
+test("tapered plots and a courtyard cutting across the ridge retain their outline", () => {
+  const roof: NonNullable<Tile["roofs"]>[number] = [
+    2,
+    [0, 0],
+    [0, 6],
+    [12, 6],
+    [12, 0],
+  ];
+  checkRoof(
+    [
+      [0, 1],
+      [0, 6],
+      [12, 5],
+      [12, 0],
+    ],
+    7,
+    roof,
+  );
+  checkRoof(
+    [
+      [0, 0],
+      [0, 6],
+      [4, 6],
+      [4, 2],
+      [8, 2],
+      [8, 6],
+      [12, 6],
+      [12, 0],
+    ],
+    7,
+    roof,
+  );
+});
 
 test("ambient drivers use the parked car clearance when passing a player", () => {
   const car = new Motorist(
@@ -693,6 +813,8 @@ test("district scenery has matching imagery, valid roofs and mapped vegetation b
     for (const [index, [rise, ...corners]] of Object.entries(tile.roofs!)) {
       assert.ok(tile.b[Number(index)][0] > 0 && rise > 0 && rise <= 5);
       assert.equal(corners.length, 4);
+      const [h, ring] = tile.b[Number(index)];
+      checkRoof(ring, h, tile.roofs![Number(index)]);
       roofs++;
     }
     if (tile.canopy!.length) covered++;
