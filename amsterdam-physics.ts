@@ -161,6 +161,16 @@ export class Vehicle {
   power = 0;
   lateral = 0;
   wheel = 0;
+  handbrake = false;
+  private slide = 0;
+  get drifting() {
+    return (
+      this.slide > 0.08 &&
+      this.paved &&
+      this.speed > 3 &&
+      Math.abs(this.lateral) > 1.35
+    );
+  }
   paved = true;
   damage = 0;
   wreck: "water" | "fire" | null = null;
@@ -179,6 +189,8 @@ export class Vehicle {
       this.wheel =
         0;
     this.paved = true;
+    this.handbrake = false;
+    this.slide = 0;
     this.damage = this.elapsed = this.cooldown = 0;
     this.wreck = null;
   }
@@ -197,8 +209,17 @@ export class Vehicle {
       return;
     }
     this.cooldown = Math.max(0, this.cooldown - dt);
-    const grip = this.paved ? 10 : 4,
-      v = this.speed;
+    const v = this.speed;
+    const initiate =
+      this.handbrake &&
+      this.paved &&
+      v > 5 &&
+      (Math.abs(this.steer) > 0.15 || this.slide > 0.1);
+    this.slide += clamp(
+      Number(initiate) - this.slide,
+      dt * (initiate ? 5 : 2.5),
+    );
+    const grip = this.paved ? 10 - 8.55 * this.slide : 4;
     // Keep tight parking turns, but give short steering taps less bite at speed.
     const fast = Math.max(0, Math.abs(v) - 6);
     const target = (this.steer * 0.62) / (1 + fast * 0.12);
@@ -207,7 +228,9 @@ export class Vehicle {
     const braking = v * this.power < 0;
     const drive = braking ? 13 : this.power > 0 ? 7 : 4;
     const resistance =
-      (this.paved ? 0.75 : 2.6) + (this.paved ? 0.005 : 0.045) * v * v;
+      (this.paved ? 0.75 : 2.6) +
+      (this.paved ? 0.005 : 0.045) * v * v +
+      this.slide * 2;
     const coast = v - clamp(v, resistance * dt);
     const speed =
       coast + dt * (this.power * drive - 9.81 * Math.sin(this.pitch));
@@ -218,12 +241,21 @@ export class Vehicle {
     const yaw =
       clamp(
         (this.speed * Math.tan(this.wheel)) / 2.55,
-        grip / Math.max(1, Math.abs(this.speed)),
+        (this.paved ? 10 : 4) / Math.max(1, Math.abs(this.speed)) +
+          this.slide * 0.88,
       ) * dt;
     const angle = this.angle + yaw,
       s = Math.sin(angle),
       c = Math.cos(angle);
-    this.lateral = (this.lateral - this.speed * yaw) * Math.exp(-grip * dt);
+    // Rotate existing momentum into the new body frame before tyre friction.
+    if (this.slide > 0) {
+      const forward = this.speed * Math.cos(yaw) + this.lateral * Math.sin(yaw);
+      this.lateral =
+        (this.lateral * Math.cos(yaw) - this.speed * Math.sin(yaw)) *
+        Math.exp(-grip * dt);
+      this.speed = clamp(forward, 36);
+    } else
+      this.lateral = (this.lateral - this.speed * yaw) * Math.exp(-grip * dt);
     const x = this.position[0] + (this.speed * s + this.lateral * c) * dt,
       z = this.position[1] + (this.speed * c - this.lateral * s) * dt;
     const ground = surface(x, z, this.height, angle);
@@ -238,6 +270,7 @@ export class Vehicle {
         if (this.damage === 100) this.wreck = "fire";
       }
       this.speed = this.lateral = 0;
+      this.slide = 0;
       return;
     }
     this.angle = angle;

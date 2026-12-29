@@ -116,6 +116,19 @@ body.city {
   padding: 0;
   margin: 2px;
 }
+#controls #drift {
+  position: absolute;
+  right: 2px;
+  bottom: calc(100% + 5px);
+  height: clamp(42px, 8vh, 64px);
+  border-color: #ffcb59;
+  color: #ffcb59;
+}
+#controls #drift.sliding,
+#controls #drift:active {
+  background: #ffcb59;
+  color: #102234;
+}
 #status,
 #enterRace {
   left: 50%;

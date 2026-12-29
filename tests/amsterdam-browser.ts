@@ -72,6 +72,18 @@ try {
   await host.keyboard.up("w");
   await host.keyboard.press("r");
   await host.waitForSelector('#citySpeed:text-is("0 km/h")');
+  await host.keyboard.down("w");
+  await host.waitForFunction(
+    () => parseInt(document.querySelector("#citySpeed")!.textContent!) >= 25,
+  );
+  await host.keyboard.down("Space");
+  await host.keyboard.down("d");
+  await host.waitForSelector("#drift.sliding");
+  await host.keyboard.up("Space");
+  await host.keyboard.up("d");
+  await host.keyboard.up("w");
+  await host.keyboard.press("r");
+  await host.waitForSelector("#drift:not(.sliding)");
   await guest.addInitScript(() => {
     for (const key of ["indexedDB", "localStorage", "sessionStorage"])
       Object.defineProperty(window, key, {

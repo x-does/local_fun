@@ -12,6 +12,51 @@ import { surface } from "../amsterdam-physics.ts";
 import { walls } from "../amsterdam-walls.ts";
 import { clearance, collectWalls, type Wall } from "../amsterdam-effects.ts";
 import { street, pose } from "../amsterdam-street.ts";
+import { skidMarks } from "../amsterdam-tracks.ts";
+import * as T from "three";
+
+test("drift builds lateral slip only at speed, then restores grip on release", () => {
+  const driver = new Driver();
+  driver.place(2);
+  driver.handbrake = true;
+  driver.power = 1;
+  driver.advance(1.7);
+  assert.equal(driver.drifting, false);
+  driver.steer = -1;
+  driver.advance(0.55);
+  assert.equal(driver.drifting, true);
+  assert.ok(driver.lateral > 3);
+  driver.handbrake = false;
+  driver.steer = 0;
+  driver.advance(0.6);
+  assert.equal(driver.drifting, false);
+  assert.ok(Math.abs(driver.lateral) < 0.6);
+  driver.handbrake = true;
+  driver.recover();
+  assert.equal(driver.handbrake, false);
+  assert.equal(driver.lateral, 0);
+});
+
+test("rear tyre strips stay separate and never connect jumps or interrupted slides", () => {
+  const scene = new T.Scene(),
+    tracks = skidMarks(scene),
+    car = new T.Mesh();
+  const geo = (scene.children[0] as T.Mesh).geometry;
+  tracks.sample("a", car, true, 1);
+  car.position.z = 1;
+  tracks.sample("a", car, true, 1.05);
+  assert.equal(geo.drawRange.count, 12);
+  assert.ok(
+    geo.attributes.position.getX(0) < 0 && geo.attributes.position.getX(4) > 0,
+  );
+  car.position.z = 100;
+  tracks.sample("a", car, true, 1.1);
+  tracks.sample("a", car, false, 1.15);
+  car.position.z++;
+  tracks.sample("a", car, true, 1.2);
+  tracks.sample("b", car, true, 1.25);
+  assert.equal(geo.drawRange.count, 12);
+});
 
 test("street objects are shared, scored once in free roam and restored after 18 seconds", () => {
   const room = new CityRoom(),

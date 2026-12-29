@@ -1,5 +1,7 @@
 # Amsterdam driving proof of concept
 
+To drift on pavement, steer above 18 km/h while holding Space or the touch Drift button. Touch Drift includes throttle so two thumbs suffice. Countersteer to control the slide and release to restore grip. Each client draws paired rear-tyre tracks for visible drifting drivers. Tracks fade after 10 seconds and disappear at 18 seconds or when the shared 4,096-segment buffer wraps.
+
 Free roam includes animated cyclists and breakable cones, crates and barrels generated from level mapped road segments. Cyclists shuttle along a single segment. Server-scored contacts above 1.5 m/s award 100, 10, 25 and 50 points respectively. All free-roam drivers share the same 18-second respawn timer per object. Scores belong to the driver in the current room. Racers bypass these objects. The first tap or keypress enables synthesized vehicle and impact audio; mute it in More options.
 
 Open `/games/kart/` to drive. Each fresh launch creates a private room; **Room** shares a URL and QR code or accepts another driver's code. Reloading the room URL in the same tab reclaims that driver for 20 seconds. On LAN, open the host's reachable address before sharing. All peers use the same server. **••• → Classic modes** or `?classic` opens the original menus; classic invite hashes still work.

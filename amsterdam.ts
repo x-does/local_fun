@@ -17,9 +17,10 @@ document.body.innerHTML = `<canvas id="driveCity"></canvas>
 <nav><button id="friends">Room</button><button id="more" aria-label="More options">•••</button></nav>
 <button id="mini" aria-label="Open city map"><canvas width="360" height="360"></canvas><span>N</span></button>
 <div id="status" role="status"></div><button id="enterRace" hidden></button>
-<div id="controls"><div><button data-key="ArrowLeft" aria-label="Left">◀</button><button data-key="ArrowRight" aria-label="Right">▶</button></div><div><button data-key="ArrowDown">Brake</button><button data-key="ArrowUp">Drive</button></div></div>
+<div id="controls"><div><button data-key="ArrowLeft" aria-label="Left">◀</button><button data-key="ArrowRight" aria-label="Right">▶</button></div><div><button id="drift" data-key="touchDrift">Drift</button><button data-key="ArrowDown">Brake</button><button data-key="ArrowUp">Drive</button></div></div>
 <dialog id="panel"><button id="closePanel" aria-label="Close">×</button><section id="options"><h2>Amsterdam</h2>
 <p>Drive with ↑ or W. Hold ↓ or S to brake, then reverse. Steer with ← → or A D. Slow down before bends and follow the gates in order. Press M for the map or R to recover.</p>
+<p>On pavement above 18 km/h, steer and hold Space or Drift to slide. Countersteer to adjust the slide and release to regain grip. The touch Drift button also applies throttle.</p>
 <p>Hard impacts dent the car. Smoke warns of damage before the car explodes at 100%. Drive into open water and it sinks. After either wreck you return to your last gate or starting point.</p>
 <p>Free roam: cones +10, wooden crates +25, barrels +50, cyclists +100. Objects return after 18 seconds. Your score lasts for this room session.</p>
 <button id="sound"></button> <button id="recover">Return to start or last gate</button>
@@ -114,7 +115,10 @@ function send(action: string, i?: number) {
       action,
       i,
       name: driverName.value,
-      power: ready ? hold("ArrowUp") - hold("ArrowDown") : 0,
+      power: ready
+        ? Math.max(hold("ArrowUp"), hold("touchDrift")) - hold("ArrowDown")
+        : 0,
+      drift: ready && (pressed.has(" ") || pressed.has("touchDrift")),
       steer: hold("ArrowLeft") - hold("ArrowRight"),
     }),
   );
@@ -153,7 +157,9 @@ function connect() {
     if (me)
       audio?.(
         me,
-        pressed.has("ArrowUp") || pressed.has("ArrowDown"),
+        pressed.has("ArrowUp") ||
+          pressed.has("ArrowDown") ||
+          pressed.has("touchDrift"),
         enabled && !document.hidden,
         riderNearby,
       );
@@ -281,6 +287,7 @@ const keys: Record<string, string> = {
 };
 addEventListener("keydown", (e) => {
   if (panel.open) return;
+  if (e.key === " ") e.preventDefault();
   if (e.key === "m") open("mapInfo");
   if (e.key === "r" && !e.repeat) send("recover");
   pressed.add(keys[e.key] || e.key);
@@ -448,6 +455,7 @@ function frame(now: number) {
     enter.onclick = () => send("race", near);
   }
   el("leaveRace").hidden = !racing;
+  el("drift").classList.toggle("sliding", me.drifting);
   el("points").textContent =
     racing || !ready ? "" : now < until ? bonus : `${me.score} pts`;
   buttons.forEach((b) => (b.disabled = racing || !!me!.wreck));

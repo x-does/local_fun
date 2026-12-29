@@ -153,7 +153,10 @@ export class CityRoom {
         this.drivers.delete(id);
         continue;
       }
-      if (now - d.input > 600) d.power = d.steer = 0;
+      if (now - d.input > 600) {
+        d.power = d.steer = 0;
+        d.handbrake = false;
+      }
       if (d.gone || (d.progress >= 0 && now < this.start)) continue;
       if (d.advance(dt))
         this.results.push(
@@ -200,6 +203,7 @@ setInterval(() => {
           score: d.score,
           hit: d.hit,
           slip: d.lateral,
+          drifting: d.drifting,
           paved: d.paved,
           damage: d.damage,
           wreck: d.wreck,
@@ -263,6 +267,7 @@ export function citySocket(ws: WebSocket) {
         d.steer =
           Number.isFinite(m.steer) && Math.abs(m.steer) <= 1 ? m.steer : 0;
         d.power = [-1, 1].includes(m.power) ? m.power : 0;
+        d.handbrake = m.drift === true;
         d.input = now;
       } else if (m.action === "name")
         d.name = String(m.name || "Driver").slice(0, 16);

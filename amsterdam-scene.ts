@@ -17,6 +17,7 @@ import {
 } from "./amsterdam-materials.ts";
 import { sportsCar } from "./sports-car.ts";
 import { traffic } from "./amsterdam-traffic.ts";
+import { skidMarks } from "./amsterdam-tracks.ts";
 import type { Hit, Kind } from "./amsterdam-street.ts";
 export type Point = [number, number];
 export type Event = {
@@ -36,6 +37,7 @@ export type Car = {
   score: number;
   hit: Kind | null;
   slip: number;
+  drifting: boolean;
   paved: boolean;
   n: number;
   damage: number;
@@ -941,6 +943,9 @@ export function cityView(
   );
   scene.add(shadow);
   const streetLife = traffic(scene);
+  const tracks = skidMarks(scene);
+  let driftView = 0,
+    slideAngle = 0;
   function draw(
     all: Car[],
     me: Car,
@@ -956,6 +961,7 @@ export function cityView(
         scene.remove(car);
         effects.get(id)?.dispose();
         effects.delete(id);
+        tracks.end(id);
         car.geometry.dispose();
         (car.material as T.Material).dispose();
         cars.delete(id);
@@ -990,11 +996,20 @@ export function cityView(
       car.visible =
         c === me ||
         car.position.distanceTo(new T.Vector3(me.p[0], me.y, me.p[1])) > 2;
+      tracks.sample(
+        c.id,
+        car,
+        c.drifting && c.paved && !c.wreck && !jump && car.visible,
+        clock / 1000,
+      );
     }
     const car = cars.get(me.id)!,
       { x, z } = car.position,
-      y = me.wreck === "water" ? me.y : car.position.y,
-      a = car.rotation.y;
+      y = me.wreck === "water" ? me.y : car.position.y;
+    // Look partway down the actual travel direction so the driver sees the exit.
+    const slipAngle = me.drifting ? Math.atan2(me.slip, me.v) * 0.62 : 0;
+    slideAngle += (slipAngle - slideAngle) * (1 - Math.exp(-dt * 7));
+    const a = car.rotation.y + slideAngle;
     const underground = y < -0.05;
     const riderNearby = streetLife(
       chunks,
@@ -1013,13 +1028,19 @@ export function cityView(
     materials[6].visible = !underground;
     shadow.visible = me.wreck !== "water";
     shadow.position.set(x, y - 0.025, z);
-    shadow.rotation.set(-Math.PI / 2 + car.rotation.x, a, 0, "YXZ");
+    shadow.rotation.set(
+      -Math.PI / 2 + car.rotation.x,
+      car.rotation.y,
+      0,
+      "YXZ",
+    );
     if (sun.target.position.distanceTo(car.position) > 12) {
       sun.target.position.copy(car.position);
       sun.position.set(x + 38, y + 82, z - 26);
       renderer.shadowMap.needsUpdate = true;
     }
     const portrait = camera.aspect < 1;
+    driftView += (Number(!!me.drifting) - driftView) * (1 - Math.exp(-dt * 5));
     if (Math.hypot(x - wallX, z - wallZ) > 8) {
       nearbyWalls.length = 0;
       wallX = x;
@@ -1034,13 +1055,15 @@ export function cityView(
       z,
       y + 1.5,
       a,
-      (portrait ? 9.6 : 7) + me.v * 0.045,
+      (portrait ? 9.6 : 7) + me.v * 0.045 + driftView * 2,
     );
     arm = Math.min(limit, arm + Math.min(dt, 0.1) * 7);
     const back = arm,
       rise = underground
         ? 2.7
-        : (portrait ? 3.7 : 3.2) + Math.max(0, 5 - back) * 0.45;
+        : (portrait ? 3.7 : 3.2) +
+          Math.max(0, 5 - back) * 0.45 +
+          driftView * 1.1;
     const tilt = me.wreck ? 0 : car.rotation.x;
     camera.position.set(
       x - back * Math.sin(a),
