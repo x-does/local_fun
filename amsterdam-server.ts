@@ -83,7 +83,7 @@ export class CityRoom {
     if (
       a.wreck === "water" ||
       b.wreck === "water" ||
-      Math.abs(a.height - b.height) > 1.45
+      Math.abs(a.height + a.lift - b.height - b.lift) > 1.45
     )
       return;
     let pairs = this.pairs.get(a);
@@ -161,6 +161,11 @@ export class CityRoom {
           barrel: [0.355, 0.355, 0.16],
           rider: [0.27, 0.87, 0.07],
         }[item.kind];
+        if (
+          d.lift >
+          { cone: 0.8, crate: 0.84, barrel: 0.96, rider: 1.9 }[item.kind]
+        )
+          continue;
         const hit = contact(
           body(x, z, d.angle),
           body(p.x, p.z, p.a, width, length),
@@ -190,6 +195,10 @@ export class CityRoom {
   retired: string[] = [];
   action(d: Driver, action: string, i: number, now: number) {
     if (d.wreck && action !== "withdraw") return;
+    if (action === "jump") {
+      if (!d.gone && (d.progress < 0 || now >= this.start)) d.jump();
+      return;
+    }
     if (action === "recover") {
       d.recover();
       return;
@@ -289,6 +298,8 @@ setInterval(() => {
           name: d.name,
           p: d.position,
           y: d.height,
+          lift: d.lift,
+          vertical: d.vertical,
           a: d.angle,
           pitch: d.pitch,
           v: d.speed,

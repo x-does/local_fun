@@ -132,6 +132,7 @@ export function surface(
     height = 0,
     pitch = 0,
     deck = false;
+  let tunnelEdge: Contact | undefined;
   const s = Math.sin(angle),
     c = Math.cos(angle);
   for (const [a, b, X, Z, w, , bridge, tunnel, h, H] of cell.roads) {
@@ -142,6 +143,18 @@ export function surface(
     const t = Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / l2));
     const distance = Math.hypot(x - a - dx * t, z - b - dz * t),
       level = h + (H - h) * t;
+    if (
+      y < -1.2 &&
+      Math.abs(y - level) < 1.2 &&
+      distance > w / 2 + 0.25 &&
+      distance < w / 2 + 1.5
+    ) {
+      tunnelEdge = {
+        nx: (a + dx * t - x) / distance,
+        nz: (b + dz * t - z) / distance,
+        depth: distance - w / 2 - 0.25,
+      };
+    }
     const score = distance + Math.abs(y - level) * 3;
     if (distance > w / 2 + 0.25 || Math.abs(y - level) > 1.2 || score >= best)
       continue;
@@ -150,7 +163,12 @@ export function surface(
     deck = !!(bridge || tunnel) || Math.abs(level) > 0.4;
     pitch = Math.atan(((H - h) * (s * dx + c * dz)) / l2);
   }
-  if (Math.abs(height - y) > 1.2) return;
+  // A missing deck under the wheels is a drop, not a solid wall.
+  // Keep the tunnel ceiling solid when leaving a below-grade road.
+  if (height - y > 1.2) {
+    if (tunnelEdge) blocked?.(tunnelEdge);
+    return;
+  }
   if (Math.abs(height) < 1) {
     const car = body(x, z, angle);
     for (const rings of cell.walls) {
@@ -223,6 +241,32 @@ export class Vehicle {
   angle = 0;
   height = 0;
   pitch = 0;
+  // Height tracks the road layer independently of the airborne chassis.
+  lift = 0;
+  vertical = 0;
+  jumpDelay = 0;
+  jump() {
+    if (
+      this.wreck ||
+      this.jumpDelay ||
+      this.lift ||
+      this.speed < 4 ||
+      this.height < -0.3
+    )
+      return;
+    this.vertical = 7.5;
+    this.jumpDelay = 1.45;
+  }
+  private fall(dt: number) {
+    this.jumpDelay = Math.max(0, this.jumpDelay - dt);
+    if (!this.lift && !this.vertical) return;
+    this.vertical -= 15 * dt;
+    this.lift = Math.max(0, this.lift + this.vertical * dt);
+    if (!this.lift) {
+      this.vertical = 0;
+      this.jumpDelay = Math.max(this.jumpDelay, 0.3);
+    }
+  }
   speed = 0;
   steer = 0;
   power = 0;
@@ -232,6 +276,7 @@ export class Vehicle {
   private slide = 0;
   get drifting() {
     return (
+      !this.lift &&
       this.slide > 0.08 &&
       this.paved &&
       this.speed > 3 &&
@@ -276,6 +321,7 @@ export class Vehicle {
     this.cooldown = 0.5;
     if (this.damage === 100) {
       this.wreck = "fire";
+      this.lift = this.vertical = 0;
       this.speed = this.lateral = this.spin = 0;
     }
   }
@@ -283,7 +329,7 @@ export class Vehicle {
     const x = this.position[0] + dx,
       z = this.position[1] + dz;
     const g = surface(x, z, this.height, this.angle);
-    if (!g || g.water) return false;
+    if (!g || g.water || this.height - g.height > 0.25) return false;
     this.position = [x, z];
     this.paved = g.paved;
     this.grassTarget = g.grass;
@@ -302,10 +348,41 @@ export class Vehicle {
       tangent = Math.hypot(tx, tz);
     const carry = Math.max(0, 1 - (0.34 * hit) / Math.max(0.01, tangent));
     const bounce = normal > 0 ? normal : hit > 3 ? hit * 0.15 : 0;
+    // A held steering input against a long wall otherwise converts each
+    // frame of forward travel into another impact until the driver stalls.
+    if (tangent > 2 && tangent > hit && !this.lift) {
+      const along = Math.atan2(tx, tz) + (this.speed < 0 ? Math.PI : 0);
+      const delta = along - this.angle;
+      const a =
+        this.angle +
+        clamp(Math.atan2(Math.sin(delta), Math.cos(delta)), dt * 2.6);
+      const road = surface(...this.position, this.height, a);
+      if (road && !road.water) this.angle = a;
+    }
     this.setVelocity(tx * carry + nx * bounce, tz * carry + nz * bounce);
     if (!carry && bounce === 0) this.speed = this.lateral = 0;
     const [vx, vz] = this.velocity();
     this.move(vx * dt, vz * dt);
+    // Let the driver pivot away from a barrier even when the normal
+    // impulse has cancelled the drive force. Check the rotated corners.
+    if (
+      this.steer &&
+      this.power &&
+      Math.abs(this.speed) < 3 &&
+      !this.lift &&
+      dt > 0
+    ) {
+      const turn = this.steer * this.power * dt * 1.65;
+      const clearance = Math.abs(turn) * 2.4;
+      const a = this.angle + turn;
+      const u = this.position[0] + nx * clearance,
+        v = this.position[1] + nz * clearance;
+      const g = surface(u, v, this.height, a);
+      if (g && !g.water && Math.abs(g.height - this.height) < 0.25) {
+        this.position = [u, v];
+        this.angle = a;
+      }
+    }
   }
   damage = 0;
   wreck: "water" | "fire" | null = null;
@@ -325,6 +402,7 @@ export class Vehicle {
         0;
     this.paved = true;
     this.grass = this.grassTarget = this.spin = 0;
+    this.vertical = this.jumpDelay = this.lift = 0;
     this.generation++;
     this.handbrake = false;
     this.slide = 0;
@@ -347,10 +425,12 @@ export class Vehicle {
       return;
     }
     this.cooldown = Math.max(0, this.cooldown - dt);
+    this.fall(dt);
     const v = this.speed;
     this.spin *= Math.exp(-4 * dt);
     this.grass += clamp(this.grassTarget - this.grass, dt * 5);
     const initiate =
+      !this.lift &&
       this.handbrake &&
       this.paved &&
       v > 5 &&
@@ -359,10 +439,11 @@ export class Vehicle {
       Number(initiate) - this.slide,
       dt * (initiate ? 5 : 2.5),
     );
-    const grip = (10 - 8.55 * this.slide) * (1 - this.grass) + 3.6 * this.grass;
+    const grip =
+      (14 - 12.55 * this.slide) * (1 - this.grass) + 3.6 * this.grass;
     // Keep tight parking turns, but give short steering taps less bite at speed.
     const fast = Math.max(0, Math.abs(v) - 6);
-    const target = (this.steer * 0.62) / (1 + fast * 0.12);
+    const target = (this.steer * 0.62) / (1 + fast * 0.085);
     const rate = this.wheel * this.steer <= 0 ? 4.8 : 2.7 / (1 + fast * 0.08);
     this.wheel += clamp(target - this.wheel, dt * rate);
     const braking = v * this.power < 0;
@@ -373,33 +454,42 @@ export class Vehicle {
       0.75 +
       1.35 * this.grass +
       (0.005 + 0.023 * this.grass) * v * v +
-      this.slide * 2;
+      this.slide * 2 +
+      // Bleed speed on sustained lock, not on small steering corrections.
+      Math.min(10, Math.max(0, v - 7) * 1.65) *
+        Math.min(1, Math.abs(this.wheel) * 3) *
+        (1 - this.slide);
     const coast = v - clamp(v, resistance * dt);
     const speed =
       coast + dt * (this.power * drive - 9.81 * Math.sin(this.pitch));
     this.speed =
       braking && speed * v < 0 ? 0 : Math.max(-8, Math.min(36, speed));
-    if (!this.speed && !this.lateral) return;
+    if (this.lift) this.speed = v;
+    if (!this.speed && !this.lateral && !this.jumpDelay) return;
     // Bicycle steering with a lateral acceleration limit and damped tyre slip.
-    const yaw =
-      clamp(
-        (this.speed * Math.tan(this.wheel)) / 2.55,
-        (10 - 6 * this.grass) / Math.max(1, Math.abs(this.speed)) +
-          this.slide * 0.88,
-      ) *
-        dt +
-      this.spin * dt;
+    const yaw = this.lift
+      ? 0
+      : clamp(
+          (this.speed * Math.tan(this.wheel)) / 2.55,
+          (22 - 12 * this.grass) / Math.max(1, Math.abs(this.speed)) +
+            this.slide * 0.88,
+        ) *
+          dt +
+        this.spin * dt;
     const angle = this.angle + yaw,
       s = Math.sin(angle),
       c = Math.cos(angle);
     // Rotate existing momentum into the new body frame before tyre friction.
-    if (this.slide > 0 || Math.abs(this.spin) > 0.01 || this.grass > 0) {
+    if (
+      !this.lift &&
+      (this.slide > 0 || Math.abs(this.spin) > 0.01 || this.grass > 0)
+    ) {
       const forward = this.speed * Math.cos(yaw) + this.lateral * Math.sin(yaw);
       this.lateral =
         (this.lateral * Math.cos(yaw) - this.speed * Math.sin(yaw)) *
         Math.exp(-grip * dt);
       this.speed = clamp(forward, 36);
-    } else
+    } else if (!this.lift)
       this.lateral = (this.lateral - this.speed * yaw) * Math.exp(-grip * dt);
     const x = this.position[0] + (this.speed * s + this.lateral * c) * dt,
       z = this.position[1] + (this.speed * c - this.lateral * s) * dt;
@@ -407,17 +497,32 @@ export class Vehicle {
     const ground = surface(x, z, this.height, angle, (hit) => (obstacle = hit));
     if (!ground) {
       if (obstacle) this.rebound(obstacle, dt);
-      else this.speed = this.lateral = 0;
+      else {
+        // At the edge of the city inventory, retain motion along the
+        // district border instead of freezing both axes.
+        const [u, v] = this.position;
+        const [vx, vz] = this.velocity();
+        if (nearby(x, v) && this.move(x - u, 0))
+          this.setVelocity(vx, -vz * 0.15);
+        else if (nearby(u, z) && this.move(0, z - v))
+          this.setVelocity(-vx * 0.15, vz);
+        else this.setVelocity(-vx * 0.15, -vz * 0.15);
+      }
       this.slide = this.spin = 0;
       return;
     }
     this.angle = angle;
     this.position = [x, z];
+    const drop = this.height - ground.height;
+    if (this.lift || drop > 0.25) {
+      this.lift = Math.max(0, this.lift + drop);
+      if (!this.lift) this.vertical = 0;
+    }
     this.height = ground.height;
     this.pitch = ground.pitch;
     this.paved = ground.paved;
     this.grassTarget = ground.grass;
-    if (ground.water) {
+    if (ground.water && !this.lift) {
       const factor = Math.min(1, 10 / Math.hypot(this.speed, this.lateral));
       this.drift = [
         (this.speed * s + this.lateral * c) * factor,

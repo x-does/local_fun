@@ -17,10 +17,10 @@ document.body.innerHTML = `<canvas id="driveCity"></canvas>
 <nav><button id="friends">Room</button><button id="more" aria-label="More options">•••</button></nav>
 <button id="mini" aria-label="Open city map"><canvas width="360" height="360"></canvas><span>N</span></button>
 <div id="status" role="status"></div><button id="enterRace" hidden></button>
-<div id="controls"><div><button data-key="ArrowLeft" aria-label="Left">◀</button><button data-key="ArrowRight" aria-label="Right">▶</button></div><div><button id="drift" data-key="touchDrift">Drift</button><button data-key="ArrowDown">Brake</button><button data-key="ArrowUp">Drive</button></div></div>
+<div id="controls"><div><button data-key="ArrowLeft" aria-label="Left">◀</button><button data-key="ArrowRight" aria-label="Right">▶</button></div><div><button id="jump">Jump</button><button id="drift" data-key="touchDrift">Drift</button><button data-key="ArrowDown">Brake</button><button data-key="ArrowUp">Drive</button></div></div>
 <dialog id="panel"><button id="closePanel" aria-label="Close">×</button><section id="options"><h2>Amsterdam</h2>
 <p>Drive with ↑ or W. Hold ↓ or S to brake, then reverse. Steer with ← → or A D. Slow down before bends and follow the gates in order. Press M for the map or R to recover.</p>
-<p>On pavement above 18 km/h, steer and hold Space or Drift to slide. Countersteer to adjust the slide and release to regain grip. The touch Drift button also applies throttle.</p>
+<p>Tap Jump or press J above 15 km/h to clear low obstacles. On pavement above 18 km/h, steer and hold Space or Drift to slide. Countersteer to adjust the slide and release to regain grip. The touch Drift button also applies throttle.</p>
 <p>Hard impacts dent the car. Smoke warns of damage before the car explodes at 100%. Drive into open water and it sinks. After either wreck you return to your last gate or starting point.</p>
 <p>Free roam: cones +10, wooden crates +25, barrels +50, cyclists +100. Objects return after 18 seconds. Your score lasts for this room session.</p>
 <button id="sound"></button> <button id="recover">Return to start or last gate</button>
@@ -42,7 +42,15 @@ const { tiles, events }: { tiles: Record<string, string>; events: Event[] } =
     signal: AbortSignal.timeout(12000),
   }).then((r) => r.json());
 const view = cityView(el("driveCity") as HTMLCanvasElement, tiles, events);
-const pressed = new Set<string>();
+// Releasing one thumb must not cancel another finger or keyboard input.
+const inputs = new Map<string, string>();
+const pressed = {
+  clear: () => inputs.clear(),
+  has: (key: string) => {
+    for (const value of inputs.values()) if (value === key) return true;
+    return false;
+  },
+};
 let ctx: AudioContext | undefined,
   audio: ReturnType<typeof soundscape> | undefined;
 let enabled = localStorage.getItem("city-audio") !== "off";
@@ -271,14 +279,18 @@ el("mini").onclick = () => open("mapInfo");
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-key]")) {
   b.onpointerdown = (e) => {
     b.setPointerCapture(e.pointerId);
-    pressed.add(b.dataset.key!);
+    inputs.set("p" + e.pointerId, b.dataset.key!);
     send("drive");
   };
-  b.onlostpointercapture = () => {
-    pressed.delete(b.dataset.key!);
+  b.onlostpointercapture = (e) => {
+    inputs.delete("p" + e.pointerId);
     send("drive");
   };
 }
+el("jump").onpointerdown = (e) => {
+  e.preventDefault();
+  if (ready) send("jump");
+};
 const keys: Record<string, string> = {
   w: "ArrowUp",
   s: "ArrowDown",
@@ -288,13 +300,14 @@ const keys: Record<string, string> = {
 addEventListener("keydown", (e) => {
   if (panel.open) return;
   if (e.key === " ") e.preventDefault();
+  if (e.code === "KeyJ" && ready && !e.repeat) send("jump");
   if (e.key === "m") open("mapInfo");
   if (e.key === "r" && !e.repeat) send("recover");
-  pressed.add(keys[e.key] || e.key);
+  inputs.set(e.code || e.key, keys[e.key.toLowerCase()] || e.key);
   if (!e.repeat) send("drive");
 });
 addEventListener("keyup", (e) => {
-  pressed.delete(keys[e.key] || e.key);
+  inputs.delete(e.code || e.key);
   send("drive");
 });
 addEventListener("blur", () => {
@@ -462,11 +475,12 @@ function frame(now: number) {
   el("condition").textContent = me.damage
     ? `Damage ${me.damage}%`
     : "AMSTERDAM";
+  if (me.lift > 0.08) el("condition").textContent = "AIRBORNE";
   el("condition").style.color =
     me.damage >= 70 ? "#ff8b76" : me.damage ? "#ffcb59" : "";
-  if (me.wreck) pressed.clear();
+
   el("citySpeed").textContent = ready
-    ? `${me.v < 0 ? "R " : ""}${Math.round(Math.abs(me.v) * 3.6)} km/h`
+    ? `${me.v < -0.14 ? "R " : ""}${Math.round(Math.abs(me.v) * 3.6)} km/h`
     : "Loading streets…";
   status.textContent = me.wreck
     ? `${me.wreck === "water" ? "Submerged" : "Car destroyed"} · Recovering in ${Math.ceil(3.5 - me.elapsed)}s`
@@ -479,6 +493,29 @@ function frame(now: number) {
           : state.results.length
             ? "Results · " + state.results.join(" / ")
             : "";
+  if (!status.textContent && !racing && ready && !me.wreck) {
+    // Surface the first sharp turn before the short starting street ends.
+    if (near >= 0 && me.v > 2) {
+      const [, corner, next] = events[near].path;
+      const dx = corner[0] - x,
+        dz = corner[1] - z;
+      const forward = dx * Math.sin(me.a) + dz * Math.cos(me.a);
+      const turn = Math.atan2(next[0] - corner[0], next[1] - corner[1]) - me.a;
+      if (
+        forward > 1 &&
+        forward < 32 &&
+        Math.abs(dx * Math.cos(me.a) - dz * Math.sin(me.a)) < 4 &&
+        Math.abs(Math.sin(turn)) > 0.72
+      )
+        status.textContent =
+          (Math.sin(turn) > 0 ? "↰ Left" : "↱ Right") +
+          " · " +
+          Math.round(forward) +
+          " m";
+    }
+    if (me.damage && Math.abs(me.v) < 0.4 && pressed.has("ArrowUp"))
+      status.textContent = "Steer away or hold Brake to reverse";
+  }
   map(mini, me);
   if (panel.open && !el("mapInfo").hidden) map(big, me);
 }

@@ -534,3 +534,56 @@ test("prefetch tracks direction and tile hashes match published data", () => {
       hash,
     );
 });
+
+test("Amstel deck exit keeps momentum through the drop and landing", () => {
+  const d = new Driver();
+  d.place(1);
+  d.power = 1;
+  let peak = 0;
+  for (let i = 0; i < 480; i++) {
+    d.advance(1 / 60);
+    peak = Math.max(peak, d.lift);
+    if (i > 360) assert.ok(d.speed > 15);
+  }
+  assert.ok(peak > 4);
+  assert.equal(d.lift, 0);
+  assert.equal(d.damage, 0);
+});
+
+test("timed jump clears the Docklands cone without scoring or double jumping", () => {
+  const room = new CityRoom(),
+    d = new Driver();
+  room.drivers.set(d.id, d);
+  room.action(d, "jump", 0, 0);
+  assert.equal(d.vertical, 0);
+  for (let i = 0; i < 180; i++) {
+    d.input = i * 17;
+    d.power = 1;
+    if (i === 116 || i === 145) room.action(d, "jump", 0, d.input);
+    room.tick(d.input, 1 / 60);
+    if (i === 145) assert.ok(d.lift > 1.6 && d.vertical <= 0);
+  }
+  assert.equal(d.lift, 0);
+  assert.equal(d.score, 0);
+  assert.ok(d.speed > 10);
+  d.advance(0.6);
+  d.jump();
+  d.advance(0.1);
+  assert.ok(d.lift > 0);
+  d.recover();
+  assert.equal(d.lift, 0);
+  assert.equal(d.vertical, 0);
+});
+
+test("holding throttle through the Docklands turn clears both corners", () => {
+  for (const z of [-307, -305, -303, -301, -299]) {
+    const d = new Driver();
+    d.power = 1;
+    for (let i = 0; i < 420; i++) {
+      d.steer = d.position[1] > z && d.angle < 1.68 ? 1 : 0;
+      d.advance(1 / 60);
+    }
+    assert.equal(d.damage, 0);
+    assert.ok(d.position[0] > 2565 && d.speed > 8);
+  }
+});

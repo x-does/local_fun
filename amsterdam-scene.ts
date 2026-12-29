@@ -42,6 +42,8 @@ export type Car = {
   y: number;
   a: number;
   pitch: number;
+  lift: number;
+  vertical: number;
   v: number;
   score: number;
   hit: Kind | null;
@@ -161,14 +163,16 @@ function district(tile: Tile, materials: T.Material[], key: string) {
     color: string,
     material = 0,
   ) {
-    if (points.length < 3) return;
-    const triangles = T.ShapeUtils.triangulateShape(
-      points.map(([x, z]) => new T.Vector2(x, z)),
-      holes.map((ring) => ring.map(([x, z]) => new T.Vector2(x, z))),
+    if (!points || points.length < 3) return;
+    // Three removes closing duplicates in place. Use those same arrays for
+    // vertex indexing or a closed courtyard shifts every subsequent hole.
+    const rings = [points, ...holes].map((ring) =>
+      ring.map(([x, z]) => new T.Vector2(x, z)),
     );
+    const triangles = T.ShapeUtils.triangulateShape(rings[0], rings.slice(1));
     face(
       material,
-      [points, ...holes].flat().map(([x, z]) => [x, height, z]),
+      rings.flat().map((p) => [p.x, height, p.y]),
       color,
       1,
       1,
@@ -1349,6 +1353,7 @@ export function cityView(
     name,
     material: new T.MeshLambertMaterial({ side: T.DoubleSide }),
     users: 0,
+    texture: null as T.Texture | null,
   }));
   materials.push(...atlases.map((a) => a.material));
   function atlasUsers(group: T.Group, delta: number) {
@@ -1362,18 +1367,26 @@ export function cityView(
         continue;
       atlas.users += delta;
       if (!atlas.users) {
-        material.map?.dispose();
+        atlas.texture?.dispose();
+        atlas.texture = null;
         material.map = null;
         material.needsUpdate = true;
-      } else if (!material.map) {
-        const map = new T.TextureLoader().load(`amsterdam/${name}.webp`);
+      } else if (!atlas.texture) {
+        // Keep patterned walls while the municipal image loads or if it fails.
+        material.map = materials[1].map;
+        material.needsUpdate = true;
+        const map = new T.TextureLoader().load(
+          `amsterdam/${name}.webp`,
+          (loaded) => {
+            if (atlas.texture === loaded) material.map = loaded;
+          },
+        );
         map.colorSpace = T.SRGBColorSpace;
         map.anisotropy = Math.min(
           mobile ? 4 : 8,
           renderer.capabilities.getMaxAnisotropy(),
         );
-        material.map = map;
-        material.needsUpdate = true;
+        atlas.texture = map;
       }
     }
   }
@@ -1534,15 +1547,34 @@ export function cityView(
         scene.add(car);
       }
       const sinking = c.wreck === "water";
+      // Do not predict a bumper through a facade between network updates.
+      const speed = Math.hypot(c.v, c.slip);
+      let lead = age;
+      if (c === me && speed > 0.1 && age > 0) {
+        const heading = c.a + Math.atan2(c.slip, c.v);
+        const room = clearance(
+          nearbyWalls,
+          c.p[0],
+          c.p[1],
+          c.y + 0.7,
+          heading + Math.PI,
+          4,
+        );
+        lead = Math.min(age, Math.max(0, room - 1.8) / speed);
+      }
       look.set(
-        c.p[0] + age * (c.v * Math.sin(c.a) + (c.slip || 0) * Math.cos(c.a)),
-        c.y + 0.02 - (sinking ? Math.min(3, c.elapsed * 1.35) : 0),
-        c.p[1] + age * (c.v * Math.cos(c.a) - (c.slip || 0) * Math.sin(c.a)),
+        c.p[0] + lead * (c.v * Math.sin(c.a) + (c.slip || 0) * Math.cos(c.a)),
+        c.y +
+          (c.lift || 0) +
+          0.02 -
+          (sinking ? Math.min(3, c.elapsed * 1.35) : 0),
+        c.p[1] + lead * (c.v * Math.cos(c.a) - (c.slip || 0) * Math.sin(c.a)),
       );
       const jump = car.position.distanceTo(look) > 5;
       car.position.lerp(look, jump ? 1 : f);
       car.rotation.x +=
-        (-c.pitch +
+        (-c.pitch -
+          T.MathUtils.clamp((c.vertical || 0) * 0.018, -0.16, 0.12) +
           (sinking ? Math.min(0.62, c.elapsed) : 0) -
           car.rotation.x) *
         (jump ? 1 : f);
@@ -1577,13 +1609,8 @@ export function cityView(
     );
     materials[6].visible = !underground;
     shadow.visible = me.wreck !== "water";
-    shadow.position.set(x, y - 0.025, z);
-    shadow.rotation.set(
-      -Math.PI / 2 + car.rotation.x,
-      car.rotation.y,
-      0,
-      "YXZ",
-    );
+    shadow.position.set(x, me.y - 0.005, z);
+    shadow.rotation.set(-Math.PI / 2 - me.pitch, car.rotation.y, 0, "YXZ");
     if (sun.target.position.distanceTo(car.position) > 12) {
       sun.target.position.copy(car.position);
       sun.position.set(x + 38, y + 82, z - 26);
@@ -1599,7 +1626,7 @@ export function cityView(
         for (const [height, ...rings] of data.b)
           collectWalls(rings, height, x, z, nearbyWalls);
     }
-    const limit = clearance(
+    let limit = clearance(
       nearbyWalls,
       x,
       z,
@@ -1607,6 +1634,16 @@ export function cityView(
       a,
       (portrait ? 9.6 : 7) + me.v * 0.045 + driftView * 2,
     );
+    // A single centre ray misses a building corner beside the lens.
+    for (const offset of [-0.32, 0.32])
+      limit = clearance(
+        nearbyWalls,
+        x + offset * Math.cos(a),
+        z - offset * Math.sin(a),
+        y + 1.5,
+        a,
+        limit,
+      );
     arm = Math.min(limit, arm + Math.min(dt, 0.1) * 7);
     const back = arm,
       rise = underground
@@ -1614,7 +1651,7 @@ export function cityView(
         : (portrait ? 3.7 : 3.2) +
           Math.max(0, 5 - back) * 0.45 +
           driftView * 1.1;
-    const tilt = me.wreck ? 0 : car.rotation.x;
+    const tilt = me.wreck || me.lift ? 0 : car.rotation.x;
     camera.position.set(
       x - back * Math.sin(a),
       y + rise + back * tilt,

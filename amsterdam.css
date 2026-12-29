@@ -116,6 +116,7 @@ body.city {
   padding: 0;
   margin: 2px;
 }
+#controls #jump,
 #controls #drift {
   position: absolute;
   right: 2px;
@@ -124,6 +125,13 @@ body.city {
   border-color: #ffcb59;
   color: #ffcb59;
 }
+#controls #jump {
+  left: 2px;
+  right: auto;
+  border-color: #7ef4ea;
+  color: #7ef4ea;
+}
+#controls #jump:active,
 #controls #drift.sliding,
 #controls #drift:active {
   background: #ffcb59;

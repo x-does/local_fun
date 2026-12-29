@@ -76,6 +76,16 @@ try {
   await host.waitForFunction(
     () => parseInt(document.querySelector("#citySpeed")!.textContent!) >= 25,
   );
+  await host.tap("#jump");
+  await host.waitForSelector('#condition:text-is("AIRBORNE")');
+  await host.waitForSelector('#condition:text-is("AMSTERDAM")');
+  await host.keyboard.up("w");
+  await host.keyboard.press("r");
+  await host.waitForSelector('#citySpeed:text-is("0 km/h")');
+  await host.keyboard.down("w");
+  await host.waitForFunction(
+    () => parseInt(document.querySelector("#citySpeed")!.textContent!) >= 25,
+  );
   await host.keyboard.down("Space");
   await host.keyboard.down("d");
   await host.waitForSelector("#drift.sliding");

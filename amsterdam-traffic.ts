@@ -110,7 +110,7 @@ export function traffic(scene: T.Scene) {
   let candidates: Item[] = [],
     lastX = Infinity,
     lastZ = Infinity,
-    loaded = -1;
+    loaded = new Set<Tile>();
   return (
     chunks: Map<string, { data: Tile }>,
     x: number,
@@ -130,11 +130,15 @@ export function traffic(scene: T.Scene) {
       ),
     );
     let riderNearby = false;
-    if (Math.hypot(x - lastX, z - lastZ) > 12 || loaded !== chunks.size) {
+    if (
+      Math.hypot(x - lastX, z - lastZ) > 12 ||
+      loaded.size !== chunks.size ||
+      Array.from(chunks.values()).some((c) => !loaded.has(c.data))
+    ) {
       candidates = [];
       lastX = x;
       lastZ = z;
-      loaded = chunks.size;
+      loaded = new Set(Array.from(chunks.values(), (c) => c.data));
       for (const { data } of chunks.values())
         for (const r of data.r) {
           if (
