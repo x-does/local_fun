@@ -11,7 +11,7 @@ try {
   p.on("response", (r) => {
     if (r.status() >= 400) errors.push(r.url());
   });
-  await p.goto(process.env.KART_URL || "http://127.0.0.1:13200/games/kart/");
+  await p.goto((process.env.KART_URL || "http://127.0.0.1:13200/games/kart/")+'?classic');
   await p.evaluate(async () => {
     await document.fonts.ready;
     await document.querySelector("img")!.decode();

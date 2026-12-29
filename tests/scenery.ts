@@ -26,7 +26,7 @@ try {
     const save = (name: string) =>
       page.screenshot({ path: `${process.env.SHOTS || "/tmp"}/${name}.png` });
     await page.goto(
-      process.env.KART_URL || "http://127.0.0.1:13200/games/kart/",
+      (process.env.KART_URL || "http://127.0.0.1:13200/games/kart/")+'?classic',
     );
     await page.evaluate(() => document.fonts.ready);
     if (!track) await save(mobile ? "phone-home" : "home");

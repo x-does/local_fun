@@ -23,7 +23,7 @@ try {
           return open.call(this, data);
         };
       });
-      await p.goto(root);
+      await p.goto(root+'?classic');
     }
     host.on("dialog", d => d.accept());
     await host.click("#create");
@@ -59,7 +59,7 @@ try {
     guest = await context.newPage();
     guest.setDefaultTimeout(15000);
     guest.on("pageerror", e => errors.push(e.message));
-    await guest.goto(root);
+    await guest.goto(root+'?classic');
     await guest.click("#rejoin");
     await guest.click("#drive");
     await guest.waitForSelector("#stage:not(.tv)");

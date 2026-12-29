@@ -21,7 +21,7 @@ async function open(mobile: boolean) {
   });
   page.setDefaultTimeout(12000);
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto(root);
+  await page.goto(root+'?classic');
   return page;
 }
 

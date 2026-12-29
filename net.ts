@@ -1,3 +1,4 @@
+import { localStorage, sessionStorage } from './browser-storage.ts';
 import { Room, clock } from "./room.ts";
 const resumeKey = "resume" + location.pathname;
 export function lastSession() {

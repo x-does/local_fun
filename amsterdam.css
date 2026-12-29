@@ -1,0 +1,310 @@
+body.city {
+  overflow: hidden;
+  font: 15px system-ui;
+  background: #102234;
+  color: white;
+  --glass: #0b1c2ee8;
+}
+.city button,
+.city input,
+.city dialog,
+#dash,
+#status:not(:empty) {
+  background: var(--glass);
+  color: white;
+  border: 1px solid #ffffff47;
+  border-radius: 14px;
+  padding: 12px;
+  font: 600 15px system-ui;
+}
+.city button:active,
+.city button[data-key="ArrowUp"],
+#enterRace {
+  color: #102234;
+  background: #ffca57;
+}
+.city a {
+  color: #7ef4ea;
+}
+.city button:disabled {
+  opacity: 0.5;
+}
+#driveCity,
+#dash,
+.city nav,
+#mini,
+#controls,
+#status,
+#enterRace {
+  position: fixed;
+  z-index: 1;
+}
+#driveCity {
+  inset: 0;
+  z-index: 0;
+}
+#dash {
+  top: var(--top);
+  left: var(--left);
+  letter-spacing: 1px;
+}
+#citySpeed {
+  display: block;
+  color: #78f3eb;
+  font-size: 17px;
+}
+#points:not(:empty) {
+  position: fixed;
+  z-index: 1;
+  right: var(--right);
+  top: calc(var(--top) + 52px);
+  background:
+    linear-gradient(90deg, #ffd374 var(--remaining, 0%), transparent 0) bottom /
+      100% 3px no-repeat,
+    var(--glass);
+  color: #ffda74;
+  padding: 6px 12px;
+  border-radius: 12px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.city #controls button:active {
+  background: #fff1b1;
+  transform: scale(0.96);
+}
+.city nav {
+  top: var(--top);
+  right: var(--right);
+  display: flex;
+  gap: 6px;
+}
+#mini {
+  left: var(--left);
+  top: calc(var(--top) + 82px);
+  padding: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  width: clamp(98px, 18vmin, 168px);
+  aspect-ratio: 1;
+}
+#mini canvas,
+#big {
+  display: block;
+  width: 100%;
+}
+#mini span {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  right: 0;
+  font-size: 10px;
+  text-shadow: 0 1px 3px black;
+  color: white;
+}
+#controls {
+  display: flex;
+  justify-content: space-between;
+  left: var(--left);
+  right: var(--right);
+  bottom: var(--bottom);
+  pointer-events: none;
+}
+#controls button {
+  width: clamp(54px, 16vw, 96px);
+  height: clamp(56px, 12vh, 104px);
+  touch-action: none;
+  user-select: none;
+  pointer-events: auto;
+  font-size: 15px;
+  padding: 0;
+  margin: 2px;
+}
+#controls #boost,
+#controls #jump,
+#controls #drift {
+  position: absolute;
+  right: 2px;
+  bottom: calc(100% + 5px);
+  height: clamp(42px, 8vh, 64px);
+  border-color: #ffcb59;
+  color: #ffcb59;
+}
+#controls #boost {
+  right: calc(clamp(54px, 16vw, 96px) + 6px);
+  color: #b6fcff;
+  background: linear-gradient(
+    90deg,
+    #116477 var(--charge, 100%),
+    var(--glass) 0
+  );
+  border-color: #83ebff;
+}
+#controls #boost.active {
+  color: white;
+  box-shadow: 0 0 12px #42e7f6;
+}
+#controls #jump {
+  left: 2px;
+  right: auto;
+  border-color: #7ef4ea;
+  color: #7ef4ea;
+}
+#controls #jump:active,
+#controls #drift.sliding,
+#controls #drift:active {
+  background: #ffcb59;
+  color: #102234;
+}
+#status,
+#enterRace {
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  max-width: 90vw;
+  width: max-content;
+}
+#status {
+  top: calc(var(--top) + 85px);
+  max-width: 55vw;
+  max-height: 22vh;
+  overflow: auto;
+  pointer-events: auto;
+}
+#enterRace {
+  top: calc(var(--top) + 8px);
+  font-size: 13px;
+  padding: 10px 14px;
+  border-radius: 22px;
+}
+.city dialog {
+  width: min(94vw, 540px);
+  max-height: 92dvh;
+  padding: 20px;
+  overflow: auto;
+}
+.city dialog::backdrop {
+  background: #02101c77;
+}
+.city section {
+  display: block;
+}
+.city section[hidden],
+.city button[hidden] {
+  display: none;
+}
+.city h2 {
+  margin-bottom: 20px;
+  font: 700 22px system-ui;
+  text-transform: none;
+  letter-spacing: -0.4px;
+}
+#big {
+  border-radius: 14px;
+  cursor: pointer;
+}
+#routes button {
+  font-variant-numeric: tabular-nums;
+}
+.city p {
+  margin: 14px 0;
+  line-height: 1.55;
+}
+.city input {
+  max-width: 68%;
+}
+#closePanel {
+  float: right;
+  font-size: 20px;
+  padding: 0;
+  width: 46px;
+}
+#routes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 8px;
+}
+#routes button {
+  font-size: 13px;
+  padding: 8px;
+}
+#inviteQR {
+  display: block;
+  margin: 10px auto;
+}
+@media (max-width: 600px) {
+  #enterRace {
+    top: calc(var(--top) + 88px);
+    right: var(--right);
+    left: auto;
+    transform: none;
+  }
+  #status {
+    margin-top: 49px;
+  }
+  #controls #boost {
+    right: calc(clamp(54px, 15vw, 80px) + 6px);
+  }
+  #controls button {
+    width: clamp(54px, 15vw, 80px);
+    height: clamp(58px, 9vh, 80px);
+    border-radius: 24px;
+  }
+  #dash,
+  .city nav button {
+    padding: 9px 12px;
+  }
+  #mini {
+    top: calc(var(--top) + 70px);
+  }
+  #status {
+    left: auto;
+    right: var(--right);
+    transform: none;
+    font-size: 12px;
+  }
+  #dash strong {
+    font-size: 12px;
+  }
+}
+@media (orientation: landscape) {
+  #enterRace {
+    top: var(--top);
+    bottom: auto;
+  }
+  .city #mapInfo {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .city #mapInfo[hidden] {
+    display: none;
+  }
+  .city #routeMode {
+    grid-column: span 2;
+    font-size: 18px;
+    margin: 0;
+  }
+  .city dialog:has(#mapInfo:not([hidden])) {
+    width: min(94vw, 850px);
+  }
+  #routes {
+    margin: 0;
+  }
+}
+#routeMode {
+  margin: 0 46px 8px 0;
+}
+#routeMode button {
+  font-size: 13px;
+  padding: 8px;
+}
+#routeMode button[aria-pressed="true"] {
+  background: #42ffef;
+  color: #102234;
+}
+#pinHint:not([hidden]) {
+  display: block;
+  margin: 4px 0;
+  font-size: 12px;
+}

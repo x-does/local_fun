@@ -24,7 +24,7 @@ try {
         value: async () => (window as any).allow ? "granted" : "denied",
       });
     });
-    await page.goto(process.env.KART_URL!);
+    await page.goto(process.env.KART_URL!+'?classic');
     await page.click("#create");
     await page.check("#online");
     await page.click("#setup .primary");

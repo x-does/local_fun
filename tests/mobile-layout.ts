@@ -9,7 +9,7 @@ const failures: string[] = [];
 try {
   const page = await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
   page.on("pageerror",e=>failures.push(e.message));
-  await page.goto(process.env.KART_URL || "http://127.0.0.1:13200/games/kart/");
+  await page.goto((process.env.KART_URL || "http://127.0.0.1:13200/games/kart/")+'?classic');
   await page.evaluate(()=>document.fonts.ready);
   async function check(id:string,actions:string,extraSizes:number[][] = []) {
     const sizes = [[390,844],[844,390],[320,568],[568,320],[360,640],[640,360],[412,740],[740,412],[375,667],[667,375],[812,320],[768,1024],[1024,768]];

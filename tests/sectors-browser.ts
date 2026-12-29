@@ -20,7 +20,7 @@ try {
       latest = m.state;
       earned ||= m.state.cues.some((e: {kind: string}) => e.kind === "sector");
     }));
-    await page.goto(process.env.KART_URL || "http://127.0.0.1:13200/games/kart/");
+    await page.goto((process.env.KART_URL || "http://127.0.0.1:13200/games/kart/")+'?classic');
     await page.click("#create");
     await page.check("#online");
     await page.locator("#track label").nth(track).click();

@@ -20,7 +20,7 @@ try {
       if (msg.type === "state") latest = msg.state;
     });
   });
-  await page.goto(process.env.KART_URL || "http://127.0.0.1:13100/games/kart/");
+  await page.goto((process.env.KART_URL || "http://127.0.0.1:13100/games/kart/")+'?classic');
   await page.click("#create");
   await page.check("#online");
   await page.fill("#bots", "0");

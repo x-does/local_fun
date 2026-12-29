@@ -1,0 +1,799 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { CityRoom, Driver, routes, citySocket } from "../amsterdam-server.ts";
+import { WebSocket, WebSocketServer } from "ws";
+import { once } from "node:events";
+import { ahead } from "../amsterdam-scene.ts";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { gunzipSync } from "node:zlib";
+import type { Tile } from "../amsterdam-scene.ts";
+import { nearby, surface } from "../amsterdam-physics.ts";
+import { walls } from "../amsterdam-walls.ts";
+import { clearance, collectWalls, type Wall } from "../amsterdam-effects.ts";
+import { street, pose } from "../amsterdam-street.ts";
+import { skidMarks } from "../amsterdam-tracks.ts";
+import * as T from "three";
+import { body, contact, trunk, wallContact } from "../amsterdam-contact.ts";
+
+test("oriented bumpers, mirrors, wall edges and trunks follow the body", () => {
+  const a = body(0, 0, 0);
+  assert.ok(contact(a, body(0, 4.19, 0)));
+  assert.equal(contact(a, body(0, 4.21, 0)), undefined);
+  assert.ok(contact(a, body(3.19, 0, Math.PI / 2)));
+  assert.equal(contact(a, body(3.21, 0, Math.PI / 2)), undefined);
+  assert.ok(trunk(a, [1.25, 1], 0.21));
+  assert.equal(trunk(a, [1.35, 1], 0.21), undefined);
+  assert.equal(
+    wallContact(a, [
+      [
+        [-5, 2],
+        [5, 2],
+        [5, 6],
+        [-5, 6],
+      ],
+    ])?.nz,
+    -1,
+  );
+});
+
+test("scrapes retain tangential momentum, direct impacts bounce and dent the front", () => {
+  const d = new Driver();
+  d.angle = 0;
+  d.speed = 18;
+  d.lateral = -2;
+  d.rebound({ nx: 1, nz: 0, depth: 0.02 }, 0);
+  assert.ok(d.speed > 16);
+  assert.equal(d.damage, 0);
+  d.rebound({ nx: 0, nz: -1, depth: 0.02 }, 0);
+  assert.ok(d.speed < 0);
+  assert.ok(d.dents[0] > 0);
+  assert.equal(d.dents[1], 0);
+});
+
+test("shared starts separate safely, then a rear impact transfers momentum and damages opposite panels", () => {
+  const room = new CityRoom(),
+    a = new Driver(),
+    b = new Driver();
+  a.speed = 15;
+  room.resolveCars(a, b);
+  assert.equal(b.speed, 0);
+  const place = (gap: number) => {
+    b.position = [
+      a.position[0] + Math.sin(a.angle) * gap,
+      a.position[1] + Math.cos(a.angle) * gap,
+    ];
+  };
+  place(6);
+  room.resolveCars(a, b);
+  place(4.1);
+  b.height = 5;
+  room.resolveCars(a, b);
+  assert.equal(b.speed, 0);
+  b.height = 0;
+  room.resolveCars(a, b);
+  assert.ok(b.speed > 7);
+  assert.ok(Math.abs(a.speed + b.speed - 15) < 0.001);
+  assert.ok(a.dents[0] > 0 && b.dents[1] > 0);
+  assert.equal(
+    contact(body(...a.position, a.angle), body(...b.position, b.angle)),
+    undefined,
+  );
+});
+
+test("grass builds drag and reduces acceleration progressively", () => {
+  assert.equal(surface(...at(0, 1, 10), 0, 0.184063)?.grass, 0.5);
+  const a = new Driver(),
+    b = new Driver();
+  b.position = [2525.6, -40];
+  b.angle = 0;
+  a.power = b.power = 1;
+  b.advance(0.08);
+  a.advance(0.08);
+  assert.ok(b.grass > 0 && b.grass < 1);
+  a.advance(1);
+  b.advance(1);
+  assert.equal(b.grass, 1);
+  assert.ok(b.speed < a.speed * 0.75);
+});
+
+test("drift builds lateral slip only at speed, then restores grip on release", () => {
+  const driver = new Driver();
+  driver.place(2);
+  driver.handbrake = true;
+  driver.power = 1;
+  driver.advance(1.7);
+  assert.equal(driver.drifting, false);
+  driver.steer = -1;
+  driver.advance(0.55);
+  assert.equal(driver.drifting, true);
+  assert.ok(driver.lateral > 3);
+  driver.handbrake = false;
+  driver.steer = 0;
+  driver.advance(0.6);
+  assert.equal(driver.drifting, false);
+  assert.ok(Math.abs(driver.lateral) < 0.6);
+  driver.handbrake = true;
+  driver.recover();
+  assert.equal(driver.handbrake, false);
+  assert.equal(driver.lateral, 0);
+});
+
+test("rear tyre strips stay separate and never connect jumps or interrupted slides", () => {
+  const scene = new T.Scene(),
+    tracks = skidMarks(scene),
+    car = new T.Mesh();
+  const geo = (scene.children[0] as T.Mesh).geometry;
+  tracks.sample("a", car, true, 1);
+  car.position.z = 1;
+  tracks.sample("a", car, true, 1.05);
+  assert.equal(geo.drawRange.count, 12);
+  assert.ok(
+    geo.attributes.position.getX(0) < 0 && geo.attributes.position.getX(4) > 0,
+  );
+  car.position.z = 100;
+  tracks.sample("a", car, true, 1.1);
+  tracks.sample("a", car, false, 1.15);
+  car.position.z++;
+  tracks.sample("a", car, true, 1.2);
+  tracks.sample("b", car, true, 1.25);
+  assert.equal(geo.drawRange.count, 12);
+});
+
+test("street objects are shared, scored once in free roam and restored after 18 seconds", () => {
+  const room = new CityRoom(),
+    a = new Driver(),
+    b = new Driver();
+  room.drivers.set(a.id, a);
+  room.drivers.set(b.id, b);
+  for (let i = 0; i < 110; i++) {
+    a.input = b.input = i * 33;
+    a.power = b.power = 1;
+    room.tick(i * 33, 0.033);
+  }
+  assert.equal(a.score + b.score, 110);
+  assert.equal(room.hits.size, 2);
+  assert.ok([...room.hits.keys()].some((id) => id.endsWith("rider")));
+  a.recover();
+  b.recover();
+  room.tick(23000, 0.033);
+  assert.equal(room.hits.size, 0);
+  a.progress = 0;
+  for (let i = 0; i < 110; i++) {
+    a.input = 24000 + i * 33;
+    a.power = 1;
+    room.tick(a.input, 0.033);
+  }
+  assert.equal(room.hits.size, 0);
+  assert.equal(a.score + b.score, 110);
+});
+
+test("riders move deterministically along level streets and skip bridges", () => {
+  const road = [0, 0, 0, 40, 5, 0, 0, 0, 0, 0];
+  const r = street(road)[0];
+  assert.equal(r.kind, "rider");
+  assert.notEqual(pose(r, 1).z, pose(r, 2).z);
+  assert.deepEqual(pose(r, 5), pose(street([...road])[0], 5));
+  assert.deepEqual(street([...road.slice(0, 6), 1, 0, 0, 0]), []);
+});
+
+test("camera retracts before a wall without slicing it or reacting to walls ahead", () => {
+  const walls: Wall[] = [];
+  collectWalls(
+    [
+      [
+        [-3, -4],
+        [3, -4],
+        [3, -6],
+        [-3, -6],
+      ],
+    ],
+    10,
+    0,
+    0,
+    walls,
+  );
+  assert.equal(clearance(walls, 0, 0, 2, 0, 9), 3.4);
+  assert.equal(clearance(walls, 0, 0, 2, Math.PI, 9), 9);
+  assert.equal(clearance(walls, 0, 0, 12, 0, 9), 9);
+});
+
+test("distinct impacts accumulate damage, explode once and restore the car", () => {
+  const d = new Driver();
+  d.power = 1;
+  d.advance(6);
+  const first = d.damage;
+  assert.ok(first > 0 && first < 50);
+  d.advance(2);
+  assert.equal(d.damage, first);
+  for (let i = 0; i < 8 && !d.wreck; i++) {
+    const prev = d.damage;
+    d.power = -1;
+    d.advance(1.7);
+    d.power = 1;
+    d.advance(3);
+    assert.ok(d.damage > prev);
+  }
+  assert.equal(d.wreck, "fire");
+  assert.equal(d.damage, 100);
+  const pos = d.position;
+  d.advance(0.2);
+  assert.deepEqual(d.position, pos);
+  d.advance(3.5);
+  assert.equal(d.wreck, null);
+  assert.equal(d.damage, 0);
+  assert.deepEqual(d.position, routes[0].path[0]);
+});
+
+test("drive off the bank, sink, and respawn at the last earned checkpoint", () => {
+  const d = new Driver();
+  d.progress = 1;
+  d.position = [2525.6, -40];
+  d.angle = 0;
+  d.power = 1;
+  d.advance(3);
+  assert.equal(d.wreck, "water");
+  assert.ok(d.position[1] > -29, "momentum carries the car off the bank");
+  assert.equal(d.speed, 0);
+  assert.equal(d.damage, 100);
+  new CityRoom().action(d, "recover", 0, 0);
+  assert.equal(d.wreck, "water");
+  d.advance(3.5);
+  assert.equal(d.progress, 1);
+  assert.deepEqual(d.position, routes[0].path[1]);
+  assert.equal(d.damage, 0);
+});
+import { panels } from "../amsterdam-panels.ts";
+import { parking, at } from "../amsterdam-sites.ts";
+
+test("street landmarks share collision and spawn coordinates", () => {
+  for (const { p, a } of parking) assert.equal(surface(...p, 0, a), undefined);
+  const driver = new Driver();
+  driver.place(4);
+  assert.equal(surface(...driver.position, 0, driver.angle)?.paved, true);
+  assert.equal(surface(...at(3, 2.7, 4), 0, driver.angle)?.paved, false);
+  const indices = new Set<number>();
+  for (const key of ["0_1", "2_-6", "17_12", "18_12"]) {
+    const tile: Tile = JSON.parse(
+      gunzipSync(readFileSync(`public/amsterdam/${key}.gz`)).toString(),
+    );
+    for (const [, ring] of tile.b)
+      ring.forEach((point, i) => {
+        const id = panels[[...point, ...ring[(i + 1) % ring.length]].join(",")];
+        if (id !== undefined) indices.add(id);
+      });
+  }
+  assert.equal(indices.size, 25);
+});
+
+test("ground, water, walls and elevated roads use mapped geometry", () => {
+  assert.equal(surface(2525.6, -9.2, 0, 0)?.water, true);
+  assert.equal(surface(2549, -320, 0, 0), undefined);
+  assert.equal(surface(2542, -390, 0, 0)?.paved, false);
+  assert.equal(surface(883.1, -2413.4, 6, 0)?.height, 6);
+  assert.equal(surface(2541.9, -328.9, 0, 0)?.paved, true);
+  const found = new Set<number>();
+  for (const key of ["4_-1", "5_-1"]) {
+    const tile: Tile = JSON.parse(
+      gunzipSync(readFileSync(`public/amsterdam/${key}.gz`)).toString(),
+    );
+    for (const [, ring] of tile.b)
+      ring.forEach((p, i) => {
+        const id = walls[[...p, ...ring[(i + 1) % ring.length]].join(",")];
+        if (id !== undefined) found.add(id);
+      });
+  }
+  assert.equal(found.size, 15);
+});
+
+test("steering, braking, reverse and recovery stay independent of the street graph", () => {
+  const d = new Driver();
+  const heading = d.angle;
+  d.steer = 1;
+  d.advance(0.1);
+  assert.equal(d.angle, heading);
+  d.power = 1;
+  for (let i = 0; i < 20; i++) d.advance(0.033);
+  assert.ok(d.angle > heading);
+  assert.ok(d.lateral < 0);
+  d.steer = 0;
+  d.power = -1;
+  for (let i = 0; i < 22; i++) d.advance(0.033);
+  assert.ok(d.speed < 0);
+  d.recover();
+  assert.deepEqual(d.position, routes[0].path[0]);
+  assert.equal(d.speed, 0);
+  d.progress = 0;
+  d.power = 1;
+  for (let i = 0; i < 200; i++) d.advance(0.033);
+  assert.equal(d.angle, heading);
+  assert.equal(d.progress, 1);
+  assert.equal(d.speed, 0);
+  d.recover();
+  assert.deepEqual(d.position, routes[0].path[1]);
+});
+
+test(
+  "room sockets restore the same entrant and allow a roaming third driver",
+  { timeout: 8000 },
+  async () => {
+    const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    server.on("connection", citySocket);
+    await once(server, "listening");
+    const addr = server.address();
+    assert.ok(addr && typeof addr === "object");
+    const sockets: WebSocket[] = [];
+    async function join(name: string, code?: string, secret?: string) {
+      const ws = new WebSocket(
+        `ws://127.0.0.1:${(addr as { port: number }).port}`,
+      );
+      sockets.push(ws);
+      await once(ws, "open");
+      ws.send(JSON.stringify({ name, code, secret }));
+      const hello = JSON.parse((await once(ws, "message"))[0].toString());
+      return {
+        ws,
+        hello,
+        send: (action: string, i: number) =>
+          ws.send(JSON.stringify({ action, i })),
+      };
+    }
+    try {
+      const a = await join("A"),
+        b = await join("B", a.hello.code),
+        c = await join("C", a.hello.code);
+      a.send("race", 0);
+      b.send("race", 0);
+      c.send("travel", 5);
+      const disconnected = once(b.ws, "close");
+      b.ws.close();
+      await disconnected;
+      const restored = await join("B", a.hello.code, b.hello.secret);
+      assert.equal(restored.hello.id, b.hello.id);
+      const state = JSON.parse(
+        (await once(restored.ws, "message"))[0].toString(),
+      );
+      assert.equal(state.cars.length, 3);
+      assert.deepEqual(
+        new Set(state.entrants),
+        new Set([a.hello.id, b.hello.id]),
+      );
+      assert.equal(
+        state.cars.find((d: { name: string }) => d.name === "B").n,
+        0,
+      );
+      assert.deepEqual(
+        state.cars.find((d: { name: string }) => d.name === "C").p,
+        routes[5].path[0],
+      );
+    } finally {
+      for (const ws of sockets) ws.terminate();
+      server.close();
+    }
+  },
+);
+
+test("all six directed courses complete and finishers keep driving", () => {
+  assert.equal(routes.length, 6);
+  for (const [i, r] of routes.entries()) {
+    const room = new CityRoom(),
+      a = new Driver(),
+      b = new Driver(),
+      spectator = new Driver();
+    for (const d of [a, b, spectator]) room.drivers.set(d.id, d);
+    for (const d of [a, b]) {
+      room.action(d, "travel", i, 0);
+      room.action(d, "race", i, 0);
+    }
+    room.action(a, "travel", (i + 1) % 6, 1);
+    assert.equal(a.event, i);
+    a.power = 1;
+    let clock = 12000;
+    for (; a.progress >= 0 && clock < 2000000; clock += 33) {
+      // A test driver supplies only throttle and steering. No pose corrections.
+      const [x, z] = a.position;
+      let [u, v] = r.path[a.progress + 1];
+      let d = Math.hypot(u - x, v - z);
+      let next = r.path[a.progress + 2];
+      if (next && d < 6) {
+        const t = Math.min(1, (6 - d) / Math.hypot(next[0] - u, next[1] - v));
+        u += (next[0] - u) * t;
+        v += (next[1] - v) * t;
+      }
+      const err = Math.atan2(u - x, v - z) - a.angle;
+      a.steer = Math.max(
+        -1,
+        Math.min(1, Math.atan2(Math.sin(err), Math.cos(err)) * 1.6),
+      );
+      a.power = a.speed < 5 ? 1 : 0;
+      a.input = clock;
+      room.tick(clock, 0.033);
+    }
+    assert.equal(a.progress, -1, r.name);
+    assert.equal(room.results.length, 1);
+    assert.equal(room.event, i);
+    assert.equal(room.results[0].startsWith("1. "), true);
+    const late = new Driver();
+    room.drivers.set(late.id, late);
+    room.action(late, "travel", i, clock);
+    room.action(late, "race", i, clock);
+    assert.equal(late.progress, -1);
+    room.action(a, "travel", (i + 1) % 6, clock);
+    assert.equal(a.event, (i + 1) % 6);
+    a.power = 1;
+    assert.equal(spectator.progress, -1);
+    const finish = a.position;
+    room.tick(clock, 0.033);
+    assert.notDeepEqual(a.position, finish);
+    b.gone = clock;
+    room.tick(clock + 21000, 0.033);
+    assert.equal(room.event, -1);
+    assert.equal(room.retired.length, 1);
+    room.action(a, "travel", i, clock + 22000);
+    room.action(a, "race", i, clock + 22000);
+    assert.equal(a.progress, 0);
+    assert.deepEqual(room.retired, []);
+    assert.deepEqual(room.results, []);
+  }
+});
+test("race entry checks the level, countdown, and withdrawal once per driver", () => {
+  const room = new CityRoom(),
+    a = new Driver(),
+    b = new Driver();
+  for (const d of [a, b]) room.drivers.set(d.id, d);
+  Object.defineProperty(a, "height", {
+    value: b.height + 6,
+    writable: true,
+    configurable: true,
+  });
+  room.action(a, "race", 0, 1);
+  assert.equal(room.event, -1);
+  Reflect.deleteProperty(a, "height");
+  for (const d of [a, b]) room.action(d, "race", 0, 1);
+  a.power = 1;
+  a.input = 100;
+  room.tick(100, 0.033);
+  assert.deepEqual(a.position, routes[0].path[0]);
+  room.action(a, "withdraw", 0, 110);
+  room.action(a, "withdraw", 0, 120);
+  room.action(a, "race", 0, 130);
+  assert.deepEqual(room.retired, ["Guest · retired"]);
+  assert.equal(a.progress, -1);
+  b.gone = 150;
+  room.tick(19000, 0.033);
+  assert.equal(room.drivers.get(b.id), b);
+  b.gone = 0;
+  b.power = 1;
+  b.input = 19001;
+  room.tick(19001, 0.033);
+  assert.notDeepEqual(b.position, routes[0].path[0]);
+});
+test("municipal tiles include water islands, courtyards, photo facades and separated crossings", () => {
+  const { tiles } = JSON.parse(
+    readFileSync("public/amsterdam/city.json", "utf8"),
+  );
+  const [points, edges, heights]: [number[][], number[][], number[]] =
+    JSON.parse(gunzipSync(readFileSync("amsterdam-roads.gz")).toString());
+  const directed = new Set(edges.map(([a, b]) => `${a}:${b}`));
+  const locations = new Map(points.map((p, i) => [p.join(), i]));
+  let water = 0,
+    courtyards = 0,
+    photos = 0,
+    bridges = 0,
+    tunnels = 0,
+    oneWay = 0;
+  for (const key of Object.keys(tiles)) {
+    const t: Tile = JSON.parse(
+      gunzipSync(readFileSync(`public/amsterdam/${key}.gz`)).toString(),
+    );
+    water += t.w.filter((r) => r.length > 1).length;
+    courtyards += t.b.filter((r) => r.length > 2).length;
+    photos += t.b.filter(
+      ([, [[x, z]]]) => Math.hypot(x - 4198, z + 1391) < 100,
+    ).length;
+    for (const [x, z, X, Z, , , bridge, tunnel, y, Y, one] of t.r) {
+      if (bridge && y >= 5 && Y >= 5) bridges++;
+      if (tunnel && y <= -5 && Y <= -5) tunnels++;
+      if (!one) continue;
+      const a = locations.get(`${x},${z}`),
+        b = locations.get(`${X},${Z}`);
+      if (directed.has(`${a}:${b}`) && !directed.has(`${b}:${a}`)) oneWay++;
+    }
+  }
+  for (const [name, count] of Object.entries({
+    water,
+    courtyards,
+    photos,
+    bridges,
+    tunnels,
+    oneWay,
+  }))
+    assert.ok(count > 0, name);
+  for (const route of routes) {
+    assert.deepEqual(
+      route.nodes.map((i) => heights[i]),
+      route.heights,
+    );
+    for (const [x, z] of route.path)
+      assert.ok(tiles[`${Math.floor(x / 512)}_${Math.floor(z / 512)}`]);
+  }
+  assert.ok(routes[5].path[0][0] > 9000);
+});
+test("prefetch tracks direction and tile hashes match published data", () => {
+  assert.ok(ahead([1, 1], 0, 38).includes("0_2"));
+  assert.ok(ahead([1, 1], Math.PI, 38).includes("0_-3"));
+  const { tiles } = JSON.parse(
+    readFileSync("public/amsterdam/city.json", "utf8"),
+  );
+  for (const [key, hash] of Object.entries(tiles))
+    assert.equal(
+      createHash("sha256")
+        .update(readFileSync(`public/amsterdam/${key}.gz`))
+        .digest("hex")
+        .slice(0, 16),
+      hash,
+    );
+});
+
+test("Amstel shoulder holds a straight line at speed", () => {
+  const d = new Driver();
+  d.place(1);
+  d.power = 1;
+  d.advance(8);
+  assert.ok(d.height > 4 && d.speed > 25);
+  assert.equal(d.damage, 0);
+});
+
+test("Amstel deck exit keeps momentum through the drop and landing", () => {
+  const d = new Driver();
+  d.place(1);
+  d.power = 1;
+  let peak = 0;
+  for (let i = 0; i < 480; i++) {
+    // Steer off the extended shoulder and onto the dry bank.
+    d.steer = i > 360 && i < 390 ? 0.08 : 0;
+    d.advance(1 / 60);
+    peak = Math.max(peak, d.lift);
+    if (i > 360) assert.ok(d.speed > 15);
+  }
+  assert.ok(peak > 4);
+  assert.equal(d.lift, 0);
+  assert.equal(d.damage, 0);
+});
+
+test("timed jump clears the Docklands cone without scoring or double jumping", () => {
+  const room = new CityRoom(),
+    d = new Driver();
+  room.drivers.set(d.id, d);
+  room.action(d, "jump", 0, 0);
+  assert.equal(d.vertical, 0);
+  for (let i = 0; i < 180; i++) {
+    d.input = i * 17;
+    d.power = 1;
+    if (i === 116 || i === 145) room.action(d, "jump", 0, d.input);
+    room.tick(d.input, 1 / 60);
+    if (i === 145) assert.ok(d.lift > 1.6 && d.vertical <= 0);
+  }
+  assert.equal(d.lift, 0);
+  assert.equal(d.score, 0);
+  assert.ok(d.speed > 10);
+  d.advance(0.6);
+  d.jump();
+  d.advance(0.1);
+  assert.ok(d.lift > 0);
+  d.recover();
+  assert.equal(d.lift, 0);
+  assert.equal(d.vertical, 0);
+});
+
+test("holding throttle through the Docklands turn clears both corners", () => {
+  for (const z of [-307, -305, -303, -301, -299]) {
+    const d = new Driver();
+    d.power = 1;
+    for (let i = 0; i < 420; i++) {
+      d.steer = d.position[1] > z && d.angle < 1.68 ? 1 : 0;
+      d.advance(1 / 60);
+    }
+    assert.equal(d.damage, 0);
+    assert.ok(d.position[0] > 2565 && d.speed > 8);
+  }
+});
+
+test("boosted race driver completes all routes without impacts or recovery", () => {
+  for (const [i, r] of routes.entries()) {
+    const d = new Driver();
+    d.place(i);
+    d.progress = 0;
+    const generation = d.generation;
+    let peak = 0;
+    for (let frame = 0; frame < 24000 && d.progress >= 0; frame++) {
+      const [x, z] = d.position;
+      let [u, v] = r.path[d.progress + 1];
+      const next = r.path[d.progress + 2];
+      if (next) {
+        const [a, b] = next,
+          dist = Math.hypot(u - x, v - z);
+        const f = Math.min(
+          1,
+          Math.max(0, 8 - dist) / Math.max(0.1, Math.hypot(a - u, b - v)),
+        );
+        u += (a - u) * f;
+        v += (b - v) * f;
+      }
+      const e = Math.atan2(u - x, v - z) - d.angle;
+      d.steer = Math.max(
+        -1,
+        Math.min(1, Math.atan2(Math.sin(e), Math.cos(e)) * 1.6),
+      );
+      d.power = 1;
+      d.boost = true;
+      d.advance(0.033);
+      peak = Math.max(peak, d.speed);
+      assert.equal(d.damage, 0, r.name + " gate " + d.progress);
+    }
+    assert.equal(d.progress, -1, r.name);
+    assert.equal(d.generation, generation);
+    assert.ok(peak > 36);
+  }
+});
+
+test("boost needs traction, consumes charge and cannot be refilled by recovery", () => {
+  const d = new Driver();
+  d.place(1);
+  d.power = 1;
+  d.boost = true;
+  d.advance(0.3);
+  assert.equal(d.boosting, false);
+  d.advance(1);
+  assert.ok(d.charge < 1 && d.boosting);
+  d.jump();
+  d.advance(0.1);
+  assert.equal(d.boosting, false);
+  const charge = d.charge;
+  d.recover();
+  assert.equal(d.charge, charge);
+  d.power = 1;
+  d.advance(2.2);
+  assert.ok(d.charge > charge);
+});
+
+test("free roam saves safe pavement, recovery stays local and travel clears history", () => {
+  const d = new Driver();
+  d.place(1);
+  d.power = 1;
+  d.advance(6);
+  const [x, z] = d.position;
+  d.recover();
+  const distance = Math.hypot(d.position[0] - x, d.position[1] - z);
+  assert.ok(distance >= 9 && distance < 30);
+  assert.ok(surface(...d.position, d.height, d.angle)?.paved);
+  d.place(3);
+  assert.deepEqual(d.position, routes[3].path[0]);
+});
+
+test("street traffic moves in free roam, shares a limited pool, and clears for races", () => {
+  for (let i = 0; i < 6; i++) {
+    const d = new Driver(),
+      room = new CityRoom();
+    d.place(i);
+    room.drivers.set(d.id, d);
+    for (let j = 0; j < 90; j++) room.tick(j * 33, 0.033);
+    const before = room.fleet.snapshot();
+    assert.ok(before.length > 0 && before.length <= 5, routes[i].name);
+    room.tick(3000, 0.033);
+    assert.notDeepEqual(room.fleet.snapshot(), before);
+    assert.equal(d.damage, 0);
+    room.action(d, "race", i, 3100);
+    room.tick(3133, 0.033);
+    assert.equal(room.fleet.cars.length, 0);
+  }
+});
+
+test("clean speed and landing chain banks once, damage cancels pending points", () => {
+  const d = new Driver();
+  d.speed = 25;
+  for (let i = 0; i < 100; i++) d.skills(0.025);
+  assert.equal(d.pending, 30);
+  d.lift = 1;
+  d.skills(0.4);
+  d.lift = 0;
+  d.skills(0.1);
+  assert.equal(d.pending, 130);
+  d.speed = 0;
+  for (let i = 0; i < 200; i++) d.skills(0.025);
+  assert.equal(d.score, 130);
+  assert.equal(d.pending, 0);
+  d.speed = 24;
+  d.skills(2.5);
+  assert.equal(d.pending, 30);
+  d.impact(10, 0, -1);
+  d.skills(0.03);
+  assert.equal(d.pending, 0);
+  assert.equal(d.score, 130);
+  d.progress = 0;
+  d.cooldown = 0;
+  d.skills(2.5);
+  assert.equal(d.pending, 0);
+});
+
+test("Sloterplas free-roam driver can pass oncoming traffic without getting pinned", () => {
+  const d = new Driver(),
+    room = new CityRoom(),
+    path = routes[4].path;
+  d.place(4);
+  room.drivers.set(d.id, d);
+  let gate = 1,
+    closest = Infinity;
+  for (let t = 0; t < 480; t++) {
+    const [x, z] = d.position;
+    let [u, v] = path[gate];
+    const dist = Math.hypot(u - x, v - z);
+    const [a, b] = path[gate + 1];
+    const f = Math.min(
+      1,
+      Math.max(0, 8 - dist) / Math.max(0.1, Math.hypot(a - u, b - v)),
+    );
+    u += (a - u) * f;
+    v += (b - v) * f;
+    const e = Math.atan2(u - x, v - z) - d.angle;
+    d.steer = Math.max(
+      -1,
+      Math.min(1, Math.atan2(Math.sin(e), Math.cos(e)) * 1.6),
+    );
+    d.power = d.speed < 15 ? 1 : 0;
+    d.input = t * 33;
+    room.tick(t * 33, 0.033);
+    for (const c of room.fleet.cars)
+      closest = Math.min(
+        closest,
+        Math.hypot(x - c.position[0], z - c.position[1]),
+      );
+    if (dist < 5) gate++;
+  }
+  assert.ok(closest < 10);
+  assert.ok(d.position[1] > 530);
+  assert.ok(d.speed > 4);
+});
+
+test("street props and the full rider path clear parked cars", () => {
+  for (const { p, a } of parking) {
+    for (const road of nearby(...p)!.roads) {
+      for (const item of street(road)) {
+        const { x, z, span } = item;
+        const path = body(
+          x + (Math.sin(item.a) * span) / 2,
+          z + (Math.cos(item.a) * span) / 2,
+          item.a,
+          0.46,
+          span / 2 + (span ? 0.87 : 0.42),
+        );
+        assert.equal(
+          contact(body(...p, a, 0.924, 1.932), path),
+          undefined,
+          item.id,
+        );
+      }
+    }
+  }
+});
+
+test("throttle and steering free a stopped car at the Docklands wall in either direction", () => {
+  for (const steer of [-1, 1]) {
+    const d = new Driver();
+    d.power = 1;
+    for (let i = 0; i < 195; i++) d.advance(1 / 30);
+    assert.ok(d.damage > 0 && Math.abs(d.speed) < 0.2);
+    const [x, z] = d.position,
+      heading = d.angle,
+      damage = d.damage;
+    d.steer = steer;
+    for (let i = 0; i < 90; i++) {
+      d.advance(1 / 30);
+      if (Math.abs(d.angle - heading) > 1.56) d.steer = 0;
+      assert.ok(surface(...d.position, d.height, d.angle));
+    }
+    assert.ok(Math.hypot(d.position[0] - x, d.position[1] - z) > 10);
+    assert.ok(d.speed > 6);
+    assert.equal(d.damage, damage);
+  }
+});
