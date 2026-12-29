@@ -280,7 +280,7 @@ body.city {
   .city #mapInfo[hidden] {
     display: none;
   }
-  .city #mapInfo h2 {
+  .city #routeMode {
     grid-column: span 2;
     font-size: 18px;
     margin: 0;
@@ -291,4 +291,20 @@ body.city {
   #routes {
     margin: 0;
   }
+}
+#routeMode {
+  margin: 0 46px 8px 0;
+}
+#routeMode button {
+  font-size: 13px;
+  padding: 8px;
+}
+#routeMode button[aria-pressed="true"] {
+  background: #42ffef;
+  color: #102234;
+}
+#pinHint:not([hidden]) {
+  display: block;
+  margin: 4px 0;
+  font-size: 12px;
 }

@@ -1,3 +1,6 @@
+import { directions } from "./amsterdam-gps.ts";
+import { bend, cornerSpeed } from "./amsterdam-navigation.ts";
+export { bend };
 import { StreetFleet, Motorist } from "./amsterdam-motorists.ts";
 import { readFileSync } from "node:fs";
 import { Vehicle, nearby, surface } from "./amsterdam-physics.ts";
@@ -18,33 +21,6 @@ type Route = {
 export const routes: Route[] = JSON.parse(
   readFileSync("public/amsterdam/city.json", "utf8"),
 ).events;
-// Read ahead across short map segments so the braking point does not
-// depend on how many intermediate nodes the map author placed.
-export function bend(path: Point[], progress: number, [x, z]: Point) {
-  if (progress < 0 || progress + 2 >= path.length) return;
-  const [a, b] = path[progress + 1];
-  let distance = Math.hypot(a - x, b - z);
-  for (let i = progress + 1; i + 1 < path.length && distance < 108; i++) {
-    const [u, v] = path[i - 1],
-      [p, q] = path[i],
-      [r, s] = path[i + 1];
-    let heading = Math.atan2(r - p, s - q);
-    for (
-      let j = i + 1;
-      j + 1 < path.length && Math.hypot(path[j][0] - p, path[j][1] - q) < 10;
-      j++
-    ) {
-      heading = Math.atan2(
-        path[j + 1][0] - path[j][0],
-        path[j + 1][1] - path[j][1],
-      );
-    }
-    const angle = heading - Math.atan2(p - u, q - v);
-    const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
-    if (Math.abs(turn) > 0.44) return { distance, turn };
-    distance += Math.hypot(r - p, s - q);
-  }
-}
 const token = () => randomBytes(18).toString("hex");
 export class Driver extends Vehicle {
   id = token().slice(0, 8);
@@ -190,7 +166,7 @@ export class Driver extends Vehicle {
       if (power > 0 && this.speed > 8 && !this.handbrake && !this.lift) {
         const corner = bend(path, this.progress, this.position);
         if (corner) {
-          const target = Math.max(7, 9 / Math.abs(corner.turn));
+          const target = cornerSpeed(corner.turn);
           if (
             this.speed ** 2 >
             target ** 2 + 19 * Math.max(0, corner.distance - 8)
@@ -499,6 +475,8 @@ setInterval(() => {
 }, 1000 / 30).unref();
 
 export function citySocket(ws: WebSocket) {
+  let routing = false,
+    lastRoute = -Infinity;
   let room: CityRoom | undefined,
     d: Driver | undefined,
     count = 0,
@@ -543,6 +521,30 @@ export function citySocket(ws: WebSocket) {
         return ws.send(JSON.stringify({ code, id: d.id, secret: d.secret }));
       }
       if (!d || d.ws !== ws) return;
+      if (m.action === "gps") {
+        const { gps, target } = m;
+        if (!Number.isSafeInteger(gps)) return;
+        const valid = Array.isArray(target)
+          ? target.length === 2 &&
+            target.every(
+              (x: unknown) => typeof x === "number" && Math.abs(x) <= 20000,
+            )
+          : Number.isInteger(target) && target >= 0 && target < routes.length;
+        if (!valid || d.progress >= 0 || routing || now - lastRoute < 600) {
+          ws.send(
+            JSON.stringify({ gps, path: null, retry: valid && d.progress < 0 }),
+          );
+          return;
+        }
+        routing = true;
+        lastRoute = now;
+        void directions(d.position, d.height, d.angle, target).then((path) => {
+          routing = false;
+          if (d?.ws === ws && ws.readyState === 1)
+            ws.send(JSON.stringify({ gps, path }));
+        });
+        return;
+      }
       if (m.action === "drive") {
         d.steer =
           Number.isFinite(m.steer) && Math.abs(m.steer) <= 1 ? m.steer : 0;

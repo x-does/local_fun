@@ -1,5 +1,7 @@
 # Amsterdam driving proof of concept
 
+Tap the minimap or press M. Choose **Drive there** and select a race or tap the map to pin a nearby connected road. Follow the cyan arrows and distance prompts. Driving off course recalculates the route, while **Clear** cancels it. **Fast travel** still takes you straight to a race start. During a race, missed gates stay mandatory. Turn back or recover with R or the menu.
+
 Slide horizontally between the arrows for analog steering. Hold Boost on touch or Shift with throttle on a keyboard. A full charge lasts three seconds above 4 m/s on pavement. Driving replenishes charge after a one-second delay, faster during drifts. Recovery preserves the remaining charge. During races, the HUD previews bends and the server applies braking before tight turns under throttle. Handbrake drift overrides this assistance. Free roam has no route-based braking.
 
 Moving cars animate wheels, body roll, braking pitch and landing compression in their existing draw call. These are visual responses to the driving simulation. The chase camera widens with speed and boost, and the engine sound shifts through five ranges.

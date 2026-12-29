@@ -1,3 +1,11 @@
+import {
+  instruction,
+  locate,
+  trail,
+  type Arrow,
+  type Course,
+} from "./amsterdam-navigation.ts";
+import type { Destination, Waypoint } from "./amsterdam-gps.ts";
 import { localStorage, sessionStorage } from "./browser-storage.ts";
 import "./amsterdam.css";
 import {
@@ -30,7 +38,7 @@ document.body.innerHTML = `<canvas id="driveCity"></canvas>
 <section id="roomInfo"><h2>Drive together</h2><p id="roster"></p><label>Driver <input maxlength="16" id="cityDriver"></label>
 <p>Share this private room link or scan to join.</p><canvas id="inviteQR"></canvas><input id="link" readonly aria-label="Invitation link"><button id="share">Copy link</button>
 <p><input id="joinCode" placeholder="Link or room code" aria-label="Room code"><button id="joinCity">Join</button></p><a href="?new">Create a new room</a></section>
-<section id="mapInfo"><h2>Race locations</h2><canvas id="big" width="1800" height="1200"></canvas><div id="routes"></div><p id="standings"></p></section></dialog>`;
+<section id="mapInfo"><div id="routeMode"><button id="fastTravel" aria-pressed="true">Fast travel</button><button id="driveThere" aria-pressed="false">Drive there</button><button id="clearRoute" hidden>Clear</button><small id="pinHint" hidden>Choose a race or tap the map to drop a pin</small></div><canvas id="big" width="1800" height="1200"></canvas><div id="routes"></div><p id="standings"></p></section></dialog>`;
 const el = (id: string) => document.getElementById(id)!;
 const input = (id: string) => el(id) as HTMLInputElement;
 const panel = el("panel") as HTMLDialogElement;
@@ -142,6 +150,117 @@ function send(action: string, i?: number) {
     }),
   );
 }
+let destination: Destination | undefined,
+  course: Course | undefined,
+  marks: Arrow[] | undefined;
+let cursor = 0,
+  request = 0,
+  retryAt = 0,
+  rerouteAt = 0,
+  notice = "",
+  noticeUntil = 0;
+let remaining: number[] = [];
+function clearRoute(message = "") {
+  request++;
+  course = destination = marks = undefined;
+  remaining = [];
+  retryAt = 0;
+  notice = message;
+  noticeUntil = performance.now() + 3200;
+  el("clearRoute").hidden = true;
+}
+function routeTo(target: Destination) {
+  clearRoute();
+  destination = target;
+  el("clearRoute").hidden = false;
+  retryAt = performance.now() + 8000;
+  rerouteAt = performance.now() + 3500;
+  if (socket.readyState === 1)
+    socket.send(JSON.stringify({ action: "gps", gps: request, target }));
+}
+function acceptRoute(m: {
+  gps: number;
+  path: Waypoint[] | null;
+  retry?: boolean;
+}) {
+  if (m.gps !== request || destination === undefined) return;
+  retryAt = 0;
+  if (m.retry) {
+    retryAt = performance.now() + 800;
+    return;
+  }
+  if (!m.path?.length) {
+    clearRoute("No road found · try another pin");
+    return;
+  }
+  cursor = 0;
+  const path: Point[] = m.path.map(([x, z]) => [x, z]);
+  course = { path, heights: m.path.map((p) => p[2]) };
+  remaining[path.length - 1] = 0;
+  for (let i = path.length - 2; i >= 0; i--)
+    remaining[i] =
+      remaining[i + 1] +
+      Math.hypot(path[i + 1][0] - path[i][0], path[i + 1][1] - path[i][1]);
+}
+function guide(car: Car, now: number) {
+  if (car.n >= 0) {
+    if (destination !== undefined) clearRoute();
+    const race = events[state.event];
+    const pos = locate(race, car, car.n, true);
+    marks = pos.behind ? undefined : trail(race, car.n, pos.offset);
+    if (pos.behind || pos.error > 24)
+      status.textContent = "Missed gate · turn back or recover";
+    return;
+  }
+  marks = undefined;
+  if (destination === undefined) {
+    if (notice && now < noticeUntil) status.textContent = notice;
+    return;
+  }
+  if (retryAt && now >= retryAt) routeTo(destination);
+  if (!course) {
+    status.textContent = "Finding route…";
+    return;
+  }
+  const pos = locate(course, car, cursor);
+  if (pos.arrived) {
+    clearRoute("You’ve arrived");
+    status.textContent = notice;
+    return;
+  }
+  cursor = pos.index;
+  if (pos.error > 16 || course.path.length === 1) {
+    if (now >= rerouteAt && Math.abs(car.v) > 1) routeTo(destination);
+    status.textContent = "Off route · return to the road";
+    return;
+  }
+  marks = trail(course, cursor, pos.offset);
+  const meters = remaining[cursor] - pos.offset;
+  const cue = pos.behind
+    ? "↶ Turn around"
+    : instruction(course.path, cursor, car);
+  status.textContent =
+    cue +
+    " · " +
+    (meters >= 1000
+      ? (meters / 1000).toFixed(1) + " km"
+      : Math.round(meters) + " m") +
+    " left";
+}
+let driveThere = false;
+function setMode(drive: boolean) {
+  driveThere = drive;
+  el("driveThere").setAttribute("aria-pressed", String(drive));
+  el("fastTravel").setAttribute("aria-pressed", String(!drive));
+  el("pinHint").hidden = !drive;
+}
+el("driveThere").onclick = () => setMode(true);
+el("fastTravel").onclick = () => setMode(false);
+el("clearRoute").onclick = () => {
+  clearRoute();
+  panel.close();
+};
+
 function connect() {
   socket = new WebSocket(
     new URL("ws?amsterdam", location.href).href.replace(/^http/, "ws"),
@@ -156,6 +275,7 @@ function connect() {
     );
   socket.onmessage = ({ data }) => {
     const m = JSON.parse(data);
+    if (m.gps !== undefined) return acceptRoute(m);
     if (m.code) {
       id = m.id;
       code = m.code;
@@ -255,6 +375,12 @@ const buttons = events.map((event, i) => {
   b.textContent = `${i + 1} · ${event.name}  ${(event.length / 1000).toFixed(1)} km`;
   b.onclick = () => {
     if (me && me.n < 0) {
+      if (driveThere) {
+        routeTo(i);
+        panel.close();
+        return;
+      }
+      clearRoute();
       loading = i;
       travelling = false;
       travelDeadline = performance.now() + 15000;
@@ -276,16 +402,24 @@ const mapPoint = ([x, z]: Point): Point => [
 ];
 big.onclick = (e) => {
   const r = big.getBoundingClientRect();
-  events.forEach((v, i) => {
-    const [x, y] = mapPoint(v.path[0]);
-    if (
-      Math.hypot(
-        ((e.clientX - r.left) * 900) / r.width - x,
-        ((e.clientY - r.top) * 600) / r.height - y,
-      ) < 34
-    )
-      buttons[i].click();
+  if (!me || me.n >= 0) return;
+  const u = ((e.clientX - r.left) * 900) / r.width,
+    v = ((e.clientY - r.top) * 600) / r.height;
+  let best = 34,
+    index = -1;
+  events.forEach((event, i) => {
+    const [x, y] = mapPoint(event.path[0]);
+    const d = Math.hypot(u - x, v - y);
+    if (d < best) {
+      best = d;
+      index = i;
+    }
   });
+  if (index >= 0) buttons[index].click();
+  else if (driveThere) {
+    routeTo([1100 + (u - 450) / 0.032, 1600 + (v - 300) / 0.032]);
+    panel.close();
+  }
 };
 el("mini").onclick = () => open("mapInfo");
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-key]")) {
@@ -407,11 +541,13 @@ function map(canvas: HTMLCanvasElement, driver: Car) {
     g.stroke();
   }
   events.forEach((e, i) => {
-    g.beginPath();
-    for (const p of e.path) g.lineTo(...project(p));
-    g.strokeStyle = state.event === i ? "#62f9ed" : "#ebad3d";
-    g.lineWidth = full ? 6 : 5;
-    g.stroke();
+    if (!course && (driver.n < 0 || state.event === i)) {
+      g.beginPath();
+      for (const p of e.path) g.lineTo(...project(p));
+      g.strokeStyle = state.event === i ? "#62f9ed" : "#ebad3d";
+      g.lineWidth = full ? 6 : 5;
+      g.stroke();
+    }
     const [x, y] = project(e.path[0]);
     g.fillStyle = "#ffcb59";
     g.beginPath();
@@ -432,6 +568,22 @@ function map(canvas: HTMLCanvasElement, driver: Car) {
       g.fillText(e.name, tx, ty);
     }
   });
+  if (course) {
+    g.beginPath();
+    for (let i = cursor; i < course.path.length; i++) {
+      const [x, y] = project(course.path[i]);
+      g.lineTo(x, y);
+      if (!full && (x < -100 || x > 460 || y < -100 || y > 460) && i > cursor)
+        break;
+    }
+    g.strokeStyle = "#42ffef";
+    g.lineWidth = full ? 6 : 9;
+    g.stroke();
+    g.beginPath();
+    g.arc(...project(course.path.at(-1)!), full ? 12 : 14, 0, Math.PI * 2);
+    g.fillStyle = "#42ffef";
+    g.fill();
+  }
   for (const car of state.cars) {
     const [x, y] = project(car.p);
     g.save();
@@ -483,6 +635,7 @@ function frame(now: number) {
     state.hits,
     age,
     state.fleet,
+    marks,
   );
   prev = now;
   if (now - lastHUD < 120) return;
@@ -572,9 +725,20 @@ function frame(now: number) {
           Math.round(forward) +
           " m";
     }
-    if (me.damage && Math.abs(me.v) < 0.4 && pressed.has("ArrowUp"))
-      status.textContent = "Steer away or hold Brake to reverse";
   }
+  if (ready && !me.wreck && !(waiting && racing)) guide(me, now);
+  else marks = undefined;
+  if (
+    ready &&
+    !me.wreck &&
+    !racing &&
+    me.damage &&
+    Math.abs(me.v) < 0.4 &&
+    (pressed.has("ArrowUp") ||
+      pressed.has("boost") ||
+      pressed.has("touchDrift"))
+  )
+    status.textContent = "Steer away or hold Brake to reverse";
   map(mini, me);
   if (panel.open && !el("mapInfo").hidden) map(big, me);
 }

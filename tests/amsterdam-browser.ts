@@ -126,6 +126,12 @@ try {
       await route.abort();
     } else await route.continue();
   });
+  let leaked = false;
+  guest.on("websocket", (ws) =>
+    ws.on("framereceived", ({ payload }) => {
+      if (String(payload).includes('"gps":')) leaked = true;
+    }),
+  );
   await guest.goto(invite);
   await guest.waitForSelector('#citySpeed:has-text("km/h")');
   assert.ok(interrupted);
@@ -142,6 +148,17 @@ try {
           node.getContext("2d")!.getImageData(0, 0, 1, 1).data[3] === 255,
       ),
   );
+  await host.tap("#driveThere");
+  await host.tap("#routes button:nth-child(2)");
+  await host.waitForSelector('#status:has-text("km left")');
+  assert.equal(leaked, false);
+  await host.tap("#mini");
+  await host.tap("#clearRoute");
+  await host.waitForSelector('#status:has-text("km left")', {
+    state: "hidden",
+  });
+  await host.tap("#mini");
+  await host.tap("#fastTravel");
   await host.tap("#routes button:last-child");
   await host.waitForSelector('#enterRace:has-text("Weesp")');
   await host.tap("#enterRace");

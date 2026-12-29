@@ -1,3 +1,4 @@
+import type { Arrow } from "./amsterdam-navigation.ts";
 import { motion } from "./amsterdam-motion.ts";
 import { walls } from "./amsterdam-walls.ts";
 import {
@@ -1578,6 +1579,33 @@ export function cityView(
     }
   }
   const tracks = skidMarks(scene);
+  const chevron = new T.BufferGeometry();
+  chevron.setAttribute(
+    "position",
+    new T.Float32BufferAttribute(
+      [
+        -1, 0, -0.65, 0, 0, 0.12, 1, 0, -0.65, 1, 0, -0.18, 0, 0, 0.65, -1, 0,
+        -0.18,
+      ],
+      3,
+    ),
+  );
+  chevron.setIndex([0, 1, 5, 5, 1, 4, 1, 2, 3, 1, 3, 4]);
+  const arrows = new T.InstancedMesh(
+    chevron,
+    new T.MeshBasicMaterial({
+      color: 0x42ffef,
+      side: T.DoubleSide,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    }),
+    20,
+  );
+  arrows.frustumCulled = false;
+  scene.add(arrows);
+  const marker = new T.Object3D();
+  let shown: Arrow[] | undefined;
   let driftView = 0,
     slideAngle = 0;
   function draw(
@@ -1589,7 +1617,21 @@ export function cityView(
     hits: Hit[] = [],
     age = 0,
     fleet: number[][] = [],
+    marks?: Arrow[],
   ) {
+    if (shown !== marks) {
+      shown = marks;
+      arrows.count = Math.min(20, marks?.length ?? 0);
+      for (let i = 0; i < arrows.count; i++) {
+        const m = marks![i];
+        marker.position.set(m.x, m.y + 0.18, m.z);
+        marker.rotation.set(m.pitch, m.angle, 0, "YXZ");
+        marker.updateMatrix();
+        arrows.setMatrixAt(i, marker.matrix);
+      }
+      arrows.instanceMatrix.needsUpdate = true;
+    }
+    arrows.visible = !!arrows.count && !!marks;
     if (mobile && budget.sample(dt)) resize();
     const targetFov =
       (camera.aspect < 1 ? 75 : 64) +
