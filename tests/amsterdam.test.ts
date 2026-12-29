@@ -776,3 +776,24 @@ test("street props and the full rider path clear parked cars", () => {
     }
   }
 });
+
+test("throttle and steering free a stopped car at the Docklands wall in either direction", () => {
+  for (const steer of [-1, 1]) {
+    const d = new Driver();
+    d.power = 1;
+    for (let i = 0; i < 195; i++) d.advance(1 / 30);
+    assert.ok(d.damage > 0 && Math.abs(d.speed) < 0.2);
+    const [x, z] = d.position,
+      heading = d.angle,
+      damage = d.damage;
+    d.steer = steer;
+    for (let i = 0; i < 90; i++) {
+      d.advance(1 / 30);
+      if (Math.abs(d.angle - heading) > 1.56) d.steer = 0;
+      assert.ok(surface(...d.position, d.height, d.angle));
+    }
+    assert.ok(Math.hypot(d.position[0] - x, d.position[1] - z) > 10);
+    assert.ok(d.speed > 6);
+    assert.equal(d.damage, damage);
+  }
+});

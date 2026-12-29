@@ -371,24 +371,39 @@ export class Vehicle {
     if (!carry && bounce === 0) this.speed = this.lateral = 0;
     const [vx, vz] = this.velocity();
     this.move(vx * dt, vz * dt);
-    // Let the driver pivot away from a barrier even when the normal
-    // impulse has cancelled the drive force. Check the rotated corners.
+    if (dt > 0 && Math.abs(this.speed) < 2 && !this.lift) {
+      this.barrier = { nx, nz, time: 0.65 };
+    }
+  }
+  private barrier?: { nx: number; nz: number; time: number };
+  private steerClear(dt: number) {
+    const wall = this.barrier;
+    if (!wall) return;
+    const { nx, nz } = wall;
+    // Keep steering between bumper contacts. A small gap after a rebound
+    // used to disable steering assistance for most simulation ticks.
     if (
-      this.steer &&
-      this.power &&
-      Math.abs(this.speed) < 3 &&
-      !this.lift &&
-      dt > 0
+      (wall.time -= dt) <= 0 ||
+      this.lift ||
+      Math.abs(this.speed) > 2 ||
+      this.power * (nx * Math.sin(this.angle) + nz * Math.cos(this.angle)) >= 0
     ) {
-      const turn = this.steer * this.power * dt * 1.65;
-      const clearance = Math.abs(turn) * 2.4;
-      const a = this.angle + turn;
-      const u = this.position[0] + nx * clearance,
-        v = this.position[1] + nz * clearance;
-      const g = surface(u, v, this.height, a);
+      this.barrier = undefined;
+      return;
+    }
+    if (!this.steer) return;
+    const turn = this.steer * this.power * dt * 1.65;
+    const angle = this.angle + turn;
+    // Make room for the outside corner, with shorter moves in tight spaces.
+    for (const scale of [2.4, 1.2, 0]) {
+      const clearance = Math.abs(turn) * scale;
+      const x = this.position[0] + nx * clearance,
+        z = this.position[1] + nz * clearance;
+      const g = surface(x, z, this.height, angle);
       if (g && !g.water && Math.abs(g.height - this.height) < 0.25) {
-        this.position = [u, v];
-        this.angle = a;
+        this.position = [x, z];
+        this.angle = angle;
+        return;
       }
     }
   }
@@ -411,6 +426,7 @@ export class Vehicle {
     this.paved = true;
     this.grass = this.grassTarget = this.spin = 0;
     this.vertical = this.jumpDelay = this.lift = 0;
+    this.barrier = undefined;
     this.generation++;
     this.handbrake = this.boost = this.boosting = false;
     this.rechargeDelay = 0;
@@ -435,6 +451,7 @@ export class Vehicle {
     }
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.fall(dt);
+    this.steerClear(dt);
     this.rechargeDelay = Math.max(0, this.rechargeDelay - dt);
     this.boosting =
       this.boost &&
