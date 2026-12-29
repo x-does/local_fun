@@ -1,5 +1,9 @@
 # Amsterdam driving proof of concept
 
+Slide horizontally between the arrows for analog steering. Hold Boost on touch or Shift with throttle on a keyboard. A full charge lasts three seconds above 4 m/s on pavement. Driving replenishes charge after a one-second delay, faster during drifts. Recovery preserves the remaining charge. During races, the HUD previews bends and the server applies braking before tight turns under throttle. Handbrake drift overrides this assistance. Free roam has no route-based braking.
+
+Moving cars animate wheels, body roll, braking pitch and landing compression in their existing draw call. These are visual responses to the driving simulation. The chase camera widens with speed and boost, and the engine sound shifts through five ranges.
+
 Tap Jump or press J while moving forward at 15 km/h or more to hop over low objects. A flat jump lasts about one second, reaches about 1.8 m, and has a 1.45-second cooldown. Momentum carries through jumps and drops from raised roads. Landing in water still sinks the car. Walls, tree trunks and parked vehicles remain solid. Airborne cars leave no skid marks. Hold a turn to scrub speed through a tight corner. If pinned, steer while applying power or hold Brake to back out.
 
 To drift on pavement, steer above 18 km/h while holding Space or the touch Drift button. Touch Drift includes throttle so two thumbs suffice. Countersteer to control the slide and release to restore grip. Each client draws paired rear-tyre tracks for visible drifting drivers. Tracks fade after 10 seconds and disappear at 18 seconds or when the shared 4,096-segment buffer wraps.
@@ -40,4 +44,4 @@ IndexedDB stores compressed tiles by coordinate and hash. Quota or storage denia
 
 ## Scope and gaps
 
-Free driving is bounded by the district inventory. One-way rules inform the six courses but are not enforced during driving. Terrain away from roads is flat. Bridge and tunnel clearances are approximate. There is no suspension. Parked cars stay fixed; moving cars use equal mass. Most buildings outside the photographed areas remain procedural. Test representative crossings, slow networks, storage pressure, real phones, LAN and remote clients before release. Browser emulation does not establish phone performance.
+Free driving is bounded by the district inventory. One-way rules inform the six courses but are not enforced during driving. Terrain away from roads is flat. Bridge and tunnel clearances are approximate. Suspension is visual only. Parked cars stay fixed; moving cars use equal mass. Most buildings outside the photographed areas remain procedural. Test representative crossings, slow networks, storage pressure, real phones, LAN and remote clients before release. Browser emulation does not establish phone performance.

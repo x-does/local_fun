@@ -1,3 +1,4 @@
+import { motion } from "./amsterdam-motion.ts";
 import { walls } from "./amsterdam-walls.ts";
 import {
   clearance,
@@ -45,6 +46,10 @@ export type Car = {
   lift: number;
   vertical: number;
   v: number;
+  wheel: number;
+  charge: number;
+  boosting: boolean;
+  bend?: { distance: number; turn: number };
   score: number;
   hit: Kind | null;
   slip: number;
@@ -1485,6 +1490,7 @@ export function cityView(
   }
   const cars = new Map<string, ReturnType<typeof sportsCar>>(),
     look = new T.Vector3();
+  const motions = new Map<string, ReturnType<typeof motion>>();
   const effects = new Map<string, ReturnType<typeof damageEffects>>();
   const gates = events.map(({ path }) => {
     const ring = new T.Mesh(
@@ -1524,13 +1530,18 @@ export function cityView(
     age = 0,
   ) {
     if (mobile && budget.sample(dt)) resize();
-    const focal = focalPixels(canvas.height);
+    const targetFov =
+      64 + T.MathUtils.smoothstep(me.v, 10, 40) * 6 + (me.boosting ? 4 : 0);
+    camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-dt * 5));
+    camera.updateProjectionMatrix();
+    const focal = focalPixels(canvas.height, camera.fov);
     const f = 1 - Math.exp(-dt * 21);
     for (const [id, car] of cars)
       if (!all.some((c) => c.id === id)) {
         scene.remove(car);
         effects.get(id)?.dispose();
         effects.delete(id);
+        motions.delete(id);
         tracks.end(id);
         car.near.dispose();
         car.far.dispose();
@@ -1540,7 +1551,13 @@ export function cityView(
     for (const c of all) {
       let car = cars.get(c.id);
       if (!car) {
-        car = sportsCar(c.id === me.id ? "#b62427" : "#268cdc");
+        car = sportsCar(
+          c.id === me.id ? "#b62427" : "#268cdc",
+          undefined,
+          false,
+          true,
+        );
+        motions.set(c.id, motion(car.material));
         car.rotation.order = "YXZ";
         cars.set(c.id, car);
         effects.set(c.id, damageEffects(car, scene));
@@ -1571,6 +1588,7 @@ export function cityView(
         c.p[1] + lead * (c.v * Math.cos(c.a) - (c.slip || 0) * Math.sin(c.a)),
       );
       const jump = car.position.distanceTo(look) > 5;
+      motions.get(c.id)!(c, dt, jump);
       car.position.lerp(look, jump ? 1 : f);
       car.rotation.x +=
         (-c.pitch -

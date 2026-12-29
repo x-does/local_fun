@@ -42,3 +42,13 @@ test("car detail uses projected size, hysteresis and gameplay priority", () => {
   assert.equal(detailedCar(px * 2, false, false), true);
   assert.equal(detailedCar(px / 2, true, true), false);
 });
+
+import { sportsCar } from "../sports-car.ts";
+test("moving city car keeps both axles and body in one shared vertex buffer", () => {
+  const car = sportsCar("#bb1122", undefined, false, true);
+  const axle = car.near.attributes.axle;
+  assert.equal(axle.count, car.near.attributes.position.count);
+  assert.equal(axle, car.far.attributes.axle);
+  assert.deepEqual(new Set(axle.array), new Set([-1, 0, 1]));
+  assert.ok(focalPixels(720, 74) < focalPixels(720));
+});

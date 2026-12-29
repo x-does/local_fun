@@ -44,9 +44,9 @@ export class FrameBudget {
   }
 }
 
-// 64 degree vertical FOV. Use physical render pixels, including after rotation.
-export function focalPixels(height: number) {
-  return height / (2 * Math.tan((32 * Math.PI) / 180));
+// Use physical render pixels, including after rotation.
+export function focalPixels(height: number, fov = 64) {
+  return height / (2 * Math.tan((fov * Math.PI) / 360));
 }
 export function detailedCar(pixels: number, near: boolean, rival: boolean) {
   return pixels > (near ? 90 : 112) * (rival ? 0.7 : 1);

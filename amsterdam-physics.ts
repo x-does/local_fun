@@ -86,7 +86,7 @@ export function nearby(x: number, z: number) {
               [a, b],
               [c, d],
             ],
-            w / 2 + 2,
+            w / 2 + 4,
             (cell) => cell.roads.push(road),
           );
         }
@@ -143,20 +143,23 @@ export function surface(
     const t = Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / l2));
     const distance = Math.hypot(x - a - dx * t, z - b - dz * t),
       level = h + (H - h) * t;
+    // Keep supporting the car until the inside wheels leave the visible shoulder.
+    const edge =
+      Math.abs(level) > 0.4 ? (bridge || tunnel ? 0.5 : 2.1) + 0.85 : 0.25;
     if (
       y < -1.2 &&
       Math.abs(y - level) < 1.2 &&
-      distance > w / 2 + 0.25 &&
-      distance < w / 2 + 1.5
+      distance > w / 2 + edge &&
+      distance < w / 2 + edge + 1
     ) {
       tunnelEdge = {
         nx: (a + dx * t - x) / distance,
         nz: (b + dz * t - z) / distance,
-        depth: distance - w / 2 - 0.25,
+        depth: distance - w / 2 - edge,
       };
     }
     const score = distance + Math.abs(y - level) * 3;
-    if (distance > w / 2 + 0.25 || Math.abs(y - level) > 1.2 || score >= best)
+    if (distance > w / 2 + edge || Math.abs(y - level) > 1.2 || score >= best)
       continue;
     height = level;
     best = score;
@@ -273,6 +276,10 @@ export class Vehicle {
   lateral = 0;
   wheel = 0;
   handbrake = false;
+  boost = false;
+  boosting = false;
+  charge = 1;
+  private rechargeDelay = 0;
   private slide = 0;
   get drifting() {
     return (
@@ -299,7 +306,7 @@ export class Vehicle {
   setVelocity(x: number, z: number) {
     const s = Math.sin(this.angle),
       c = Math.cos(this.angle);
-    this.speed = clamp(x * s + z * c, 36);
+    this.speed = clamp(x * s + z * c, 44);
     this.lateral = clamp(x * c - z * s, 36);
   }
   dents = [0, 0, 0, 0]; // front, rear, left, right
@@ -321,6 +328,7 @@ export class Vehicle {
     this.cooldown = 0.5;
     if (this.damage === 100) {
       this.wreck = "fire";
+      this.boosting = false;
       this.lift = this.vertical = 0;
       this.speed = this.lateral = this.spin = 0;
     }
@@ -404,7 +412,8 @@ export class Vehicle {
     this.grass = this.grassTarget = this.spin = 0;
     this.vertical = this.jumpDelay = this.lift = 0;
     this.generation++;
-    this.handbrake = false;
+    this.handbrake = this.boost = this.boosting = false;
+    this.rechargeDelay = 0;
     this.slide = 0;
     this.damage = this.elapsed = this.cooldown = 0;
     this.dents.fill(0);
@@ -426,6 +435,24 @@ export class Vehicle {
     }
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.fall(dt);
+    this.rechargeDelay = Math.max(0, this.rechargeDelay - dt);
+    this.boosting =
+      this.boost &&
+      this.power > 0 &&
+      this.speed >= 4 &&
+      this.paved &&
+      !this.lift &&
+      !this.handbrake &&
+      this.charge > 0 &&
+      (this.boosting || this.charge >= 0.15);
+    if (this.boosting) {
+      this.charge = Math.max(0, this.charge - dt / 3);
+      this.rechargeDelay = 1;
+    } else if (!this.rechargeDelay && !this.lift && this.speed > 2)
+      this.charge = Math.min(
+        1,
+        this.charge + dt * (this.drifting ? 0.32 : 0.105),
+      );
     const v = this.speed;
     this.spin *= Math.exp(-4 * dt);
     this.grass += clamp(this.grassTarget - this.grass, dt * 5);
@@ -461,9 +488,15 @@ export class Vehicle {
         (1 - this.slide);
     const coast = v - clamp(v, resistance * dt);
     const speed =
-      coast + dt * (this.power * drive - 9.81 * Math.sin(this.pitch));
+      coast +
+      dt *
+        (this.power * drive +
+          (this.boosting ? 8 : 0) -
+          9.81 * Math.sin(this.pitch));
     this.speed =
-      braking && speed * v < 0 ? 0 : Math.max(-8, Math.min(36, speed));
+      braking && speed * v < 0
+        ? 0
+        : Math.max(-8, Math.min(this.boosting ? 44 : Math.max(36, v), speed));
     if (this.lift) this.speed = v;
     if (!this.speed && !this.lateral && !this.jumpDelay) return;
     // Bicycle steering with a lateral acceleration limit and damped tyre slip.
@@ -488,7 +521,7 @@ export class Vehicle {
       this.lateral =
         (this.lateral * Math.cos(yaw) - this.speed * Math.sin(yaw)) *
         Math.exp(-grip * dt);
-      this.speed = clamp(forward, 36);
+      this.speed = clamp(forward, 44);
     } else if (!this.lift)
       this.lateral = (this.lateral - this.speed * yaw) * Math.exp(-grip * dt);
     const x = this.position[0] + (this.speed * s + this.lateral * c) * dt,
@@ -529,6 +562,7 @@ export class Vehicle {
         (this.speed * c - this.lateral * s) * factor,
       ];
       this.wreck = "water";
+      this.boosting = false;
       this.damage = 100;
       this.speed = this.lateral = 0;
     }

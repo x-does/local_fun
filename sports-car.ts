@@ -8,7 +8,7 @@ type Vertex = [number, number, number, T.Color];
 
 // The tyres, glazing, paint and lamps share a single indexed draw. Varying
 // vertex colours carry sky reflections and recess shading even on low detail.
-export function sportsCar(paint: string, design?: number, showroom=false) {
+export function sportsCar(paint: string, design?: number, showroom=false, moving=false) {
   const [body, wing, pattern, helmet, visor, gear] = parts(design ?? 0);
   const base = new T.Color(design === undefined ? paint : paints[body]);
   // Lift neutral factory paint to pearl silver. Garage colours keep their hue.
@@ -26,6 +26,8 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
   const stripe = new T.Color(helmets[helmet]);
   const smoked = glass.clone().lerp(new T.Color("#52677b"), 0.38);
   const finishes: number[] = [];
+  const axles: number[] = [];
+  let axleTag = 0;
   const surfaces = new Map<T.Color, Finish>([[trim,'rubber'],[rubber,'rubber'],[metal,'alloy'],[alloy,'steel'],[glass,'glass'],[smoked,'glass']]);
   const glazing: number[] = [];
   const positions: number[] = [],
@@ -53,6 +55,7 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
       row.forEach(([x, y, z, color], j) => {
         const k = positions.length / 3;
         positions.push(x, y, z);
+        if (moving) axles.push(axleTag);
         const finish = surfaces.get(color) ?? 'enamel';
         const dirt = Math.max(0,1-y/.55)*(.58+.23*Math.cos(z*5)) +
           (finish==='enamel' && Math.abs(x)>.89 && y<.7 ? .17 : 0);
@@ -143,6 +146,7 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
     }
     // Turn the rim, sidewall and tyre shoulder together around the axle.
     for (const axle of [-1.27, 1.27]) {
+      axleTag = Math.sign(axle);
       const rings: [number, number, T.Color][] = [
         [0.79, 0.35, rubber],
         [0.85, 0.37, rubber],
@@ -180,6 +184,7 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
         );
       }
     }
+    axleTag = 0;
     // A flush door pull, lower sill and teardrop mirror with a silver lens.
     panel(
       [0, 0.025].map((d) => [
@@ -339,6 +344,7 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
     const part=componentGeometry(name);
     const p=part.attributes.position, first=positions.length/3, color=new T.Color(tint);
     for(let i=0;i<p.count;i++) {
+      if (moving) axles.push(0);
       positions.push(x+p.getX(i),y+p.getY(i),z+p.getZ(i));
       colors.push(color.r,color.g,color.b);
       finishes.push(...surfaceBytes(finish,0,0,0));
@@ -361,6 +367,7 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
     panel(Array.from({length:25},(_,i)=>[.139,.165].map(r=>[-.39+Math.cos(i*Math.PI/12)*r,.945+Math.sin(i*Math.PI/12)*r,.36,trim] as Vertex)),0);
   }
   const geometry = new T.BufferGeometry();
+  if (moving) geometry.setAttribute("axle", new T.Int8BufferAttribute(axles, 1));
   geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   geometry.setAttribute('finish',new T.Uint8BufferAttribute(finishes,2,true));

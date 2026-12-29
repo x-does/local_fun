@@ -17,9 +17,10 @@ document.body.innerHTML = `<canvas id="driveCity"></canvas>
 <nav><button id="friends">Room</button><button id="more" aria-label="More options">•••</button></nav>
 <button id="mini" aria-label="Open city map"><canvas width="360" height="360"></canvas><span>N</span></button>
 <div id="status" role="status"></div><button id="enterRace" hidden></button>
-<div id="controls"><div><button data-key="ArrowLeft" aria-label="Left">◀</button><button data-key="ArrowRight" aria-label="Right">▶</button></div><div><button id="jump">Jump</button><button id="drift" data-key="touchDrift">Drift</button><button data-key="ArrowDown">Brake</button><button data-key="ArrowUp">Drive</button></div></div>
+<div id="controls"><div><button data-key="ArrowLeft" aria-label="Left">◀</button><button data-key="ArrowRight" aria-label="Right">▶</button></div><div><button id="jump">Jump</button><button id="boost" data-key="boost">Boost</button><button id="drift" data-key="touchDrift">Drift</button><button data-key="ArrowDown">Brake</button><button data-key="ArrowUp">Drive</button></div></div>
 <dialog id="panel"><button id="closePanel" aria-label="Close">×</button><section id="options"><h2>Amsterdam</h2>
 <p>Drive with ↑ or W. Hold ↓ or S to brake, then reverse. Steer with ← → or A D. Slow down before bends and follow the gates in order. Press M for the map or R to recover.</p>
+<p>Slide between the arrows for finer steering. Hold Boost or Shift to accelerate on pavement. Driving refills the meter, drifting refills it faster. Race braking helps before tight turns. Hold Drift to take over.</p>
 <p>Tap Jump or press J above 15 km/h to clear low obstacles. On pavement above 18 km/h, steer and hold Space or Drift to slide. Countersteer to adjust the slide and release to regain grip. The touch Drift button also applies throttle.</p>
 <p>Hard impacts dent the car. Smoke warns of damage before the car explodes at 100%. Drive into open water and it sinks. After either wreck you return to your last gate or starting point.</p>
 <p>Free roam: cones +10, wooden crates +25, barrels +50, cyclists +100. Objects return after 18 seconds. Your score lasts for this room session.</p>
@@ -44,8 +45,14 @@ const { tiles, events }: { tiles: Record<string, string>; events: Event[] } =
 const view = cityView(el("driveCity") as HTMLCanvasElement, tiles, events);
 // Releasing one thumb must not cancel another finger or keyboard input.
 const inputs = new Map<string, string>();
+let thumb:
+  | { id: number; axis: number; centre: number; half: number; start: number }
+  | undefined;
 const pressed = {
-  clear: () => inputs.clear(),
+  clear: () => {
+    inputs.clear();
+    thumb = undefined;
+  },
   has: (key: string) => {
     for (const value of inputs.values()) if (value === key) return true;
     return false;
@@ -124,10 +131,12 @@ function send(action: string, i?: number) {
       i,
       name: driverName.value,
       power: ready
-        ? Math.max(hold("ArrowUp"), hold("touchDrift")) - hold("ArrowDown")
+        ? Math.max(hold("ArrowUp"), hold("touchDrift"), hold("boost")) -
+          hold("ArrowDown")
         : 0,
+      boost: ready && (pressed.has("Shift") || pressed.has("boost")),
       drift: ready && (pressed.has(" ") || pressed.has("touchDrift")),
-      steer: hold("ArrowLeft") - hold("ArrowRight"),
+      steer: thumb?.axis ?? hold("ArrowLeft") - hold("ArrowRight"),
     }),
   );
 }
@@ -167,7 +176,8 @@ function connect() {
         me,
         pressed.has("ArrowUp") ||
           pressed.has("ArrowDown") ||
-          pressed.has("touchDrift"),
+          pressed.has("touchDrift") ||
+          pressed.has("boost"),
         enabled && !document.hidden,
         riderNearby,
       );
@@ -280,9 +290,35 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("[data-key]")) {
   b.onpointerdown = (e) => {
     b.setPointerCapture(e.pointerId);
     inputs.set("p" + e.pointerId, b.dataset.key!);
+    if (b.dataset.key === "ArrowLeft" || b.dataset.key === "ArrowRight") {
+      const rect = b.parentElement!.getBoundingClientRect();
+      thumb = {
+        id: e.pointerId,
+        axis: b.dataset.key === "ArrowLeft" ? 1 : -1,
+        centre: rect.left + rect.width / 2,
+        half: rect.width / 4,
+        start: e.clientX,
+      };
+    }
+    send("drive");
+  };
+  b.onpointermove = (e) => {
+    if (
+      !thumb ||
+      thumb.id !== e.pointerId ||
+      Math.abs(e.clientX - thumb.start) < 4
+    )
+      return;
+    thumb.start = Infinity;
+    const raw = (thumb.centre - e.clientX) / thumb.half;
+    const axis =
+      Math.sign(raw) * Math.min(1, Math.max(0, (Math.abs(raw) - 0.1) / 0.9));
+    if (Math.abs(axis - thumb.axis) < 0.04 && axis !== 0) return;
+    thumb.axis = axis;
     send("drive");
   };
   b.onlostpointercapture = (e) => {
+    if (thumb?.id === e.pointerId) thumb = undefined;
     inputs.delete("p" + e.pointerId);
     send("drive");
   };
@@ -468,6 +504,8 @@ function frame(now: number) {
     enter.onclick = () => send("race", near);
   }
   el("leaveRace").hidden = !racing;
+  el("boost").style.setProperty("--charge", Math.round(me.charge * 100) + "%");
+  el("boost").classList.toggle("active", me.boosting);
   el("drift").classList.toggle("sliding", me.drifting);
   el("points").textContent =
     racing || !ready ? "" : now < until ? bonus : `${me.score} pts`;
@@ -493,6 +531,14 @@ function frame(now: number) {
           : state.results.length
             ? "Results · " + state.results.join(" / ")
             : "";
+  if (racing && !waiting && !me.wreck && me.bend) {
+    status.textContent +=
+      " · " +
+      (me.bend.turn > 0 ? "↰ Left" : "↱ Right") +
+      " " +
+      Math.round(me.bend.distance) +
+      " m";
+  }
   if (!status.textContent && !racing && ready && !me.wreck) {
     // Surface the first sharp turn before the short starting street ends.
     if (near >= 0 && me.v > 2) {

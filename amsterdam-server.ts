@@ -17,6 +17,33 @@ type Route = {
 export const routes: Route[] = JSON.parse(
   readFileSync("public/amsterdam/city.json", "utf8"),
 ).events;
+// Read ahead across short map segments so the braking point does not
+// depend on how many intermediate nodes the map author placed.
+export function bend(path: Point[], progress: number, [x, z]: Point) {
+  if (progress < 0 || progress + 2 >= path.length) return;
+  const [a, b] = path[progress + 1];
+  let distance = Math.hypot(a - x, b - z);
+  for (let i = progress + 1; i + 1 < path.length && distance < 108; i++) {
+    const [u, v] = path[i - 1],
+      [p, q] = path[i],
+      [r, s] = path[i + 1];
+    let heading = Math.atan2(r - p, s - q);
+    for (
+      let j = i + 1;
+      j + 1 < path.length && Math.hypot(path[j][0] - p, path[j][1] - q) < 10;
+      j++
+    ) {
+      heading = Math.atan2(
+        path[j + 1][0] - path[j][0],
+        path[j + 1][1] - path[j][1],
+      );
+    }
+    const angle = heading - Math.atan2(p - u, q - v);
+    const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
+    if (Math.abs(turn) > 0.44) return { distance, turn };
+    distance += Math.hypot(r - p, s - q);
+  }
+}
 const token = () => randomBytes(18).toString("hex");
 export class Driver extends Vehicle {
   id = token().slice(0, 8);
@@ -48,7 +75,21 @@ export class Driver extends Vehicle {
     const { path, heights } = routes[this.event];
     const steps = Math.ceil(dt * 60);
     for (let i = 0; i < steps; i++) {
+      const power = this.power;
+      // Brake on approach only. Steering, drifts and manual braking stay with the driver.
+      if (power > 0 && this.speed > 8 && !this.handbrake && !this.lift) {
+        const corner = bend(path, this.progress, this.position);
+        if (corner) {
+          const target = Math.max(7, 9 / Math.abs(corner.turn));
+          if (
+            this.speed ** 2 >
+            target ** 2 + 19 * Math.max(0, corner.distance - 8)
+          )
+            this.power = -1;
+        }
+      }
       this.step(dt / steps);
+      this.power = power;
       if (this.wreck) {
         if (this.elapsed >= 3.5) {
           this.recover();
@@ -247,7 +288,7 @@ export class CityRoom {
       }
       if (now - d.input > 600) {
         d.power = d.steer = 0;
-        d.handbrake = false;
+        d.handbrake = d.boost = false;
       }
       if (d.gone || (d.progress >= 0 && now < this.start)) continue;
       active.push(d);
@@ -303,6 +344,9 @@ setInterval(() => {
           a: d.angle,
           pitch: d.pitch,
           v: d.speed,
+          wheel: d.wheel,
+          charge: d.charge,
+          boosting: d.boosting,
           score: d.score,
           hit: d.hit,
           slip: d.lateral,
@@ -314,6 +358,7 @@ setInterval(() => {
           wreck: d.wreck,
           elapsed: d.elapsed,
           n: d.progress,
+          bend: bend(routes[d.event].path, d.progress, d.position),
         };
       }),
     });
@@ -373,6 +418,7 @@ export function citySocket(ws: WebSocket) {
           Number.isFinite(m.steer) && Math.abs(m.steer) <= 1 ? m.steer : 0;
         d.power = [-1, 1].includes(m.power) ? m.power : 0;
         d.handbrake = m.drift === true;
+        d.boost = m.boost === true;
         d.input = now;
       } else if (m.action === "name")
         d.name = String(m.name || "Driver").slice(0, 16);

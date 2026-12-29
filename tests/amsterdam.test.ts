@@ -535,12 +535,23 @@ test("prefetch tracks direction and tile hashes match published data", () => {
     );
 });
 
+test("Amstel shoulder holds a straight line at speed", () => {
+  const d = new Driver();
+  d.place(1);
+  d.power = 1;
+  d.advance(8);
+  assert.ok(d.height > 4 && d.speed > 25);
+  assert.equal(d.damage, 0);
+});
+
 test("Amstel deck exit keeps momentum through the drop and landing", () => {
   const d = new Driver();
   d.place(1);
   d.power = 1;
   let peak = 0;
   for (let i = 0; i < 480; i++) {
+    // Steer off the extended shoulder and onto the dry bank.
+    d.steer = i > 360 && i < 390 ? 0.08 : 0;
     d.advance(1 / 60);
     peak = Math.max(peak, d.lift);
     if (i > 360) assert.ok(d.speed > 15);
@@ -586,4 +597,62 @@ test("holding throttle through the Docklands turn clears both corners", () => {
     assert.equal(d.damage, 0);
     assert.ok(d.position[0] > 2565 && d.speed > 8);
   }
+});
+
+test("boosted race driver completes all routes without impacts or recovery", () => {
+  for (const [i, r] of routes.entries()) {
+    const d = new Driver();
+    d.place(i);
+    d.progress = 0;
+    const generation = d.generation;
+    let peak = 0;
+    for (let frame = 0; frame < 24000 && d.progress >= 0; frame++) {
+      const [x, z] = d.position;
+      let [u, v] = r.path[d.progress + 1];
+      const next = r.path[d.progress + 2];
+      if (next) {
+        const [a, b] = next,
+          dist = Math.hypot(u - x, v - z);
+        const f = Math.min(
+          1,
+          Math.max(0, 8 - dist) / Math.max(0.1, Math.hypot(a - u, b - v)),
+        );
+        u += (a - u) * f;
+        v += (b - v) * f;
+      }
+      const e = Math.atan2(u - x, v - z) - d.angle;
+      d.steer = Math.max(
+        -1,
+        Math.min(1, Math.atan2(Math.sin(e), Math.cos(e)) * 1.6),
+      );
+      d.power = 1;
+      d.boost = true;
+      d.advance(0.033);
+      peak = Math.max(peak, d.speed);
+      assert.equal(d.damage, 0, r.name + " gate " + d.progress);
+    }
+    assert.equal(d.progress, -1, r.name);
+    assert.equal(d.generation, generation);
+    assert.ok(peak > 36);
+  }
+});
+
+test("boost needs traction, consumes charge and cannot be refilled by recovery", () => {
+  const d = new Driver();
+  d.place(1);
+  d.power = 1;
+  d.boost = true;
+  d.advance(0.3);
+  assert.equal(d.boosting, false);
+  d.advance(1);
+  assert.ok(d.charge < 1 && d.boosting);
+  d.jump();
+  d.advance(0.1);
+  assert.equal(d.boosting, false);
+  const charge = d.charge;
+  d.recover();
+  assert.equal(d.charge, charge);
+  d.power = 1;
+  d.advance(2.2);
+  assert.ok(d.charge > charge);
 });

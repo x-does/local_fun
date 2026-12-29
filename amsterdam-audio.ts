@@ -39,6 +39,7 @@ export function soundscape(ctx: AudioContext) {
     gain.exponentialRampToValueAtTime(0.0001, t + duration);
     src.stop(t + duration);
   }
+  let gear = 0;
   let last: Car | undefined,
     bell = -10,
     near = false;
@@ -58,13 +59,21 @@ export function soundscape(ctx: AudioContext) {
       bell = t;
     }
     near = riderNearby;
-    const rpm = 39 + speed * 2.7 + Math.min(speed, 8) * 4 + load * 10;
+    const shifts = [9, 16, 24, 33, 45];
+    if (speed > shifts[gear] && gear < 4) gear++;
+    while (gear > 0 && speed < shifts[gear - 1] - 2) gear--;
+    const rpm =
+      36 + (100 * speed) / shifts[gear] + load * 9 + (car.boosting ? 13 : 0);
     motor.frequency.setTargetAtTime(rpm * 2, t, 0.08);
     bass.frequency.setTargetAtTime(rpm, t, 0.07);
     whine.setTargetAtTime(car.wreck ? 0 : 0.036 + 0.043 * load, t, 0.08);
     rumble.setTargetAtTime(car.wreck ? 0 : 0.13 + 0.06 * load, t, 0.07);
     road.setTargetAtTime(
-      car.lift ? 0 : 0.016 + speed * (0.003 + 0.009 * car.grass),
+      car.lift
+        ? 0
+        : car.boosting
+          ? 0.22
+          : 0.016 + speed * (0.003 + 0.009 * car.grass),
       t,
       0.08,
     );

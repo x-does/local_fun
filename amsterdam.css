@@ -116,6 +116,7 @@ body.city {
   padding: 0;
   margin: 2px;
 }
+#controls #boost,
 #controls #jump,
 #controls #drift {
   position: absolute;
@@ -124,6 +125,20 @@ body.city {
   height: clamp(42px, 8vh, 64px);
   border-color: #ffcb59;
   color: #ffcb59;
+}
+#controls #boost {
+  right: calc(clamp(54px, 16vw, 96px) + 6px);
+  color: #b6fcff;
+  background: linear-gradient(
+    90deg,
+    #116477 var(--charge, 100%),
+    var(--glass) 0
+  );
+  border-color: #83ebff;
+}
+#controls #boost.active {
+  color: white;
+  box-shadow: 0 0 12px #42e7f6;
 }
 #controls #jump {
   left: 2px;
@@ -223,6 +238,9 @@ body.city {
   }
   #status {
     margin-top: 34px;
+  }
+  #controls #boost {
+    right: calc(clamp(54px, 15vw, 80px) + 6px);
   }
   #controls button {
     width: clamp(54px, 15vw, 80px);

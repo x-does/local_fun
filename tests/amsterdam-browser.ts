@@ -16,6 +16,9 @@ try {
   });
   for (const p of [host, guest]) {
     p.setDefaultTimeout(22000);
+    p.on("console", (msg) => {
+      if (msg.text().includes("Shader Error")) errors.push(msg.text());
+    });
     p.on("pageerror", (e) => errors.push(e.message));
   }
   const downloads: string[] = [];
@@ -72,12 +75,26 @@ try {
   await host.keyboard.up("w");
   await host.keyboard.press("r");
   await host.waitForSelector('#citySpeed:text-is("0 km/h")');
+  // Measure before accelerating. Waiting for locator stability on a slow
+  // software GPU can consume the whole approach to the first intersection.
+  const jump = await host.locator("#jump").boundingBox();
+  assert.ok(jump);
+  await host.evaluate(() => {
+    const condition = document.querySelector("#condition")!;
+    const seen = new MutationObserver(() => {
+      if (condition.textContent === "AIRBORNE") {
+        condition.setAttribute("data-jumped", "yes");
+        seen.disconnect();
+      }
+    });
+    seen.observe(condition, { childList: true });
+  });
   await host.keyboard.down("w");
   await host.waitForFunction(
-    () => parseInt(document.querySelector("#citySpeed")!.textContent!) >= 25,
+    () => parseInt(document.querySelector("#citySpeed")!.textContent!) >= 20,
   );
-  await host.tap("#jump");
-  await host.waitForSelector('#condition:text-is("AIRBORNE")');
+  await host.touchscreen.tap(jump.x + jump.width / 2, jump.y + jump.height / 2);
+  await host.waitForSelector('#condition[data-jumped="yes"]');
   await host.waitForSelector('#condition:text-is("AMSTERDAM")');
   await host.keyboard.up("w");
   await host.keyboard.press("r");
