@@ -20,7 +20,37 @@ import { sportsCar } from "../sports-car.ts";
 import { street, pose } from "../amsterdam-street.ts";
 import { skidMarks } from "../amsterdam-tracks.ts";
 import * as T from "three";
-import { body, contact, trunk, wallContact } from "../amsterdam-contact.ts";
+import {
+  body,
+  contact,
+  streetBody,
+  trunk,
+  wallContact,
+} from "../amsterdam-contact.ts";
+import { Motorist } from "../amsterdam-motorists.ts";
+
+test("ambient drivers use the parked car clearance when passing a player", () => {
+  const car = new Motorist(
+    1,
+    { x: 0, z: 0, u: 0, v: 100, length: 100, s: 0, c: 1, offset: 0 },
+    0,
+  );
+  const player = new Driver();
+  assert.deepEqual(car.footprint(0, 0, 0.7), streetBody(0, 0, 0.7));
+  assert.deepEqual(player.footprint(0, 0, 0.7), body(0, 0, 0.7));
+  const side = player.footprint(0, 0, 0);
+  assert.equal(contact(side, car.footprint(2.03, 0, 0)), undefined);
+  assert.ok(contact(side, car.footprint(2.02, 0, 0)));
+  const room = new CityRoom();
+  player.angle = 0;
+  player.speed = 16;
+  car.position = [player.position[0], player.position[1] + 4.04];
+  room.resolveCars(player, car);
+  assert.equal(player.speed, 16);
+  car.position[1] -= 0.02;
+  room.resolveCars(player, car);
+  assert.ok(player.speed < 16 && car.speed > 7);
+});
 
 test("oriented bumpers, mirrors, wall edges and trunks follow the body", () => {
   const a = body(0, 0, 0);

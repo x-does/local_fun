@@ -19,16 +19,21 @@ export function motion(material: T.MeshStandardMaterial) {
       mat2 rotatePair(float a) { return mat2(cos(a),sin(a),-sin(a),cos(a)); }
       vec3 articulate(vec3 p,float point) {
         if (axle != 0.0) {
-          vec3 centre = point * vec3(sign(position.x)*0.90,0.37,axle*1.27);
+          vec3 centre = point * vec3(sign(position.x)*0.90,0.37,sign(axle)*1.27);
           p-=centre;
-          p.yz=rotatePair(wheels.x)*p.yz;
+          if (abs(axle)==1.0) p.yz=rotatePair(wheels.x)*p.yz;
           if (axle>0.0) p.zx=rotatePair(wheels.y)*p.zx;
           p+=centre;
         } else {
+          // Limit the combined travel at the arches to the available gap.
+          // A hard landing while cornering can otherwise pull the fender
+          // through the tyre even though the wheel itself stays planted.
+          float nearAxle=length(vec2(position.y-.37,abs(position.z)-1.27));
+          float travel=mix(.25,1.,smoothstep(.48,.86,nearAxle));
           p.y-=point*0.5;
-          p.xy=rotatePair(chassis.x)*p.xy;
-          p.zy=rotatePair(chassis.y)*p.zy;
-          p.y+=point*(0.5+chassis.z);
+          p.xy=rotatePair(chassis.x*travel)*p.xy;
+          p.zy=rotatePair(chassis.y*travel)*p.zy;
+          p.y+=point*(0.5+chassis.z*travel);
         }
         return p;
       }
@@ -43,7 +48,7 @@ export function motion(material: T.MeshStandardMaterial) {
           "#include <begin_vertex>\ntransformed=articulate(transformed,1.0);",
         );
   };
-  material.customProgramCacheKey = () => "city-motion-v1";
+  material.customProgramCacheKey = () => "city-motion-v3";
   let speed = 0,
     vertical = 0,
     heave = 0;

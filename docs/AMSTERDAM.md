@@ -12,7 +12,9 @@ To drift on pavement, steer above 18 km/h while holding Space or the touch Drift
 
 Free roam remembers up to three recent grounded, straight driving positions on clear pavement. Recovery uses a recent point after the first 48 m, falling back to the district start. Travel clears that history. Race recovery still uses the last earned gate.
 
-Ambient traffic follows connected level streets, favors straight continuations, brakes for other cars and yields after contact. Each room shares at most five cars per roaming player and twelve in total. The renderer reuses parked vehicle geometry and materials. These drivers have lighter collision response than player vehicles. They do not enter races or simulate traffic lights. Stopped vehicles can retire beyond 45 m.
+Ambient traffic follows connected level streets, favors straight continuations, brakes for other cars and yields after contact. Each room shares at most five cars per roaming player and twelve in total. These drivers have lighter collision response than player vehicles. They do not enter races or simulate traffic lights. Stopped vehicles can retire beyond 45 m.
+
+Parked and moving city cars share hatchback and estate meshes and a 3.864 × 1.848 m collision rectangle. Both detail levels preserve the wheelbase, glazing and body dimensions. Nearby moving wheels rotate with distance travelled. Surveyed bays use four instanced batches (two shapes at two detail levels); position determines shape and paint so parking rows stay consistent when districts reload. Glass and paint approximate sky reflections without another render pass.
 
 Drift 5 m, land a 7 m jump on pavement or drive 60 m above 79 km/h on pavement to earn 20, 35 or 30 points respectively. Each linked maneuver increases the multiplier up to 5×. The server banks the chain after three seconds without a new maneuver. Damage, recovery and race entry clear unbanked points.
 

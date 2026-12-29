@@ -1,6 +1,12 @@
+import {
+  bayStyle,
+  commuterGeometry,
+  commuterMaterial,
+  paints,
+} from "./amsterdam-cars.ts";
 import type { Arrow } from "./amsterdam-navigation.ts";
 import { motion } from "./amsterdam-motion.ts";
-import { body, contact, wallContact } from "./amsterdam-contact.ts";
+import { body, contact, streetBody, wallContact } from "./amsterdam-contact.ts";
 import { walls } from "./amsterdam-walls.ts";
 import {
   clearance,
@@ -1448,51 +1454,11 @@ export function cityView(
   addEventListener("resize", resize);
   const sky = skyDome();
   scene.add(sky);
-  const models = [
-    "#41464d",
-    "#566170",
-    "#303842",
-    "#283344",
-    "#aaa9a1",
-    "#7d4339",
-  ].map((color, i) => {
-    const model = sportsCar(color),
-      p = model.geometry.attributes.position,
-      paint = model.geometry.attributes.color;
-    // Reshape only the greenhouse; preserve wheel centres and collision footprint.
-    for (let n = 0; n < p.count; n++) {
-      const f = T.MathUtils.smoothstep(p.getY(n), 0.81, 1.32);
-      const z = p.getZ(n),
-        y = p.getY(n),
-        rear = T.MathUtils.smoothstep(-z, 0.25, 1.56);
-      const estate = i % 3 !== 2;
-      if (
-        Math.abs(p.getX(n)) > 1.012 &&
-        Math.hypot(y - 0.37, Math.abs(z) - 1.27) < 0.27
-      ) {
-        const k =
-          0.13 + 0.1 * Math.cos(6 * Math.atan2(y - 0.37, Math.abs(z) - 1.27));
-        paint.setXYZ(n, k, k * 1.03, k * 1.07);
-      }
-      p.setY(
-        n,
-        y +
-          f * [0.14, 0.24, 0.04][i % 3] +
-          (estate ? 0.13 * rear * T.MathUtils.smoothstep(y, 0.79, 1.12) : 0),
-      );
-      p.setZ(
-        n,
-        z -
-          f *
-            Math.min(
-              Math.max(0, 1.91 + z),
-              T.MathUtils.smoothstep(-z, 0, 0.92) * [0.37, 0.48, 0.1][i % 3],
-            ),
-      );
-    }
-    model.geometry.computeVertexNormals();
-    return model;
-  });
+  const models = [false, true].map((estate) => ({
+    near: commuterGeometry(estate, true),
+    far: commuterGeometry(estate, false),
+  }));
+  const finishes = paints.map((color) => commuterMaterial(color).material);
   const shade = new T.Mesh(
     new T.PlaneGeometry(3, 5.4),
     new T.MeshBasicMaterial({
@@ -1504,7 +1470,7 @@ export function cityView(
   );
   const parked: {
     car: T.Mesh;
-    model: ReturnType<typeof sportsCar>;
+    model: (typeof models)[number];
     footprint: T.Mesh;
   }[] = [];
   for (const [
@@ -1515,10 +1481,10 @@ export function cityView(
     },
   ] of parking.entries()) {
     const model = models[i % models.length],
-      car = model.clone();
-    car.position.set(x, 0, z);
+      car = new T.Mesh(model.near, finishes[i % finishes.length]);
+    car.position.set(x, -0.025, z);
     car.rotation.y = a;
-    car.scale.set(0.84, 1.08, 0.92);
+    car.receiveShadow = true;
     car.castShadow = true;
     scene.add(car);
     const footprint = shade.clone();
@@ -1720,70 +1686,17 @@ export function cityView(
   // Pool the closest surveyed cars. Their bodywork shares the same geometry
   // as traffic. Never cull the solid cars nearest the driver by view angle.
   const capacity = 64;
-  const curbCars = models.map((model) => {
-    const mesh = new T.InstancedMesh(model.far, model.material, capacity);
-    mesh.count = 0;
-    mesh.castShadow = true;
-    scene.add(mesh);
-    return mesh;
-  });
-  // A bevelled body, glazing and tyres share one draw call beyond the near pool.
-  const shell = new T.BufferGeometry(),
-    vertices: number[] = [],
-    colors: number[] = [];
-  const bands = [
-    [0.14, 0.81, 1.8, -1.8],
-    [0.31, 0.91, 1.93, -1.93],
-    [0.8, 0.91, 1.9, -1.9],
-    [0.94, 0.85, 1.06, -1.75],
-    [1.44, 0.71, 0.42, -1.48],
-    [1.49, 0.62, 0.34, -1.4],
-  ];
-  const rings = bands.map(([y, w, f, b]) => [
-    [w, y, f - 0.22],
-    [w - 0.2, y, f],
-    [-w + 0.2, y, f],
-    [-w, y, f - 0.22],
-    [-w, y, b + 0.22],
-    [-w + 0.2, y, b],
-    [w - 0.2, y, b],
-    [w, y, b + 0.22],
-  ]);
-  function quad(a: number[], b: number[], c: number[], d: number[], k: number) {
-    for (const p of [a, b, c, a, c, d]) {
-      vertices.push(...p);
-      colors.push(k, k, k);
-    }
-  }
-  for (let i = 1; i < rings.length; i++)
-    for (let j = 0; j < 8; j++) {
-      const n = (j + 1) % 8;
-      quad(
-        rings[i - 1][j],
-        rings[i - 1][n],
-        rings[i][n],
-        rings[i][j],
-        [0, 0.16, 0.9, 0.8, 0.14, 1][i],
-      );
-    }
-  const top = rings.at(-1)!;
-  for (let j = 1; j < 7; j += 2)
-    quad(top[0], top[j], top[j + 1], top[j + 2], 1);
-  for (const w of [-0.925, 0.925])
-    for (const z of [-1.23, 1.23]) {
-      const rim = (i: number) => [
-        w,
-        0.35 + 0.35 * Math.cos((i * Math.PI) / 4),
-        z + 0.35 * Math.sin((i * Math.PI) / 4),
-      ];
-      for (let i = 1; i < 7; i += 2)
-        quad(rim(0), rim(i), rim(i + 1), rim(i + 2), 0.045);
-    }
-  shell.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
-  shell.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
-  shell.computeVertexNormals();
-  const distant = new T.InstancedMesh(shell, materials[0], capacity);
-  scene.add(distant);
+  const curbMaterial = commuterMaterial().material;
+  const curbCars = models.flatMap(({ near, far }) =>
+    [near, far].map((geometry) => {
+      const mesh = new T.InstancedMesh(geometry, curbMaterial, capacity);
+      mesh.castShadow = geometry === near;
+      mesh.count = 0;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      return mesh;
+    }),
+  );
   const curbShadows = new T.InstancedMesh(
     shade.geometry,
     shade.material,
@@ -1838,7 +1751,7 @@ export function cityView(
       const [i, j] = key.split("_").map(Number);
       if (!close(i * 512 + 256, j * 512 + 256, 256 + 64)) continue;
       for (const [x, z, a] of data.bays ?? [])
-        if (close(x, z)) blockers.push(body(x, z, a, 0.924, 1.932));
+        if (close(x, z)) blockers.push(streetBody(x, z, a));
       for (const points of [data.t, data.canopy ?? [], data.lamps ?? []])
         for (const [x, z] of points)
           if (close(x, z)) blockers.push(body(x, z, 0, 0.33, 0.33));
@@ -1912,28 +1825,16 @@ export function cityView(
       }
     cars.sort((a, b) => a[0] - b[0]);
     curbShadows.count = 0;
-    distant.count = 0;
+
     for (const mesh of curbCars) mesh.count = 0;
     for (const [d, u, v, a] of cars.slice(0, capacity)) {
-      const i = Math.abs(Math.round(u * 71 + v * 47)) % models.length;
+      const style = bayStyle(u, v);
       const close =
         d < 10 ** 2 || (curbShadows.count < 9 && d < (focal * 0.04) ** 2);
-      const mesh = close ? curbCars[i] : distant;
-      if (!close)
-        distant.setColorAt(
-          distant.count,
-          new T.Color(
-            ["#535861", "#657789", "#41464d", "#324155", "#bbb9b3", "#84453c"][
-              i
-            ],
-          ),
-        );
-      instance.position.set(u, 0, v);
-      instance.scale.set(
-        close ? 0.84 : 1,
-        [1.02, 1.14, 0.96][i % 3],
-        close ? 0.92 : 1,
-      );
+      const mesh = curbCars[(style % 2) * 2 + (close ? 0 : 1)];
+      mesh.setColorAt(mesh.count, paints[(style >>> 1) % paints.length]);
+      instance.position.set(u, -0.028, v);
+      instance.scale.set(1, 1, 1);
       instance.rotation.set(0, a, 0, "YXZ");
       instance.updateMatrix();
       mesh.setMatrixAt(mesh.count++, instance.matrix);
@@ -1943,8 +1844,9 @@ export function cityView(
       instance.updateMatrix();
       curbShadows.setMatrixAt(curbShadows.count++, instance.matrix);
     }
-    if (distant.instanceColor) distant.instanceColor.needsUpdate = true;
-    for (const mesh of [...curbCars, curbShadows, distant]) {
+    for (const mesh of curbCars)
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    for (const mesh of [...curbCars, curbShadows]) {
       mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
@@ -2165,7 +2067,14 @@ export function cityView(
   const streetLife = traffic(scene);
   // Reuse parked-car geometry, paint and shadows. Keep the pool bounded
   // even when people in the same room are driving in separate districts.
-  const commuters = new Map<number, { car: T.Mesh; shadow: T.Mesh }>();
+  const commuters = new Map<
+    number,
+    {
+      car: T.Mesh<T.BufferGeometry, T.MeshPhongMaterial>;
+      shadow: T.Mesh;
+      spin: { value: number };
+    }
+  >();
   function drawFleet(
     fleet: number[][],
     x: number,
@@ -2177,6 +2086,7 @@ export function cityView(
     for (const [id, pair] of commuters) {
       if (!fleet.some((c) => c[0] === id)) {
         scene.remove(pair.car, pair.shadow);
+        pair.car.material.dispose();
         commuters.delete(id);
       }
     }
@@ -2190,17 +2100,26 @@ export function cityView(
       let pair = commuters.get(id);
       if (!pair) {
         if (distance > 155) continue;
-        const car = model.clone(),
+        const { material, spin } = commuterMaterial(
+          paints[id % paints.length],
+          true,
+        );
+        const car = new T.Mesh(model.near, material),
           shadow = shade.clone();
-        car.position.set(u, 0.02, v);
+        car.position.set(u, -0.025, v);
+        car.receiveShadow = true;
         car.rotation.y = a;
-        pair = { car, shadow };
+        pair = { car, shadow, spin };
         scene.add(car, shadow);
         commuters.set(id, pair);
       }
       const { car, shadow } = pair;
       car.visible = distance < 155;
       shadow.visible = distance < 65;
+      const travel =
+        ((u - car.position.x) * Math.sin(a) +
+          (v - car.position.z) * Math.cos(a)) *
+        f;
       car.position.x += (u - car.position.x) * f;
       car.position.z += (v - car.position.z) * f;
       car.rotation.y +=
@@ -2213,6 +2132,10 @@ export function cityView(
       )
         ? model.near
         : model.far;
+      pair.spin.value =
+        car.geometry === model.near
+          ? (pair.spin.value + travel / 0.325) % (2 * Math.PI)
+          : 0;
       shadow.position.set(car.position.x, 0.012, car.position.z);
       shadow.rotation.set(-Math.PI / 2, car.rotation.y, 0, "YXZ");
     }
@@ -2326,8 +2249,8 @@ export function cityView(
       look.set(
         c.p[0] + lead * (c.v * Math.sin(c.a) + (c.slip || 0) * Math.cos(c.a)),
         c.y +
-          (c.lift || 0) +
-          0.02 -
+          (c.lift || 0) -
+          0.025 -
           (sinking ? Math.min(3, c.elapsed * 1.35) : 0),
         c.p[1] + lead * (c.v * Math.cos(c.a) - (c.slip || 0) * Math.sin(c.a)),
       );
@@ -2362,7 +2285,7 @@ export function cityView(
     const slipAngle = me.drifting ? Math.atan2(me.slip, me.v) * 0.62 : 0;
     slideAngle += (slipAngle - slideAngle) * (1 - Math.exp(-dt * 7));
     const a = car.rotation.y + slideAngle;
-    const underground = y < -0.05;
+    const underground = me.y < -0.05;
     updateCurbs(x, z, a, focal);
     updateTrees(x, z);
     // Keep a ground plane beneath the camera through tunnel approaches.

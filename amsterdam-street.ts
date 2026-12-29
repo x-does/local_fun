@@ -1,6 +1,6 @@
 import { parking } from "./amsterdam-sites.ts";
-import { body, contact } from "./amsterdam-contact.ts";
-const parked = parking.map(({ p, a }) => body(...p, a, 0.924, 1.932));
+import { body, contact, streetBody } from "./amsterdam-contact.ts";
+const parked = parking.map(({ p, a }) => streetBody(...p, a));
 // Both peers derive the same street objects from the immutable road tiles.
 export type Kind = "rider" | "cone" | "crate" | "barrel";
 export const points = { rider: 100, cone: 10, crate: 25, barrel: 50 };

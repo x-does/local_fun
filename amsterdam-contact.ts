@@ -1,6 +1,10 @@
 import type { Point } from "./amsterdam-scene.ts";
 
 export type Contact = { nx: number; nz: number; depth: number };
+export const streetSize = { w: 0.924, l: 1.932 } as const;
+export function streetBody(x: number, z: number, a: number) {
+  return body(x, z, a, streetSize.w, streetSize.l);
+}
 export function body(x: number, z: number, a: number, w = 1.1, l = 2.1) {
   return { x, z, s: Math.sin(a), c: Math.cos(a), w, l };
 }

@@ -55,7 +55,7 @@ export function skidMarks(scene: T.Scene) {
         c = Math.cos(a);
       const x = car.position.x - 1.27 * s,
         z = car.position.z - 1.27 * c,
-        y = car.position.y + 1.27 * Math.sin(car.rotation.x);
+        y = car.position.y + 0.02 + 1.27 * Math.sin(car.rotation.x);
       const last = previous.get(id);
       if (last && now - last.time < 0.25) {
         const distance = Math.hypot(x - last.x, z - last.z);

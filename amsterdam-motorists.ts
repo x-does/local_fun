@@ -1,4 +1,5 @@
 import { nearby, surface, Vehicle } from "./amsterdam-physics.ts";
+import { streetBody } from "./amsterdam-contact.ts";
 import type { Point } from "./amsterdam-scene.ts";
 
 // Follow legal road directions, on the right of two-way streets. Only use
@@ -29,6 +30,7 @@ function onward(l: Lane) {
   return best;
 }
 export class Motorist extends Vehicle {
+  override readonly footprint = streetBody;
   stopped = 0;
   pause = 0;
   constructor(
@@ -98,14 +100,21 @@ export class Motorist extends Vehicle {
     const angle = this.angle + Math.max(-dt * 1.35, Math.min(dt * 1.35, turn));
     if (yieldRight) {
       const offset = yieldRight * dt;
-      const verge = surface(x - c * offset, z + s * offset, 0, angle);
+      const verge = surface(
+        x - c * offset,
+        z + s * offset,
+        0,
+        angle,
+        undefined,
+        streetBody,
+      );
       if (verge?.paved && !verge.water && !verge.height) {
         this.position = [x - c * offset, z + s * offset];
       }
     }
     const u = this.position[0] + this.speed * dt * Math.sin(angle),
       v = this.position[1] + this.speed * dt * Math.cos(angle);
-    const ground = surface(u, v, 0, angle);
+    const ground = surface(u, v, 0, angle, undefined, streetBody);
     if (
       !ground ||
       ground.water ||
@@ -171,7 +180,7 @@ export class StreetFleet {
               )
             )
               continue;
-            const g = surface(u, v, 0, candidate.angle);
+            const g = surface(u, v, 0, candidate.angle, undefined, streetBody);
             if (!g?.paved || g.water || g.height) continue;
             this.cars.push(candidate);
             this.serial++;

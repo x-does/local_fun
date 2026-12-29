@@ -10,12 +10,13 @@ import {
 } from "./amsterdam-sites.ts";
 import {
   body,
+  streetBody,
   contact,
   trunk,
   wallContact,
   type Contact,
 } from "./amsterdam-contact.ts";
-const parked = parking.map(({ p, a }) => body(...p, a, 0.924, 1.932));
+const parked = parking.map(({ p, a }) => streetBody(...p, a));
 
 const inventory = JSON.parse(
   readFileSync("public/amsterdam/city.json", "utf8"),
@@ -87,7 +88,7 @@ export function nearby(x: number, z: number) {
         data.t.forEach(indexTree);
         data.canopy?.forEach(([x, z]) => indexTree([x, z]));
         for (const [x, z, a] of data.bays ?? []) {
-          const car = body(x, z, a, 0.924, 1.932);
+          const car = streetBody(x, z, a);
           insert([[x, z]], 5, (cell) => cell.bays.push(car));
         }
         sites.forEach(([x, z], id) => {
@@ -170,6 +171,7 @@ export function surface(
   y: number,
   angle: number,
   blocked?: (hit: Contact) => void,
+  footprint: typeof body = body,
 ) {
   const cell = nearby(x, z);
   if (!cell) return;
@@ -218,7 +220,7 @@ export function surface(
     return;
   }
   if (Math.abs(height) < 1) {
-    const car = body(x, z, angle);
+    const car = footprint(x, z, angle);
     for (const rings of cell.walls) {
       const hit = wallContact(car, rings);
       if (hit) {
@@ -286,6 +288,7 @@ export function surface(
 }
 
 export class Vehicle {
+  readonly footprint: typeof body = body;
   position: Point = [0, 0];
   angle = 0;
   height = 0;
@@ -390,7 +393,7 @@ export class Vehicle {
   move(dx: number, dz: number) {
     const x = this.position[0] + dx,
       z = this.position[1] + dz;
-    const g = surface(x, z, this.height, this.angle);
+    const g = surface(x, z, this.height, this.angle, undefined, this.footprint);
     if (!g || g.water || this.height - g.height > 0.25) return false;
     this.position = [x, z];
     this.paved = g.paved;

@@ -224,7 +224,10 @@ export class CityRoom {
       dz = a.position[1] - b.position[1];
     const hit =
       Math.abs(dx) < 5 && Math.abs(dz) < 5
-        ? contact(body(...a.position, a.angle), body(...b.position, b.angle))
+        ? contact(
+            a.footprint(...a.position, a.angle),
+            b.footprint(...b.position, b.angle),
+          )
         : undefined;
     if (!pair || pair.a !== a.generation || pair.b !== b.generation) {
       pair = {
