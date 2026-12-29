@@ -727,7 +727,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       }
     }
     if (site === 0) {
-      bicycle(-3.1, 6.25);
+      // The right facade photograph already includes the parked bicycle.
       for (const u of [-1.84, 1.34])
         for (let i = 0; i < 44; i++) {
           const v = 1 + i * 0.56 + 0.24 * Math.cos(i * 13);
