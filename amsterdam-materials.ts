@@ -24,9 +24,9 @@ export function streetSurface(
 ) {
   return paint(512, (g, r) => {
     g.fillStyle = {
-      road: "#525860",
+      road: "#71767a",
       walk: "#797675",
-      pavers: "#615b58",
+      pavers: "#87837f",
       grass: "#687855",
       water: "#396779",
     }[kind];
@@ -35,14 +35,30 @@ export function streetSurface(
       const brick = kind === "pavers",
         w = brick ? 32 : 64,
         h = brick ? 16 : 64;
-      for (let y = 0; y < 512; y += h)
-        for (let x = -w; x < 512; x += w) {
-          const k = (brick ? 117 : 161) + Math.floor(r() * 22);
-          g.fillStyle = `rgb(${k + 5},${k},${k - 5})`;
-          g.fillRect(x + (((y / h) % 2) * w) / 2, y, w - 1, h - 1);
-          g.fillStyle = "#fffbec40";
-          g.fillRect(x + (((y / h) % 2) * w) / 2, y, w - 1, 1);
-        }
+      if (brick) {
+        // Alternating courses of two-to-one bricks in a repeating herringbone.
+        for (let y = -2; y < 33; y++)
+          for (let x = -2; x < 33; x++) {
+            const phase = (x - y + 36) % 4;
+            if (phase !== 0 && phase !== 3) continue;
+            const k = 149 + Math.floor(r() * 23);
+            g.fillStyle = `rgb(${k + 6},${k + 2},${k - 3})`;
+            g.fillRect(
+              x * h,
+              y * h,
+              (phase === 0 ? w : h) - 1,
+              (phase === 0 ? h : w) - 1,
+            );
+          }
+      } else
+        for (let y = 0; y < 512; y += h)
+          for (let x = -w; x < 512; x += w) {
+            const k = (brick ? 117 : 161) + Math.floor(r() * 22);
+            g.fillStyle = `rgb(${k + 5},${k},${k - 5})`;
+            g.fillRect(x + (((y / h) % 2) * w) / 2, y, w - 1, h - 1);
+            g.fillStyle = "#fffbec40";
+            g.fillRect(x + (((y / h) % 2) * w) / 2, y, w - 1, 1);
+          }
     }
     for (let i = 0; i < 85000; i++) {
       g.fillStyle = r() < 0.5 ? "#18212c42" : "#fff4dc32";
@@ -156,7 +172,7 @@ export function skyDome() {
       side: T.BackSide,
       fog: false,
       depthWrite: false,
-      color: "#d5ebff",
+      color: new T.Color(1.65, 1.9, 2.1),
     }),
   );
 }

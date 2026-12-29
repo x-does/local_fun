@@ -10,6 +10,28 @@ import { gunzipSync } from "node:zlib";
 import type { Tile } from "../amsterdam-scene.ts";
 import { surface } from "../amsterdam-physics.ts";
 import { walls } from "../amsterdam-walls.ts";
+import { panels } from "../amsterdam-panels.ts";
+import { parking, at } from "../amsterdam-sites.ts";
+
+test("street landmarks share collision and spawn coordinates", () => {
+  for (const { p, a } of parking) assert.equal(surface(...p, 0, a), undefined);
+  const driver = new Driver();
+  driver.place(4);
+  assert.equal(surface(...driver.position, 0, driver.angle)?.paved, true);
+  assert.equal(surface(...at(3, 2.7, 4), 0, driver.angle)?.paved, false);
+  const indices = new Set<number>();
+  for (const key of ["0_1", "2_-6", "17_12", "18_12"]) {
+    const tile: Tile = JSON.parse(
+      gunzipSync(readFileSync(`public/amsterdam/${key}.gz`)).toString(),
+    );
+    for (const [, ring] of tile.b)
+      ring.forEach((point, i) => {
+        const id = panels[[...point, ...ring[(i + 1) % ring.length]].join(",")];
+        if (id !== undefined) indices.add(id);
+      });
+  }
+  assert.equal(indices.size, 25);
+});
 
 test("ground, water, walls and elevated roads use mapped geometry", () => {
   assert.equal(surface(2525.6, -9.2, 0, 0), undefined);

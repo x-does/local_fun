@@ -1,4 +1,6 @@
 import { walls } from "./amsterdam-walls.ts";
+import { panels } from "./amsterdam-panels.ts";
+import { sites, at, parking, houseboat } from "./amsterdam-sites.ts";
 import * as T from "three";
 import {
   streetSurface,
@@ -85,7 +87,7 @@ async function download(key: string, version: string) {
   return tile;
 }
 
-function district(tile: Tile, materials: T.Material[]) {
+function district(tile: Tile, materials: T.Material[], key: string) {
   const group = new T.Group();
   const batches = materials.map(() => ({
     pos: [] as number[],
@@ -113,7 +115,9 @@ function district(tile: Tile, materials: T.Material[]) {
       if (wall !== undefined)
         b.uv.push(
           ((wall % 8) * 256 + (i === 1 || i === 2 ? 254 : 2)) / 2048,
-          1 - (Math.floor(wall / 8) * 512 + (i > 1 ? 2 : 510)) / 1024,
+          1 -
+            (Math.floor(wall / 8) * 512 + (i > 1 ? 2 : 510)) /
+              (which === 13 ? 2048 : 1024),
         );
       else if (which === 6) b.uv.push(p[0] / 12, p[2] / 12);
       else b.uv.push(i === 1 || i === 2 ? u : 0, i > 1 ? v : 0);
@@ -141,9 +145,14 @@ function district(tile: Tile, materials: T.Material[]) {
     );
   }
   for (const rings of tile.w) polygon(rings, -0.085, "white", 6);
-  for (const [h, ring, ...holes] of tile.b) {
+  for (const [height, ring, ...holes] of tile.b) {
     const [x, z] = ring[0],
       photo = Math.hypot(x - 4198, z + 1391) < 100;
+    const boat = houseboat(x, z),
+      terrace =
+        (Math.abs(x - 1190) < 35 && Math.abs(z + 2660) < 50) ||
+        (Math.abs(x - 9205) < 45 && Math.abs(z - 6380) < 28);
+    const h = boat ? 1.85 : terrace && height > 6 ? 5.85 : height;
     const tint = ["#ffe8da", "#f5ede3", "#dadce2", "#f4dbca", "#ffffff"][
       Math.abs(Math.floor(x)) % 5
     ];
@@ -153,24 +162,101 @@ function district(tile: Tile, materials: T.Material[]) {
         const span = Math.hypot(c - a, d - b),
           floors = Math.max(1, Math.round(h / 3.2));
         const style = Math.abs(Math.floor(x + z)) % 3;
-        const panelId =
-          Math.abs(a - 2545) < 10 && Math.abs(b + 310) < 25
-            ? walls[[a, b, c, d].join(",")]
-            : undefined;
+        const address = [a, b, c, d].join(","),
+          extra = panels[address],
+          panelId = walls[address] ?? extra;
+        if (extra !== undefined && terrace) {
+          const dx = ((d - b) / span) * 3.4,
+            dz = ((a - c) / span) * 3.4;
+          for (const [u, v] of [
+            [a, b],
+            [c, d],
+          ])
+            face(
+              0,
+              [
+                [u, h, v],
+                [u + dx, h + 2.25, v + dz],
+                [u + 2 * dx, h, v + 2 * dz],
+              ],
+              "#896858",
+              1,
+              1,
+              [0, 1, 2],
+            );
+          face(
+            7,
+            [
+              [a, h, b],
+              [c, h, d],
+              [c + dx, h + 2.25, d + dz],
+              [a + dx, h + 2.25, b + dz],
+            ],
+            x > 9000 ? "#aaa59e" : "#df9882",
+            span / 3,
+            1,
+          );
+          face(
+            7,
+            [
+              [a + dx, h + 2.25, b + dz],
+              [c + dx, h + 2.25, d + dz],
+              [c + 2 * dx, h, d + 2 * dz],
+              [a + 2 * dx, h, b + 2 * dz],
+            ],
+            "#b4a39a",
+            span / 3,
+            1,
+          );
+        }
         face(
-          panelId !== undefined ? 12 : photo ? 2 + (i % 2) : [1, 10, 11][style],
+          extra !== undefined
+            ? 13
+            : panelId !== undefined
+              ? 12
+              : boat
+                ? 0
+                : photo
+                  ? 2 + (i % 2)
+                  : [1, 10, 11][style],
           [
             [a, -0.1, b],
             [c, -0.1, d],
             [c, h, d],
             [a, h, b],
           ],
-          photo || panelId !== undefined ? "white" : tint,
+          boat ? "#b9b7a5" : photo || panelId !== undefined ? "white" : tint,
           photo ? 1 : Math.max(1, Math.round(span / 2.65)) / 2,
           photo ? 1 : floors / 2,
           undefined,
           panelId,
         );
+        if (boat && span > 1) {
+          const windowPoint = (u: number, y: number) => [
+            a + u * (c - a) + ((d - b) * 0.025) / span,
+            y,
+            b + u * (d - b) - ((c - a) * 0.025) / span,
+          ];
+          for (let j = 0; j < Math.floor(span / 1.6); j++) {
+            const l = (j * 1.6 + 0.1) / span,
+              r = l + 1.35 / span;
+            for (const sign of [-1, 1]) {
+              const pt = (t: number, y: number) => {
+                const p = windowPoint(t, y);
+                return [
+                  p[0] + (sign * (d - b) * 0.05) / span,
+                  y,
+                  p[2] - (sign * (c - a) * 0.05) / span,
+                ];
+              };
+              face(
+                0,
+                [pt(l, 0.65), pt(r, 0.65), pt(r, 1.67), pt(l, 1.67)],
+                "#45606a",
+              );
+            }
+          }
+        }
         if (span > 2 && h > 4) {
           const point = (s: number, y: number, depth: number) => [
             a + ((c - a) * s + (d - b) * depth) / span,
@@ -254,6 +340,14 @@ function district(tile: Tile, materials: T.Material[]) {
         (end - start) / 3.2,
       );
     }
+    const dock = x === 2541.9 && z === -328.9,
+      amstel =
+        Math.hypot(x - 108, z - 711) < 23 && Math.hypot(X - 108, Z - 711) < 23,
+      weesp =
+        Math.hypot(x - 9220, z - 6398) < 55 &&
+        Math.hypot(X - 9220, Z - 6398) < 55,
+      noord = Math.hypot(x - 1204, z + 2660) < 60,
+      sloter = Math.hypot(x + 4944, z - 410) < 60;
     stripe(
       width / 2 +
         (bridge || tunnel ? 0.5 : x === 2541.9 && z === -328.9 ? 3.9 : 2.1),
@@ -263,15 +357,29 @@ function district(tile: Tile, materials: T.Material[]) {
       len + 0.5,
       9,
     );
-    stripe(
-      width / 2,
-      -0.025,
-      tunnel ? "#99a5bc" : "white",
-      -width * 0.52,
-      len + width * 0.52,
-      major || width > 5 || bridge || tunnel ? 7 : 8,
-    );
-    if (len > 10)
+    if (dock)
+      face(
+        8,
+        [
+          p(0, -2.7, -0.025),
+          p(0, 0.5, -0.025),
+          p(len, 0.5, -0.025),
+          p(len, -2.7, -0.025),
+        ],
+        "white",
+        1,
+        len / 3.2,
+      );
+    else
+      stripe(
+        amstel ? 2.15 : weesp && width < 4 ? 2.65 : width / 2,
+        -0.025,
+        tunnel ? "#99a5bc" : "white",
+        -width * 0.52,
+        len + width * 0.52,
+        amstel || weesp ? 8 : major || width > 5 || bridge || tunnel ? 7 : 8,
+      );
+    if (len > 10 && !dock && !weesp && !amstel)
       for (const side of [-1, 1]) {
         const w = (side * width) / 2;
         face(
@@ -284,7 +392,17 @@ function district(tile: Tile, materials: T.Material[]) {
           ],
           "#b6b7b3",
         );
-        if (!bridge && !tunnel && len > 24 && y0 === 0 && y1 === 0) {
+        if (
+          !amstel &&
+          !weesp &&
+          !noord &&
+          !sloter &&
+          !bridge &&
+          !tunnel &&
+          len > 24 &&
+          y0 === 0 &&
+          y1 === 0
+        ) {
           for (let l = 10; l < len - 6; l += 32) {
             if (side < 0) continue;
             const pos = w + 1.1;
@@ -358,9 +476,187 @@ function district(tile: Tile, materials: T.Material[]) {
         1,
         [0, 1, 2],
       );
-    } else if (width >= 5.6)
+    } else if (width >= 5.6 && !weesp && !amstel && !noord && !sloter)
       for (let l = 1; l < len; l += 6)
         stripe(0.065, -0.01, "#fcf3d9", l, Math.min(l + 2.6, len));
+  }
+  const treesAt = [...tile.t];
+  const shrubs: Point[] = [];
+  sites.forEach(([x, z], site) => {
+    if (key !== `${Math.floor(x / 512)}_${Math.floor(z / 512)}`) return;
+    const pos = (u: number, v: number, h: number) => {
+      const [a, b] = at(site, u, v);
+      return [a, h, b];
+    };
+    const strip = (
+      u: number,
+      v: number,
+      w: number,
+      l: number,
+      mat: number,
+      color = "white",
+      y = -0.012,
+    ) =>
+      face(
+        mat,
+        [
+          pos(u, v, y),
+          pos(u + w, v, y),
+          pos(u + w, v + l, y),
+          pos(u, v + l, y),
+        ],
+        color,
+        w / 3,
+        l / 3,
+      );
+    const row = (
+      u: number,
+      v: number,
+      count: number,
+      step: number,
+      bush = false,
+    ) => {
+      for (let i = 0; i < count; i++)
+        (bush ? shrubs : treesAt).push(
+          at(site, u + Math.sin(i * 17) * 0.35, v + i * step),
+        );
+    };
+    if (site === 0) {
+      row(3.55, 7, 9, 3, true);
+      row(-3.3, 15, 7, 2.7, true);
+      for (const v of [1, 3, 5])
+        face(
+          0,
+          [pos(2.6, v, 0), pos(2.69, v, 0), pos(2.69, v, 9), pos(2.6, v, 9)],
+          "#a5a6ab",
+        );
+      for (const y of [1.2, 3, 4.2, 6, 7.2, 9])
+        face(
+          0,
+          [
+            pos(2.6, 0.5, y),
+            pos(2.6, 5, y),
+            pos(2.6, 5, y + 0.075),
+            pos(2.6, 0.5, y + 0.075),
+          ],
+          "#aaaeb1",
+        );
+      for (const u of [-2.01, 1.34]) strip(u, 1, 0.18, 29, 0, "#c7c7bc", 0.03);
+    } else if (site === 1) {
+      strip(7, -8, 17, 42, 6, "white", -0.074);
+      strip(-7.8, 2, 15, 33, 9, "white", -0.038);
+      strip(-2.55, -5, 4.3, 41, 8, "#dbc7b2", 0.006);
+      row(5.1, 14, 9, 7);
+      row(7, 3, 14, 2, true);
+      row(-7.4, 12, 7, 3, true);
+    } else if (site === 2) {
+      row(6, 1, 55, 1.3, true);
+      row(-8, 1, 34, 1.5, true);
+      row(-7, 22, 5, 8);
+      for (const v of [8, 33]) {
+        face(
+          0,
+          [
+            pos(-4.9, v, 0),
+            pos(-4.76, v, 0),
+            pos(-4.76, v, 6.1),
+            pos(-4.9, v, 6.1),
+          ],
+          "#777b7e",
+        );
+        face(
+          0,
+          [
+            pos(-4.9, v, 6),
+            pos(-3.35, v, 6),
+            pos(-3.35, v, 6.12),
+            pos(-4.9, v, 6.12),
+          ],
+          "#4b555b",
+        );
+      }
+      for (let j = 0; j < 4; j++) row(16 + j * 5, 12 + j * 3, 13, 6.1);
+      for (const u of [-2.7, 2.2]) {
+        strip(u, 2, 1.6, 28, 7);
+        for (let i = 3; i < 30; i += 4)
+          strip(u < 0 ? u + 1 : u, i, 0.11, 2, 0, "#fafafa", 0.002);
+      }
+    } else if (site === 3) {
+      strip(-2.2, -4, 9.7, 19, 7);
+      strip(-6, -5, 2.7, 65, 8, "#de9d90");
+      strip(1.65, -4, 2, 14, 14, "white", 0.02);
+      strip(2.4, 20, 1.6, 27, 14, "white", 0.02);
+      for (const u of [1.55, 3.65]) strip(u, -4, 0.1, 14, 0, "#cccac7", 0.045);
+      for (let i = 0; i < 9; i++)
+        strip(-1.6 + i * 0.36, 4, 0.13, i % 2 ? 1.1 : 2.1, 0, "#fafafa", 0.01);
+      for (let j = 0; j < 5; j++) row(-9 - j * 4, 2 + j * 3, 16, 5.6);
+      row(-2.65, 5, 8, 8);
+      row(10, 21, 10, 6);
+      row(3, 22, 12, 1.5, true);
+      for (const h of [0, 0.9])
+        for (const axis of [0, 1]) {
+          const pole = (s: number, y: number) =>
+            pos(2.55 + s * axis, 9 + s * (1 - axis), y);
+          face(
+            0,
+            [
+              pole(-0.09, h),
+              pole(0.09, h),
+              pole(0.09, h + 0.9),
+              pole(-0.09, h + 0.9),
+            ],
+            h ? "#e7e6df" : "#f3bf15",
+          );
+        }
+    } else {
+      for (const u of [-5, 5]) {
+        row(u, 7, 1, 1);
+        row(u * 2, 8, 1, 1);
+      }
+      strip(-23, 17.8, 46, 3.8, 8);
+      for (let i = -22; i < 24; i += 2) shrubs.push(at(site, i, 24));
+      strip(-2.05, -2, 5.3, 14.5, 8, "#aaa29a", -0.003);
+      strip(-28, 12.5, 58, 5.3, 8, "#aaa29a", -0.002);
+      for (const sign of [-1, 1])
+        for (let i = 0; i < 10; i++) {
+          const curb = (n: number, r: number) =>
+            pos(
+              0.6 + sign * (5.65 - r * Math.cos((n * Math.PI) / 20)),
+              9.5 + r * Math.sin((n * Math.PI) / 20),
+              0.005,
+            );
+          face(
+            0,
+            [curb(i, 3), curb(i, 3.16), curb(i + 1, 3.16), curb(i + 1, 3)],
+            "#898881",
+          );
+          face(
+            8,
+            [pos(0.6 + sign * 2.65, 12.5, 0.002), curb(i, 3), curb(i + 1, 3)],
+            "#aaa29a",
+            1,
+            1,
+            [0, 1, 2],
+          );
+        }
+    }
+  });
+  if (shrubs.length) {
+    for (const angle of [0, Math.PI / 2]) {
+      const mesh = new T.InstancedMesh(
+        new T.PlaneGeometry(2.35, 1.7),
+        materials[5],
+        shrubs.length,
+      );
+      shrubs.forEach(([x, z], i) =>
+        mesh.setMatrixAt(
+          i,
+          new T.Matrix4().makeRotationY(x + angle).setPosition(x, 0.65, z),
+        ),
+      );
+      mesh.castShadow = true;
+      group.add(mesh);
+    }
   }
   for (const [i, b] of batches.entries())
     if (b.pos.length) {
@@ -371,15 +667,14 @@ function district(tile: Tile, materials: T.Material[]) {
       geo.setAttribute("uv", new T.Float32BufferAttribute(b.uv, 2));
       geo.computeVertexNormals();
       const mesh = new T.Mesh(geo, materials[i]);
-      mesh.castShadow = [1, 2, 3, 10, 11, 12].includes(i);
+      mesh.castShadow = [1, 2, 3, 10, 11, 12, 13].includes(i);
       mesh.receiveShadow = true;
       group.add(mesh);
     }
-  const treesAt = tile.t;
   if (treesAt.length) {
     const m = new T.Matrix4();
     for (const [geo, y] of [
-      [new T.CylinderGeometry(0.17, 0.24, 4, 6), 2],
+      [new T.CylinderGeometry(0.11, 0.21, 4, 8), 2],
       [new T.PlaneGeometry(7.5, 7.5), 5.7],
       [new T.PlaneGeometry(7.5, 7.5).rotateY(Math.PI / 2), 5.7],
     ] as const) {
@@ -394,6 +689,7 @@ function district(tile: Tile, materials: T.Material[]) {
           i,
           m
             .makeRotationY(x)
+            .multiply(new T.Matrix4().makeRotationZ(0.08 * Math.sin(z)))
             .scale(new T.Vector3(s, s, s))
             .setPosition(x, y * s, z),
         );
@@ -422,6 +718,37 @@ export function cityView(
   addEventListener("resize", resize);
   const sky = skyDome();
   scene.add(sky);
+  const models = ["#41464d", "#566170", "#303842", "#9dabb4"].map((color) =>
+    sportsCar(color),
+  );
+  const shade = new T.Mesh(
+    new T.PlaneGeometry(3, 5.4),
+    new T.MeshBasicMaterial({
+      map: contactShadow(),
+      opacity: 0.8,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  for (const [
+    i,
+    {
+      p: [x, z],
+      a,
+    },
+  ] of parking.entries()) {
+    const model = models[i % models.length],
+      car = model.clone();
+    car.position.set(x, 0, z);
+    car.rotation.y = a;
+    car.scale.set(0.84, 1.17, 0.92);
+    car.castShadow = true;
+    scene.add(car);
+    const footprint = shade.clone();
+    footprint.rotation.set(-Math.PI / 2, a, 0, "YXZ");
+    footprint.position.set(x, 0.012, z);
+    scene.add(footprint);
+  }
   scene.fog = new T.FogExp2("#d4dfeb", 0.0039);
   const sun = new T.DirectionalLight("#fff1d9", 2.45);
   renderer.shadowMap.enabled = true;
@@ -440,7 +767,7 @@ export function cityView(
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = 0.045;
   sun.shadow.bias = -0.00015;
-  scene.add(sun, sun.target, new T.HemisphereLight("#e1efff", "#c2b9ae", 1.75));
+  scene.add(sun, sun.target, new T.HemisphereLight("#f4fcff", "#d8d2c2", 2.45));
   const ground = streetSurface("grass");
   ground.repeat.set(8000, 8000);
   const grass = new T.Mesh(
@@ -463,7 +790,7 @@ export function cityView(
     });
   });
   materials.push(
-    new T.MeshLambertMaterial({ color: "#634030" }),
+    new T.MeshLambertMaterial({ color: "#493c32" }),
     new T.MeshLambertMaterial({
       map: crown(),
       alphaTest: 0.42,
@@ -491,9 +818,21 @@ export function cityView(
   materials.push(
     new T.MeshLambertMaterial({ map: dockMap, side: T.DoubleSide }),
   );
+  const streetMap = new T.TextureLoader().load("amsterdam/streets.webp");
+  streetMap.colorSpace = T.SRGBColorSpace;
+  streetMap.anisotropy = dockMap.anisotropy;
+  materials.push(
+    new T.MeshLambertMaterial({ map: streetMap, side: T.DoubleSide }),
+  );
+  materials.push(
+    new T.MeshLambertMaterial({
+      map: streetSurface("grass"),
+      side: T.DoubleSide,
+    }),
+  );
   const cut = new T.Plane();
   renderer.localClippingEnabled = true;
-  for (const i of [0, 1, 2, 3, 4, 5, 10, 11, 12])
+  for (const i of [0, 1, 2, 3, 4, 5, 10, 11, 12, 13])
     materials[i].clippingPlanes = [cut];
   const chunks = new Map<string, { group: T.Group; data: Tile }>(),
     pending = new Set<string>(),
@@ -526,7 +865,7 @@ export function cityView(
               materials[2 + i].needsUpdate = true;
             }
           }
-          const group = district(data, materials);
+          const group = district(data, materials, key);
           scene.add(group);
           renderer.shadowMap.needsUpdate = true;
           chunks.set(key, { group, data });

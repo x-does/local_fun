@@ -1,0 +1,57 @@
+// Local metres: positive across is left of the initial driving direction.
+export const sites = [
+  [2541.83, -324.19, 0.184063],
+  [103.31, 693.12, 0.318121],
+  [1206.16, -2678.21, -0.138885],
+  [-4937.75, 393.99, -0.469513],
+  [9226.29, 6405.33, -2.570255],
+];
+export function at(
+  site: number,
+  left: number,
+  forward: number,
+): [number, number] {
+  const [x, z, a] = sites[site];
+  return [
+    x + left * Math.cos(a) + forward * Math.sin(a),
+    z - left * Math.sin(a) + forward * Math.cos(a),
+  ];
+}
+export const parking = [
+  [1, 4.6, 4, 1.42],
+  [1, 4.6, 7, 1.42],
+  [1, 4.6, 10, 1.42],
+  [1, -3.9, 6, 3.14],
+  [1, -4, 23, 0],
+  [2, 4.1, 16, 3.14],
+  [2, -3.6, 19, 0],
+  [2, -3.6, 25, 0],
+  [2, -4.1, 34, 0],
+  ...[-16, -10, -4, 2, 13, 19].map((u) => [4, u, 19.5, 1.54]),
+].map(([site, left, forward, yaw]) => ({
+  site,
+  p: at(site, left, forward),
+  a: sites[site][2] + yaw,
+}));
+
+// The low floating structures on the Amstel were assigned default five-storey heights.
+export function houseboat(x: number, z: number) {
+  const u = (x - 103.31) * 0.95 - (z - 693.12) * 0.313,
+    v = (x - 103.31) * 0.313 + (z - 693.12) * 0.95;
+  return u > 8 && u < 22 && v > -27 && v < 34;
+}
+
+export function localRoad(x: number, z: number) {
+  for (const [i, [a, b, yaw]] of sites.entries()) {
+    if (Math.abs(x - a) > 65 || Math.abs(z - b) > 65) continue;
+    const u = (x - a) * Math.cos(yaw) - (z - b) * Math.sin(yaw),
+      v = (x - a) * Math.sin(yaw) + (z - b) * Math.cos(yaw);
+    if (i === 0 && v > 0 && v < 31) return u > -1.95 && u < 1.4;
+    if (i === 1 && v > 4 && v < 32) return Math.abs(u + 0.4) < 2.15;
+    if (i === 3 && v > -4 && v < 15) {
+      if (v < 10 && u > 1.65 && u < 3.65) return false;
+      return u > -2.2 && u < 7.5;
+    }
+    if (i === 4 && v > 5 && v < 12) return Math.abs(u - 0.6) < 2.65;
+  }
+}

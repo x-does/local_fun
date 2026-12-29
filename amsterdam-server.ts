@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { Vehicle } from "./amsterdam-physics.ts";
+import { at } from "./amsterdam-sites.ts";
 import { randomBytes } from "node:crypto";
 import type { WebSocket } from "ws";
 
@@ -36,6 +37,8 @@ export class Driver extends Vehicle {
     const { path, heights } = routes[this.event],
       i = Math.max(0, this.progress);
     this.reset(path[i], path[i + 1], heights[i]);
+    // The mapped centreline lies on the planted median at Sloterplas.
+    if (this.event === 4 && i === 0) this.position = at(3, 0, 0.6);
   }
   advance(dt: number) {
     const { path, heights } = routes[this.event];

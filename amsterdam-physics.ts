@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import type { Point, Tile } from "./amsterdam-scene.ts";
+import { parking, localRoad } from "./amsterdam-sites.ts";
 
 const inventory = JSON.parse(
   readFileSync("public/amsterdam/city.json", "utf8"),
@@ -127,8 +128,21 @@ export function surface(x: number, z: number, y: number, angle: number) {
     if (!deck && cell.water.some((r) => overlaps(r, a, b, 0.78))) return;
     if (Math.abs(height) < 1 && cell.walls.some((r) => overlaps(r, a, b, 0.78)))
       return;
+    for (const {
+      p: [px, pz],
+      a: yaw,
+    } of parking) {
+      const u = a - px,
+        v = b - pz;
+      if (Math.abs(u) > 4 || Math.abs(v) > 4) continue;
+      if (
+        Math.abs(u * Math.cos(yaw) - v * Math.sin(yaw)) < 1.6 &&
+        Math.abs(u * Math.sin(yaw) + v * Math.cos(yaw)) < 2.8
+      )
+        return;
+    }
   }
-  return { height, pitch, paved: Number.isFinite(best) };
+  return { height, pitch, paved: localRoad(x, z) ?? Number.isFinite(best) };
 }
 
 export class Vehicle {

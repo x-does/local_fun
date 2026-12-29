@@ -98,7 +98,7 @@ function connect() {
     me = state.cars.find((c) => c.id === id);
     if (travelling && me && loading >= 0) {
       const [x, z] = events[loading].path[0];
-      if (Math.hypot(me.p[0] - x, me.p[1] - z) < 1 || me.n >= 0) {
+      if (Math.hypot(me.p[0] - x, me.p[1] - z) < 3 || me.n >= 0) {
         travelling = false;
         loading = -1;
       }
