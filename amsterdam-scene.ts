@@ -1,19 +1,25 @@
 import * as T from "three";
 import { sportsCar } from "./sports-car.ts";
 export type Point = [number, number];
-export type Event = { name: string; length: number; path: Point[] };
+export type Event = {
+  name: string;
+  length: number;
+  path: Point[];
+  heights: number[];
+};
 export type Car = {
   id: string;
   name: string;
   p: Point;
+  y: number;
   a: number;
   v: number;
   n: number;
 };
 export type Tile = {
   r: number[][];
-  b: [number, Point[]][];
-  w: Point[][];
+  b: [number, Point[], ...Point[][]][];
+  w: Point[][][];
   t: Point[];
 };
 export function ahead([x, z]: Point, a: number, v: number) {
@@ -32,6 +38,7 @@ let database: Promise<IDBDatabase> | undefined;
 async function store(key: string, value?: ArrayBuffer) {
   database ??= new Promise<IDBDatabase>((ok, fail) => {
     const open = indexedDB.open("tideway-amsterdam", 1);
+    open.onblocked = () => fail(Error("Storage unavailable"));
     open.onupgradeneeded = () => open.result.createObjectStore("tiles");
     open.onerror = () => fail(open.error);
     open.onsuccess = () => ok(open.result);
@@ -59,7 +66,9 @@ async function download(key: string, version: string) {
   } catch {
     /* storage blocked or corrupt */
   }
-  const res = await fetch(`amsterdam/${key}.gz?v=${version}`);
+  const res = await fetch(`amsterdam/${key}.gz?v=${version}`, {
+    signal: AbortSignal.timeout(8000),
+  });
   if (!res.ok) throw Error("Missing district");
   const data = await res.arrayBuffer(),
     tile = await unpack(data);
@@ -118,52 +127,70 @@ function district(tile: Tile, materials: T.Material[]) {
     });
     for (const i of indices) b.indices.push(i + offset);
   }
-  function polygon(points: Point[], height: number, color: string) {
+  function polygon(
+    [points, ...holes]: Point[][],
+    height: number,
+    color: string,
+    material = 0,
+  ) {
     if (points.length < 3) return;
     const triangles = T.ShapeUtils.triangulateShape(
       points.map(([x, z]) => new T.Vector2(x, z)),
-      [],
+      holes.map((ring) => ring.map(([x, z]) => new T.Vector2(x, z))),
     );
     face(
-      0,
-      points.map(([x, z]) => [x, height, z]),
+      material,
+      [points, ...holes].flat().map(([x, z]) => [x, height, z]),
       color,
       1,
       1,
       triangles.flat(),
     );
   }
-  for (const ring of tile.w) polygon(ring, -0.085, "#488da6");
-  for (const [h, ring] of tile.b) {
+  for (const rings of tile.w) polygon(rings, -0.085, "#488da6", 6);
+  for (const [h, ring, ...holes] of tile.b) {
     const [x, z] = ring[0],
       photo = Math.hypot(x - 4198, z + 1391) < 100;
     const tint = ["#d58564", "#ffd9ab", "#9c6960", "#ddaa91", "#e5e0d9"][
       Math.abs(Math.floor(x)) % 5
     ];
-    ring.forEach(([a, b], i) => {
-      const [c, d] = ring[(i + 1) % ring.length];
-      face(
-        photo ? 2 + (i % 2) : 1,
-        [
-          [a, -0.1, b],
-          [c, -0.1, d],
-          [c, h, d],
-          [a, h, b],
-        ],
-        photo ? "white" : tint,
-        photo ? 1 : Math.max(1, Math.round(Math.hypot(c - a, d - b) / 3)),
-        photo ? 1 : Math.max(1, Math.round(h / 3)),
-      );
-    });
-    polygon(ring, h, "#6a5856");
+    for (const wall of [ring, ...holes])
+      wall.forEach(([a, b], i) => {
+        const [c, d] = wall[(i + 1) % wall.length];
+        face(
+          photo ? 2 + (i % 2) : 1,
+          [
+            [a, -0.1, b],
+            [c, -0.1, d],
+            [c, h, d],
+            [a, h, b],
+          ],
+          photo ? "white" : tint,
+          photo ? 1 : Math.max(1, Math.round(Math.hypot(c - a, d - b) / 3)),
+          photo ? 1 : Math.max(1, Math.round(h / 3)),
+        );
+      });
+    polygon([ring, ...holes], h, "#6a5856");
   }
-  for (const [x, z, X, Z, width, major, bridge, tunnel] of tile.r) {
+  for (const [
+    x,
+    z,
+    X,
+    Z,
+    width,
+    major,
+    bridge,
+    tunnel,
+    y0,
+    y1,
+    oneWay,
+  ] of tile.r) {
     const len = Math.hypot(X - x, Z - z),
       dx = (X - x) / len,
       dz = (Z - z) / len;
     const p = (l: number, w: number, y: number) => [
       x + l * dx + w * dz,
-      y,
+      y + y0 + (y1 - y0) * Math.max(0, Math.min(1, l / len)),
       z + l * dz - w * dx,
     ];
     function stripe(
@@ -193,7 +220,40 @@ function district(tile: Tile, materials: T.Material[]) {
       -width * 0.36,
       len + width * 0.36,
     );
-    if (width >= 5.6)
+    if (bridge || tunnel || Math.min(y0, y1) < -0.1) {
+      for (const side of [-1, 1]) {
+        const w = side * (width / 2 + 0.45);
+        const top = bridge ? 0.8 : 5;
+        face(
+          0,
+          [p(0, w, -0.35), p(len, w, -0.35), p(len, w, top), p(0, w, top)],
+          bridge ? "#89a4ad" : "#596373",
+        );
+        face(
+          0,
+          [
+            p(0, w, top - 0.12),
+            p(len, w, top - 0.12),
+            p(len, w, top),
+            p(0, w, top),
+          ],
+          "#ffe1a0",
+        );
+      }
+      if (tunnel && Math.max(y0, y1) < -5)
+        stripe(width / 2 + 0.5, 5, "#404a56", 0, len);
+    }
+    if (oneWay && len > 8) {
+      const m = len / 2;
+      face(
+        0,
+        [p(m - 1, -0.72, 0), p(m + 1, 0, 0), p(m - 1, 0.72, 0)],
+        "#fff3ce",
+        1,
+        1,
+        [0, 1, 2],
+      );
+    } else if (width >= 5.6)
       for (let l = 1; l < len; l += 6)
         stripe(0.065, -0.01, "#fcf3d9", l, Math.min(l + 2.6, len));
   }
@@ -254,13 +314,7 @@ export function cityView(
   grass.rotation.x = -Math.PI / 2;
   grass.position.y = -0.1;
   scene.add(grass);
-  const materials = [
-    null,
-    facade(),
-    ...["16", "24"].map((year) =>
-      new T.TextureLoader().load(`amsterdam/brick${year}.jpg`),
-    ),
-  ].map((map) => {
+  const materials = [null, facade(), null, null].map((map) => {
     if (map) {
       map.colorSpace = T.SRGBColorSpace;
       map.wrapS = map.wrapT = T.RepeatWrapping;
@@ -274,6 +328,7 @@ export function cityView(
   materials.push(
     new T.MeshLambertMaterial({ color: "#634030" }),
     new T.MeshLambertMaterial({ color: "#528449", flatShading: true }),
+    new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
   );
   const chunks = new Map<string, { group: T.Group; data: Tile }>(),
     pending = new Set<string>(),
@@ -293,6 +348,19 @@ export function cityView(
       void download(key, versions[key])
         .then((data) => {
           if (!wanted.includes(key)) return;
+          if (
+            !materials[2].map &&
+            data.b.some(([, [[x, z]]]) => Math.hypot(x - 4198, z + 1391) < 100)
+          ) {
+            for (const [i, year] of ["16", "24"].entries()) {
+              const texture = new T.TextureLoader().load(
+                `amsterdam/brick${year}.jpg`,
+              );
+              texture.colorSpace = T.SRGBColorSpace;
+              materials[2 + i].map = texture;
+              materials[2 + i].needsUpdate = true;
+            }
+          }
           const group = district(data, materials);
           scene.add(group);
           chunks.set(key, { group, data });
@@ -305,7 +373,7 @@ export function cityView(
         });
     }
   }
-  function prepare(p: Point, a: number, v: number) {
+  function prepare(p: Point, a: number, v: number, staging = false) {
     wanted = ahead(p, a, v);
     load();
     for (const [key, { group }] of chunks)
@@ -317,7 +385,9 @@ export function cityView(
         });
         chunks.delete(key);
       }
-    return chunks.has(wanted[0]);
+    return staging
+      ? wanted.slice(0, 9).every((key) => !versions[key] || chunks.has(key))
+      : chunks.has(wanted[0]);
   }
   const cars = new Map<string, T.Mesh>(),
     look = new T.Vector3();
@@ -351,7 +421,7 @@ export function cityView(
         cars.set(c.id, car);
         scene.add(car);
       }
-      look.set(c.p[0], 0.02, c.p[1]);
+      look.set(c.p[0], c.y + 0.02, c.p[1]);
       const jump = car.position.distanceTo(look) > 30;
       car.position.lerp(look, jump ? 1 : f);
       car.rotation.y +=
@@ -361,22 +431,29 @@ export function cityView(
         ) * (jump ? 1 : f);
       car.visible =
         c === me ||
-        car.position.distanceTo(new T.Vector3(me.p[0], 0, me.p[1])) > 2;
+        car.position.distanceTo(new T.Vector3(me.p[0], me.y, me.p[1])) > 2;
     }
     const car = cars.get(me.id)!,
-      { x, z } = car.position,
+      { x, y, z } = car.position,
       a = car.rotation.y;
-    camera.position.set(x - 7 * Math.sin(a), 4.1, z - 7 * Math.cos(a));
-    camera.lookAt(x + 5 * Math.sin(a), 1.1, z + 5 * Math.cos(a));
+    grass.visible = materials[6].visible = y >= -0.05;
+    camera.position.set(
+      x - 7 * Math.sin(a),
+      y + (y < 0 ? 3 : 4.1),
+      z - 7 * Math.cos(a),
+    );
+    camera.lookAt(x + 5 * Math.sin(a), y + 1.1, z + 5 * Math.cos(a));
     gates.forEach((gate, i) => {
       gate.visible = me.n < 0 || i === event;
-      const p =
-        events[i].path[
-          me.n >= 0 && i === event
-            ? Math.min(me.n + 3, events[i].path.length - 1)
-            : 0
-        ];
-      gate.position.set(p[0], 1.6, p[1]);
+      const index =
+        me.n >= 0 && i === event
+          ? Math.min(me.n + 3, events[i].path.length - 1)
+          : 0;
+      const { path, heights } = events[i],
+        p = path[index],
+        next = path[index + 1] ?? path[index - 1];
+      gate.position.set(p[0], heights[index] + 1.6, p[1]);
+      gate.rotation.y = Math.atan2(next[0] - p[0], next[1] - p[1]);
     });
     if (performance.now() - last > 150) {
       prepare(me.p, me.a, me.v);

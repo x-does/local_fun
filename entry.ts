@@ -1,3 +1,4 @@
+import { sessionStorage } from "./browser-storage.ts";
 const params = new URLSearchParams(location.search);
 if (
   location.pathname.includes("/tanks") ||

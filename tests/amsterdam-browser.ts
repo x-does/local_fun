@@ -19,6 +19,32 @@ try {
     p.on("pageerror", (e) => errors.push(e.message));
   }
   const downloads: string[] = [];
+  async function metrics(page: typeof host, label: string) {
+    const sample = await page.evaluate(async () => {
+      const ready = performance.now();
+      const frames: number[] = [];
+      let prev = ready;
+      for (let i = 0; i < 20; i++) {
+        const now = await new Promise<number>((resolve) =>
+          requestAnimationFrame(resolve),
+        );
+        if (i) frames.push(now - prev);
+        prev = now;
+      }
+      frames.sort((a, b) => a - b);
+      const memory = (
+        performance as Performance & { memory?: { usedJSHeapSize: number } }
+      ).memory;
+      return {
+        viewport: [innerWidth, innerHeight],
+        readyMs: Math.round(ready),
+        medianFrameMs: Math.round(frames[9]),
+        heapBytes: memory?.usedJSHeapSize,
+        storageBytes: (await navigator.storage?.estimate())?.usage,
+      };
+    });
+    console.log("Emulated Chromium", label, sample);
+  }
   host.on("request", (req) => {
     if (req.url().includes(".gz?")) downloads.push(req.url());
   });
@@ -27,13 +53,32 @@ try {
   const invite = host.url();
   assert.match(invite, /room=/);
   assert.ok(downloads.length > 0 && downloads.length < 20);
+  await metrics(host, "cold");
   const first = downloads[0];
   downloads.length = 0;
   await host.reload();
   await host.waitForSelector('#citySpeed:has-text("km/h")');
   assert.ok(!downloads.includes(first));
+  await metrics(host, "repeat");
+  await guest.addInitScript(() => {
+    for (const key of ["indexedDB", "localStorage", "sessionStorage"])
+      Object.defineProperty(window, key, {
+        get() {
+          throw new DOMException("Storage blocked", "SecurityError");
+        },
+      });
+  });
+  let interrupted = false;
+  await guest.route("**/*.gz?*", async (route) => {
+    if (!interrupted) {
+      interrupted = true;
+      await route.abort();
+    } else await route.continue();
+  });
   await guest.goto(invite);
   await guest.waitForSelector('#citySpeed:has-text("km/h")');
+  assert.ok(interrupted);
+  await metrics(guest, "storage blocked, interrupted district");
   await guest.tap("#friends");
   await guest.waitForSelector('#roster:has-text("·")');
   await guest.tap("#closePanel");

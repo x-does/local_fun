@@ -4,19 +4,27 @@ import { randomBytes } from "node:crypto";
 import type { WebSocket } from "ws";
 
 type Point = [number, number];
-type Route = { name: string; nodes: number[]; path: Point[]; length: number };
+type Route = {
+  name: string;
+  nodes: number[];
+  path: Point[];
+  length: number;
+  heights: number[];
+};
 export const routes: Route[] = JSON.parse(
   readFileSync("public/amsterdam/city.json", "utf8"),
 ).events;
 let points: Point[];
+let elevations: number[];
 type Edge = { to: number; width: number; angle: number; length: number };
 let exits: Edge[][];
 export function loadRoads() {
   if (exits) return;
-  const [coords, edges]: [Point[], number[][]] = JSON.parse(
+  const [coords, edges, heights]: [Point[], number[][], number[]] = JSON.parse(
     gunzipSync(readFileSync("amsterdam-roads.gz")).toString(),
   );
   points = coords;
+  elevations = heights;
   exits = coords.map(() => []);
   for (const [a, b, width] of edges) {
     const x = points[b][0] - points[a][0],
@@ -66,6 +74,12 @@ export class Driver {
       this.turn =
         0;
   }
+  get height() {
+    const h = elevations[this.node];
+    return (
+      h + ((elevations[this.edge.to] - h) * this.distance) / this.edge.length
+    );
+  }
   get position(): Point {
     const [x, z] = points[this.node],
       s = Math.sin(this.edge.angle),
@@ -106,7 +120,13 @@ export class Driver {
         if (this.progress === route.length - 1) {
           this.progress = -1;
           this.distance = 0;
-          this.edge = exits[this.node][0];
+          const options = exits[this.node];
+          this.edge = options.reduce((a, b) =>
+            Math.cos(a.angle - this.edge.angle) >
+            Math.cos(b.angle - this.edge.angle)
+              ? a
+              : b,
+          );
           return true;
         }
       }
@@ -149,10 +169,11 @@ export class CityRoom {
   start = 0;
   results: string[] = [];
   entrants = new Set<string>();
+  retired: string[] = [];
   action(d: Driver, action: string, i: number, now: number) {
     if (action === "withdraw" && d.progress >= 0) {
       d.progress = -1;
-      this.results.push(d.name + " · retired");
+      this.retired.push(d.name + " · retired");
       return;
     }
     if (d.progress >= 0 || !Number.isInteger(i) || i < 0 || i >= routes.length)
@@ -164,11 +185,16 @@ export class CityRoom {
     if (action !== "race") return;
     const [x, z] = d.position,
       [a, b] = routes[i].path[0];
-    if (Math.hypot(x - a, z - b) > 45) return;
+    if (
+      Math.hypot(x - a, z - b) > 45 ||
+      Math.abs(d.height - routes[i].heights[0]) > 3
+    )
+      return;
     if (this.event === -1) {
       this.event = i;
       this.start = now + 12000;
       this.results = [];
+      this.retired = [];
       this.entrants.clear();
     }
     if (this.event === i && now < this.start && !this.entrants.has(d.id)) {
@@ -187,7 +213,7 @@ export class CityRoom {
       if (now - d.input > 600) d.power = d.steer = 0;
       if (!d.gone && (d.progress < 0 || now >= this.start) && d.advance(dt))
         this.results.push(
-          `${d.name} · ${((now - this.start) / 1000).toFixed(2)} s`,
+          `${this.results.length + 1}. ${d.name} · ${((now - this.start) / 1000).toFixed(2)} s`,
         );
     }
     if (![...this.drivers.values()].some((d) => d.progress >= 0))
@@ -213,11 +239,13 @@ setInterval(() => {
     const state = JSON.stringify({
       event: room.event,
       time: room.start - now,
-      results: room.results,
+      results: [...room.results, ...room.retired],
+      entrants: [...room.entrants],
       cars: cars.map((d) => ({
         id: d.id,
         name: d.name,
         p: d.position,
+        y: d.height,
         a: d.edge.angle,
         v: d.speed,
         n: d.progress,

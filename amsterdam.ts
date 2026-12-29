@@ -1,3 +1,4 @@
+import { localStorage, sessionStorage } from "./browser-storage.ts";
 import "./amsterdam.css";
 import {
   cityView,
@@ -30,11 +31,20 @@ const mini = el("mini").querySelector("canvas")!,
   big = el("big") as HTMLCanvasElement;
 const status = el("status");
 const { tiles, events }: { tiles: Record<string, string>; events: Event[] } =
-  await fetch("amsterdam/city.json").then((r) => r.json());
+  await fetch("amsterdam/city.json", {
+    cache: "no-cache",
+    signal: AbortSignal.timeout(12000),
+  }).then((r) => r.json());
 const view = cityView(el("driveCity") as HTMLCanvasElement, tiles, events);
 const pressed = new Set<string>();
-type State = { cars: Car[]; time: number; event: number; results: string[] };
-let state: State = { cars: [], time: 0, event: -1, results: [] },
+type State = {
+  cars: Car[];
+  time: number;
+  event: number;
+  results: string[];
+  entrants: string[];
+};
+let state: State = { cars: [], time: 0, event: -1, results: [], entrants: [] },
   me: Car | undefined,
   id = "",
   socket: WebSocket;
@@ -275,7 +285,7 @@ function frame(now: number) {
   if (loading >= 0) {
     status.textContent = "Preparing " + events[loading].name + "…";
     const p = events[loading].path[0];
-    if (travelling || !view.prepare(p, 0, 0)) return;
+    if (travelling || !view.prepare(p, 0, 0, true)) return;
     send("travel", loading);
     travelling = true;
     return;
@@ -288,7 +298,9 @@ function frame(now: number) {
   lastHUD = now;
   const racing = me.n >= 0,
     near = events.findIndex(
-      (e) => Math.hypot(e.path[0][0] - x, e.path[0][1] - z) < 45,
+      (e) =>
+        Math.hypot(e.path[0][0] - x, e.path[0][1] - z) < 45 &&
+        Math.abs(me!.y - e.heights[0]) <= 3,
     );
   const waiting = state.event >= 0 && state.time > 0;
   const enter = el("enterRace");
@@ -296,7 +308,8 @@ function frame(now: number) {
     !ready ||
     racing ||
     near < 0 ||
-    (state.event >= 0 && !(waiting && near === state.event));
+    (state.event >= 0 &&
+      !(waiting && near === state.event && !state.entrants.includes(id)));
   if (!enter.hidden) {
     enter.textContent = (waiting ? "Join " : "Race · ") + events[near].name;
     enter.onclick = () => send("race", near);
