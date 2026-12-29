@@ -1,3 +1,6 @@
+import { parking } from "./amsterdam-sites.ts";
+import { body, contact } from "./amsterdam-contact.ts";
+const parked = parking.map(({ p, a }) => body(...p, a, 0.924, 1.932));
 // Both peers derive the same street objects from the immutable road tiles.
 export type Kind = "rider" | "cone" | "crate" | "barrel";
 export const points = { rider: 100, cone: 10, crate: 25, barrel: 50 };
@@ -31,6 +34,23 @@ export function street(road: number[]) {
     const n = seed + i * 17,
       side = n % 2 ? 1 : -1;
     function add(kind: Kind, d: number, offset: number, span = 0) {
+      // Test the whole swept cycle path, not just the first frame.
+      // Move toward the lane in small steps and omit a blocked placement.
+      const centre = d + span / 2;
+      const blocked = (shift: number) => {
+        const u = x + centre * s + c * shift,
+          v = z + centre * c - s * shift;
+        return parked.some(
+          (car) =>
+            Math.abs(car.x - u) < span / 2 + 4 &&
+            Math.abs(car.z - v) < span / 2 + 4 &&
+            contact(car, body(u, v, a, 0.46, span / 2 + (span ? 0.87 : 0.42))),
+        );
+      };
+      while (blocked(offset)) {
+        if (Math.abs(offset) < 0.3) return;
+        offset -= Math.sign(offset) * 0.3;
+      }
       list.push({
         id: key + kind,
         kind,

@@ -1592,7 +1592,9 @@ export function cityView(
   ) {
     if (mobile && budget.sample(dt)) resize();
     const targetFov =
-      64 + T.MathUtils.smoothstep(me.v, 10, 40) * 6 + (me.boosting ? 4 : 0);
+      (camera.aspect < 1 ? 75 : 64) +
+      T.MathUtils.smoothstep(me.v, 10, 40) * 6 +
+      (me.boosting ? 4 : 0);
     camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-dt * 5));
     camera.updateProjectionMatrix();
     const focal = focalPixels(canvas.height, camera.fov);
@@ -1736,10 +1738,11 @@ export function cityView(
       y + rise + back * tilt,
       z - back * Math.cos(a),
     );
-    const aheadDistance = 6 * T.MathUtils.smoothstep(back, 2.5, 7);
+    const aheadDistance =
+      (portrait ? 4 : 6) * T.MathUtils.smoothstep(back, 2.5, 7);
     camera.lookAt(
       x + aheadDistance * Math.sin(a),
-      y + Math.min(back * 0.28, portrait ? 1.45 : 1.55) - aheadDistance * tilt,
+      y + Math.min(back * 0.28, portrait ? 0.8 : 1.55) - aheadDistance * tilt,
       z + aheadDistance * Math.cos(a),
     );
     camera.updateMatrixWorld();

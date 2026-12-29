@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import type { Tile } from "../amsterdam-scene.ts";
-import { surface } from "../amsterdam-physics.ts";
+import { nearby, surface } from "../amsterdam-physics.ts";
 import { walls } from "../amsterdam-walls.ts";
 import { clearance, collectWalls, type Wall } from "../amsterdam-effects.ts";
 import { street, pose } from "../amsterdam-street.ts";
@@ -753,4 +753,26 @@ test("Sloterplas free-roam driver can pass oncoming traffic without getting pinn
   assert.ok(closest < 10);
   assert.ok(d.position[1] > 530);
   assert.ok(d.speed > 4);
+});
+
+test("street props and the full rider path clear parked cars", () => {
+  for (const { p, a } of parking) {
+    for (const road of nearby(...p)!.roads) {
+      for (const item of street(road)) {
+        const { x, z, span } = item;
+        const path = body(
+          x + (Math.sin(item.a) * span) / 2,
+          z + (Math.cos(item.a) * span) / 2,
+          item.a,
+          0.46,
+          span / 2 + (span ? 0.87 : 0.42),
+        );
+        assert.equal(
+          contact(body(...p, a, 0.924, 1.932), path),
+          undefined,
+          item.id,
+        );
+      }
+    }
+  }
 });
