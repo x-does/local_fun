@@ -12,6 +12,7 @@ import {
   streetSurface,
   frontage,
   crown,
+  canopyShade,
   bark,
   roofTiles,
   skyDome,
@@ -219,7 +220,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
             h + 2.25 * s + lift,
             b + t * (d - b) + s * dz,
           ];
-          if (extra === 19 || extra === 22)
+          if (extra === 22)
             for (let k = 0; k < 4; k++) {
               const t = 0.1 + k * 0.2;
               face(
@@ -233,7 +234,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
                 "#26394d",
               );
             }
-          if (extra === 21) {
+          if (extra === 19) {
             face(
               0,
               [
@@ -340,7 +341,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
             [c, h, d],
             [a, h, b],
           ],
-          boat ? "#b9b7a5" : photo || panelId !== undefined ? "white" : tint,
+          boat ? "#666b64" : photo || panelId !== undefined ? "white" : tint,
           photo ? 1 : Math.max(1, Math.round(span / 2.65)) / 2,
           photo ? 1 : floors / 2,
           undefined,
@@ -367,7 +368,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
               face(
                 0,
                 [pt(l, 0.65), pt(r, 0.65), pt(r, 1.67), pt(l, 1.67)],
-                "#45606a",
+                j % 3 === 0 ? "#687e88" : "#3b505b",
               );
             }
           }
@@ -625,8 +626,8 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           pos(u, v + l, y),
         ],
         color,
-        w / 3,
-        l / 3,
+        mat === 16 ? 1 : w / 3,
+        mat === 16 ? 1 : l / 3,
       );
     const row = (
       u: number,
@@ -674,12 +675,90 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           color,
         );
     }
+    function grate(u: number, v: number) {
+      strip(u, v, 0.63, 0.54, 0, "#61666a", 0.009);
+      for (let j = 0; j < 8; j++)
+        strip(
+          u + 0.045,
+          v + 0.035 + j * 0.061,
+          0.54,
+          0.026,
+          0,
+          "#353e44",
+          0.012,
+        );
+      for (let j = 0; j < 4; j++)
+        strip(u + 0.1 + j * 0.14, v + 0.03, 0.016, 0.48, 0, "#868989", 0.014);
+    }
+    // Thin metal rims and frames share the street furniture draw call.
+    function bicycle(u: number, v: number) {
+      const pt = (z: number, y: number) => pos(u + 0.13 * z, v + z, y);
+      for (const axle of [-0.54, 0.54]) {
+        const rim = (i: number, r: number) =>
+          pt(
+            axle + r * Math.cos((i * Math.PI) / 9),
+            0.35 + r * Math.sin((i * Math.PI) / 9),
+          );
+        for (let i = 0; i < 18; i++)
+          face(
+            0,
+            [rim(i, 0.35), rim(i, 0.315), rim(i + 1, 0.315), rim(i + 1, 0.35)],
+            "#272d32",
+          );
+      }
+      for (const [a, b, c, d] of [
+        [-0.54, 0.35, 0, 0.29],
+        [0, 0.29, 0.45, 0.86],
+        [-0.54, 0.35, -0.1, 0.85],
+        [-0.1, 0.85, 0, 0.29],
+        [-0.1, 0.8, 0.45, 0.86],
+        [0.54, 0.35, 0.4, 1.08],
+        [-0.22, 0.91, 0.01, 0.91],
+        [0.28, 1.06, 0.5, 1.06],
+      ]) {
+        const len = Math.hypot(c - a, d - b),
+          x = (0.036 * (d - b)) / len,
+          y = (0.036 * (a - c)) / len;
+        face(
+          0,
+          [pt(a, b), pt(c, d), pt(c + x, d + y), pt(a + x, b + y)],
+          "#303d46",
+        );
+      }
+    }
     if (site === 0) {
+      bicycle(-3.1, 6.25);
+      for (const u of [-1.84, 1.34])
+        for (let i = 0; i < 44; i++) {
+          const v = 1 + i * 0.56 + 0.24 * Math.cos(i * 13);
+          strip(
+            u - 0.04,
+            v,
+            0.035 + 0.06 * Math.abs(Math.sin(i)),
+            0.12 + 0.25 * Math.abs(Math.sin(i * 9)),
+            0,
+            i % 3 ? "#646e43" : "#404b34",
+            0.012,
+          );
+        }
       row(3.55, 7, 9, 3, true);
       row(-3.3, 15, 7, 2.7, true);
-      strip(-1.83, -3, 3.17, 34, 8, "white", -0.006);
+      strip(-1.83, -3, 3.17, 34, 17, "white", -0.006);
       disk(-0.25, 9.3, 0.005, 0.23, "#41413f");
-      for (const v of [1, 3, 5]) post(2.64, v, 9, 0.042, "#a5a6ab");
+      for (const v of [1, 3, 5]) {
+        post(2.64, v, 9, 0.042, "#d2d5d9");
+        for (const y of [1.2, 3, 4.2, 6])
+          face(
+            0,
+            [
+              pos(2.58, v - 0.06, y),
+              pos(2.58, v + 0.06, y),
+              pos(2.58, v + 0.06, y + 0.09),
+              pos(2.58, v - 0.06, y + 0.09),
+            ],
+            "#985454",
+          );
+      }
       for (const y of [0, 3, 6]) {
         strip(2.56, 0.5, 1.12, 4.6, 0, "#77777a", y + 2.96);
         for (const v of [1, 3])
@@ -724,11 +803,67 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       strip(7, -8, 17, 42, 6, "white", -0.074);
       strip(-7.8, -7, 14.8, 43, 8, "#bbbcb8", -0.009);
       strip(-2.55, -7, 4.3, 43, 8, "#dfd2c2", 0.006);
-      for (const u of [-2.6, 1.75]) strip(u, -7, 0.08, 43, 0, "#c7c7bb", 0.009);
+      for (const [u, start, len] of [
+        [-2.6, 1, 9],
+        [-2.6, 18, 11],
+        [1.75, 1, 11],
+        [1.75, 16, 15],
+      ]) {
+        strip(u, start, 0.065, len, 0, "#b1b1a6", 0.009);
+        for (const v of [start, start + len])
+          strip(u, v, Math.sign(u) * 2.5, 0.07, 0, "#b1b1a6", 0.009);
+      }
+      // Roof cap, raised cabin and mooring piles on the mapped barge.
+      strip(8.84, 7.36, 5, 21.9, 0, "#41474a", 1.91);
+      strip(9.32, 12.4, 3.8, 9.3, 0, "#c7c4b8", 2.93);
+      for (const u of [9.5, 12.94]) {
+        face(
+          0,
+          [
+            pos(u, 12.5, 1.86),
+            pos(u, 21.6, 1.86),
+            pos(u, 21.6, 2.9),
+            pos(u, 12.5, 2.9),
+          ],
+          "#d6d4c4",
+        );
+        for (let j = 0; j < 7; j++) {
+          const v = 12.65 + j * 1.28;
+          face(
+            0,
+            [
+              pos(u - 0.02, v, 2),
+              pos(u - 0.02, v + 1.14, 2),
+              pos(u - 0.02, v + 1.14, 2.78),
+              pos(u - 0.02, v, 2.78),
+            ],
+            "#364953",
+          );
+        }
+      }
+      for (const v of [12.5, 21.6])
+        face(
+          0,
+          [
+            pos(9.5, v, 1.85),
+            pos(12.94, v, 1.85),
+            pos(12.94, v, 2.91),
+            pos(9.5, v, 2.91),
+          ],
+          "#858d87",
+        );
+      for (const v of [8, 17, 28]) post(8.45, v, 1.45, 0.105, "#48433c");
+      row(6.76, 8, 5, 1.45, true);
+      strip(1.2, 9, 7, 9, 16, "white", 0.019);
       row(7, 16, 7, 2, true);
       row(-7.4, 12, 7, 3, true);
     } else if (site === 2) {
-      strip(-0.5, 6, 0.65, 0.55, 7, "#78787a", 0.008);
+      grate(-1, 8.1);
+      bicycle(-5.65, 11.4);
+      bicycle(-6.1, 12.2);
+      for (let i = 0; i < 26; i++)
+        shrubs.push(at(site, 7 + i * 1.3, 39 + Math.cos(i) * 2));
+      strip(3, 10, 26, 29, 14, "white", -0.066);
       for (let i = 0; i < 5; i++) {
         const v = 10 + i * 0.7;
         for (const u of [-6.4, -5.45]) post(u, v, 0.85, 0.025, "#52595b");
@@ -770,14 +905,19 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       for (const u of [-2.7, 2.2]) {
         strip(u, 2, 1.6, 28, 7);
         for (let i = 3; i < 30; i += 4)
-          strip(u < 0 ? u + 1 : u, i, 0.11, 2, 0, "#cecec6", 0.002);
+          strip(u < 0 ? u + 1 : u, i, 0.1, 1.8, 0, "#bcbdb7", 0.002);
       }
     } else if (site === 3) {
-      strip(7.5, -4, 23, 36, 9, "white", -0.019);
+      strip(7.5, -4, 11, 36, 9, "white", -0.019);
+      strip(8.6, 1, 1.3, 30, 14, "white", -0.005);
+      for (let i = 0; i < 10; i++)
+        post(10.3, 2 + i * 2.6, 0.69, 0.095, i % 3 ? "#94999a" : "#555e61");
+      strip(-4.3, 1, 7, 9, 16, "white", 0.055);
+      strip(-3.2, 15, 6, 8, 16, "white", 0.055);
       row(-7, 1, 36, 1.45, true);
       row(-9, 2, 34, 1.6, true);
-      disk(2.55, 8.94, 1.8, 0.34, "#343c40", true);
-      disk(2.55, 8.93, 1.8, 0.3, "#b3b6b0", true);
+      disk(2.55, 8.88, 1.8, 0.25, "#343c40", true);
+      disk(2.55, 8.87, 1.8, 0.22, "#a1a7a5", true);
       for (let i = 0; i < 16; i++) {
         const arc = (j: number, r: number, y: number) =>
           pos(
@@ -838,6 +978,8 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           );
         }
     } else {
+      grate(-1.3, 4.8);
+      strip(-6.5, 4, 6, 8, 16, "white", 0.096);
       post(3.9, 10, 3.45, 0.055, "#535859");
       face(
         0,
@@ -857,6 +999,22 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       strip(-28, 12.5, 58, 5.3, 8, "#939ca0", -0.002);
       for (const sign of [-1, 1]) {
         const edge = 0.6 + sign * 2.65;
+        for (let j = 0; j < 130; j++) {
+          const u = edge - sign * (0.03 + 0.36 * Math.sin(j * 18) ** 6),
+            v = 2 + j * 0.057;
+          face(
+            0,
+            [
+              pos(u, v, 0.006),
+              pos(u + 0.044, v + 0.016, 0.006),
+              pos(u + 0.022, v + 0.068, 0.006),
+            ],
+            ["#b19354", "#786434", "#cdad6e"][j % 3],
+            1,
+            1,
+            [0, 1, 2],
+          );
+        }
         strip(edge, -4, sign * 1.65, 13.5, 9, "#929797", 0.065);
         strip(edge, -4, sign * 0.15, 13.5, 0, "#898881", 0.08);
         face(
@@ -939,7 +1097,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       const geo = new T.BufferGeometry();
       geo.setIndex(b.indices);
       geo.setAttribute("position", new T.Float32BufferAttribute(b.pos, 3));
-      if (i !== 12 && i !== 13 && i !== 14)
+      if (i !== 12 && i !== 13 && i !== 14 && i !== 16 && i !== 17)
         geo.setAttribute(
           "color",
           new T.Uint8BufferAttribute(
@@ -967,7 +1125,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
         mesh.userData.trim = true;
       }
       mesh.castShadow = [1, 2, 3, 10, 11, 12, 13, 15].includes(i);
-      mesh.receiveShadow = true;
+      mesh.receiveShadow = i !== 16;
       group.add(mesh);
     }
   }
@@ -977,8 +1135,8 @@ function district(tile: Tile, materials: T.Material[], key: string) {
     const m = new T.Matrix4();
     for (const [geo, y] of [
       [new T.CylinderGeometry(0.11, 0.21, 4, 8), 2],
-      [new T.PlaneGeometry(7.5, 7.5), 5.7],
-      [new T.PlaneGeometry(7.5, 7.5).rotateY(Math.PI / 2), 5.7],
+      [new T.PlaneGeometry(8.2, 7.5), 5.7],
+      [new T.PlaneGeometry(7.8, 7.2).rotateY(Math.PI / 2), 5.55],
     ] as const) {
       const trees = new T.InstancedMesh(
         geo,
@@ -987,15 +1145,23 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       );
       treesAt.forEach(([x, z], i) => {
         const s = 1 + 0.48 * Math.abs(Math.sin(x + z));
-        const width = y === 2 ? s : s * (0.77 + 0.2 * Math.cos(z)),
+        const width = y === 2 ? s : s * (0.86 + 0.22 * Math.cos(z + y * 7)),
           height = s * (1 + 0.18 * Math.sin(x * 3));
+        const lift =
+          y !== 2 && Math.hypot(x - sites[4][0], z - sites[4][1]) < 14
+            ? 0.82
+            : 0;
         trees.setMatrixAt(
           i,
           m
-            .makeRotationY(x)
-            .multiply(new T.Matrix4().makeRotationZ(0.08 * Math.sin(z)))
+            .makeRotationY(x + (y === 5.55 ? 0.28 * Math.sin(z) : 0))
+            .multiply(
+              new T.Matrix4().makeRotationZ(
+                (y === 2 ? 0.065 : 0.125) * Math.sin(z + y * 9),
+              ),
+            )
             .scale(new T.Vector3(width, height, width))
-            .setPosition(x, y * height, z),
+            .setPosition(x, y * height + lift, z),
         );
       });
       trees.castShadow = true;
@@ -1040,17 +1206,37 @@ export function cityView(
     "#7d4339",
   ].map((color, i) => {
     const model = sportsCar(color),
-      p = model.geometry.attributes.position;
+      p = model.geometry.attributes.position,
+      paint = model.geometry.attributes.color;
     // Reshape only the greenhouse; preserve wheel centres and collision footprint.
     for (let n = 0; n < p.count; n++) {
       const f = T.MathUtils.smoothstep(p.getY(n), 0.81, 1.32);
-      p.setY(n, p.getY(n) + f * [0.13, 0.23, 0.04][i % 3]);
+      const z = p.getZ(n),
+        y = p.getY(n),
+        rear = T.MathUtils.smoothstep(-z, 0.25, 1.56);
+      const estate = i % 3 !== 2;
+      if (
+        Math.abs(p.getX(n)) > 1.012 &&
+        Math.hypot(y - 0.37, Math.abs(z) - 1.27) < 0.27
+      ) {
+        const k =
+          0.13 + 0.1 * Math.cos(6 * Math.atan2(y - 0.37, Math.abs(z) - 1.27));
+        paint.setXYZ(n, k, k * 1.03, k * 1.07);
+      }
+      p.setY(
+        n,
+        y +
+          f * [0.14, 0.24, 0.04][i % 3] +
+          (estate ? 0.13 * rear * T.MathUtils.smoothstep(y, 0.79, 1.12) : 0),
+      );
       p.setZ(
         n,
-        p.getZ(n) -
+        z -
           f *
-            T.MathUtils.smoothstep(-p.getZ(n), 0, 1.1) *
-            [0.26, 0.42, 0.1][i % 3],
+            Math.min(
+              Math.max(0, 1.91 + z),
+              T.MathUtils.smoothstep(-z, 0, 0.92) * [0.37, 0.48, 0.1][i % 3],
+            ),
       );
     }
     model.geometry.computeVertexNormals();
@@ -1134,8 +1320,10 @@ export function cityView(
       side: T.DoubleSide,
     });
   });
+  const trunk = bark();
+  trunk.repeat.y = 3;
   materials.push(
-    new T.MeshLambertMaterial({ map: bark() }),
+    new T.MeshLambertMaterial({ map: trunk }),
     new T.MeshLambertMaterial({
       map: crown(),
       alphaTest: 0.42,
@@ -1197,6 +1385,21 @@ export function cityView(
     new T.MeshLambertMaterial({
       map: roofTiles(),
       vertexColors: true,
+      side: T.DoubleSide,
+    }),
+  );
+  materials.push(
+    new T.MeshLambertMaterial({
+      map: canopyShade(),
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      side: T.DoubleSide,
+      forceSinglePass: true,
+    }),
+    new T.MeshLambertMaterial({
+      map: materials[8].map,
+      color: new T.Color(1.65, 1.74, 1.75),
       side: T.DoubleSide,
     }),
   );

@@ -153,20 +153,47 @@ export function roofTiles() {
 }
 export function bark() {
   return paint(256, (g, r) => {
-    g.fillStyle = "#49463a";
+    g.fillStyle = "#383931";
     g.fillRect(0, 0, 256, 256);
     for (let j = 0; j < 4400; j++) {
       g.fillStyle = r() < 0.5 ? "#151b1959" : "#b7b28e42";
-      g.fillRect(r() * 256, r() * 256, r() * 5, 3 + r() * 25);
+      g.fillRect(r() * 256, r() * 256, r() * 6, 2 + r() * 12);
+    }
+  });
+}
+// Small transparent decal shared by nearby verges. No extra shadow pass.
+export function canopyShade() {
+  return paint(256, (g, r) => {
+    for (let i = 0; i < 58; i++) {
+      const a = r() * Math.PI * 2,
+        d = Math.sqrt(r()) * 94,
+        x = 128 + Math.cos(a) * d,
+        y = 128 + Math.sin(a) * d;
+      for (let j = 0; j < 90; j++) {
+        const b = r() * Math.PI * 2,
+          s = Math.sqrt(r()) * 29;
+        g.fillStyle = "rgba(12,29,44,.16)";
+        g.beginPath();
+        g.ellipse(
+          x + Math.cos(b) * s,
+          y + Math.sin(b) * s,
+          2 + r() * 5,
+          1 + r() * 3,
+          b,
+          0,
+          Math.PI * 2,
+        );
+        g.fill();
+      }
     }
   });
 }
 export function crown() {
   return paint(512, (g, r) => {
     g.lineCap = "round";
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 43; i++) {
       const a = i * 2.4,
-        radius = 34 + Math.sqrt(r()) * 161;
+        radius = 24 + Math.sqrt(r()) * 167;
       const x = 256 + Math.cos(a) * radius,
         y = 252 + Math.sin(a) * radius * 0.85;
       g.strokeStyle = "#51493b";
@@ -175,9 +202,9 @@ export function crown() {
       g.moveTo(256, 470);
       g.quadraticCurveTo(256, 320, x, y);
       g.stroke();
-      for (let j = 0; j < 1050; j++) {
+      for (let j = 0; j < 790; j++) {
         const angle = r() * 6.28,
-          d = Math.sqrt(r()) * 70,
+          d = Math.sqrt(r()) * 63,
           dy = Math.sin(angle) * d;
         g.fillStyle = `hsl(${80 + Math.floor(r() * 48)} 30% ${Math.floor(15 + r() * 26 - dy * 0.24 + (300 - y) * 0.05)}%)`;
         g.beginPath();
