@@ -13,7 +13,7 @@ import type { Hit } from "./amsterdam-street.ts";
 document.title = "Amsterdam · Tideway";
 document.body.className = "city";
 document.body.innerHTML = `<canvas id="driveCity"></canvas>
-<div id="dash"><strong id="condition">AMSTERDAM</strong><span id="citySpeed">Loading streets…</span></div><output id="points"></output>
+<div id="dash"><strong id="condition">AMSTERDAM</strong><span id="citySpeed">Loading streets…</span></div><span id="points" aria-live="polite"></span>
 <nav><button id="friends">Room</button><button id="more" aria-label="More options">•••</button></nav>
 <button id="mini" aria-label="Open city map"><canvas width="360" height="360"></canvas><span>N</span></button>
 <div id="status" role="status"></div><button id="enterRace" hidden></button>
