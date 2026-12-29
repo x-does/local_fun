@@ -535,6 +535,42 @@ test("prefetch tracks direction and tile hashes match published data", () => {
     );
 });
 
+test("district scenery has matching imagery, valid roofs and mapped vegetation beyond starts", () => {
+  const { tiles } = JSON.parse(
+    readFileSync("public/amsterdam/city.json", "utf8"),
+  );
+  let trees = 0,
+    roofs = 0,
+    links = 0,
+    covered = 0;
+  for (const key of Object.keys(tiles)) {
+    const tile: Tile = JSON.parse(
+      gunzipSync(readFileSync(`public/amsterdam/${key}.gz`)).toString(),
+    );
+    const image = readFileSync(`public/amsterdam/${key}.webp`);
+    assert.equal(image.toString("ascii", 8, 12), "WEBP");
+    assert.equal(
+      createHash("sha256").update(image).digest("hex").slice(0, 12),
+      tile.ground,
+    );
+    for (const [index, [rise, ...corners]] of Object.entries(tile.roofs!)) {
+      assert.ok(tile.b[Number(index)][0] > 0 && rise > 0 && rise <= 5);
+      assert.equal(corners.length, 4);
+      roofs++;
+    }
+    if (tile.canopy!.length) covered++;
+    for (const [x, z, height] of tile.canopy!) {
+      assert.ok(Number.isFinite(x + z) && height >= 5 && height <= 25);
+      trees++;
+    }
+    for (const [x, z, X, Z, kind] of tile.paths!) {
+      assert.ok(Math.hypot(X - x, Z - z) > 0 && [0, 1, 2].includes(kind));
+      links++;
+    }
+  }
+  assert.ok(trees > 50000 && covered > 300 && roofs > 10000 && links > 30000);
+});
+
 test("Amstel shoulder holds a straight line at speed", () => {
   const d = new Driver();
   d.place(1);

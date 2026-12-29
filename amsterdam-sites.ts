@@ -1,4 +1,31 @@
 // Local metres: positive across is left of the initial driving direction.
+export function bridgePiers(road: number[], roads: number[][], key: string) {
+  const [x, z, X, Z, , , bridge, , y0, y1] = road;
+  const len = Math.hypot(X - x, Z - z);
+  if (!bridge || Math.min(y0, y1) < 8 || len <= 65) return [];
+  const spans = Math.ceil(len / 42),
+    piers: number[] = [];
+  for (let n = 1; n < spans; n++) {
+    const u = x + ((X - x) * n) / spans,
+      v = z + ((Z - z) * n) / spans;
+    if (`${Math.floor(u / 512)}_${Math.floor(v / 512)}` !== key) continue;
+    if (
+      roads.some(([a, b, c, d, w, , , , low, high]) => {
+        if (Math.min(low, high) > 2) return false;
+        const dx = c - a,
+          dz = d - b;
+        const t = Math.max(
+          0,
+          Math.min(1, ((u - a) * dx + (v - b) * dz) / (dx * dx + dz * dz || 1)),
+        );
+        return Math.hypot(u - a - t * dx, v - b - t * dz) < w / 2 + 5;
+      })
+    )
+      continue;
+    piers.push((len * n) / spans);
+  }
+  return piers;
+}
 export const sites = [
   [2541.83, -324.19, 0.184063],
   [103.31, 693.12, 0.318121],

@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import type { Point, Tile } from "./amsterdam-scene.ts";
-import { parking, localRoad, planted, sites } from "./amsterdam-sites.ts";
+import {
+  parking,
+  localRoad,
+  planted,
+  sites,
+  bridgePiers,
+} from "./amsterdam-sites.ts";
 import {
   body,
   contact,
@@ -71,6 +77,7 @@ export function nearby(x: number, z: number) {
         }
         const indexTree = (p: Point) => insert([p], 3, (c) => c.trees.push(p));
         data.t.forEach(indexTree);
+        data.canopy?.forEach(([x, z]) => indexTree([x, z]));
         sites.forEach(([x, z], id) => {
           if (floor(x / 512) === u && floor(z / 512) === v)
             planted[id].forEach(indexTree);
@@ -81,6 +88,14 @@ export function nearby(x: number, z: number) {
           if (rings[0]) insert(rings[0], 3, (c) => c.water.push(rings));
         for (const road of data.r) {
           const [a, b, c, d, w] = road;
+          for (const l of bridgePiers(road, data.r, k)) {
+            const t = l / Math.hypot(c - a, d - b);
+            const ring: Point[] = Array.from({ length: 8 }, (_, i) => [
+              a + t * (c - a) + Math.cos((i * Math.PI) / 4),
+              b + t * (d - b) + Math.sin((i * Math.PI) / 4),
+            ]);
+            insert(ring, 3, (cell) => cell.walls.push([ring]));
+          }
           insert(
             [
               [a, b],

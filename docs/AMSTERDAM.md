@@ -50,6 +50,20 @@ Each district contains roads `[x,z,X,Z,width,major,bridge,tunnel,startHeight,end
 
 IndexedDB stores compressed tiles by coordinate and hash. Quota or storage denial falls back to network downloads. Requests time out after eight seconds and retry while wanted. Travel waits for all mapped districts in the destination's 3×3 neighborhood, with a 15-second deadline. The Docklands texture loads at startup; waterfront photos load with their district. The browser test logs time to a usable speed display, median animation interval, estimated storage and JS heap where available. Repeat on physical phones with a clean site profile, then reload the same room in each orientation; record model, browser and network alongside observations.
 
+## Citywide scenery
+
+After the original map and both photo atlases have been generated, run the following from the project root (same Python environment, plus `pyproj==3.8.0` and curl). Use an unmodified base map as input for each regeneration. Cache the downloaded sources in the scratch directory: the live surveys can change. The bundled snapshot was processed on 29 December 2026.
+
+```sh
+python tools/city-paths.py "$scratch/ams16.pbf" "$scratch/paths.json"
+python tools/city-detail.py "$scratch"
+```
+
+- [3DBAG](https://3dbag.nl) by the [TU Delft 3D geoinformation research group](https://3d.bk.tudelft.nl/) and [3DGI](https://3dgi.xyz/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The generator matches LoD1.2 WFS polygons to existing footprints by interior point and area. It subtracts local ground elevation from the 70th percentile height. For approximately rectangular, sloping roofs it estimates a gable from ridge and median heights. The ridge orientation follows the long axis. These are simplified reconstructions. Unmatched buildings retain their previous estimates.
+- [City of Amsterdam tree inventory](https://api.data.amsterdam.nl/v1/bomen/stamgegevens/): reprojected positions and approximate height classes. Keep existing mapped trees, exclude nearby duplicates, buildings, water and road corridors, and protect the handcrafted starts. Nearby new trunks participate in collisions. The client draws up to 1,500 surveyed trees around the driver using shared meshes. The second layer of pedestrian and cycle paths comes from the same OpenStreetMap extract as the road graph. They are decorative and do not change navigation or grip.
+- [Beeldmateriaal Nederland via PDOK](https://www.pdok.nl/introductie/-/article/luchtfoto-rgb-open), 2025 orthophotos, CC BY. Resampled to 2 m per pixel, WebP compressed and modulated with a shared detail texture. At 256² RGBA with mipmaps each ground tile takes about 341 KiB of GPU texture memory. A failed image leaves the grass fallback visible. Tree canopies, roofs and shadows may be visible in the ground imagery.
+- `fronts.webp` reuses cropped, colour-adjusted wall samples from the city panoramas credited above. Outside the surveyed photo sites these illustrate similar proportions and architecture, not the actual address. Original mapped wall projections take priority.
+
 ## Scope and gaps
 
 Free driving is bounded by the district inventory. One-way rules inform the six courses but are not enforced during driving. Terrain away from roads is flat. Bridge and tunnel clearances are approximate. Suspension is visual only. Parked cars stay fixed; moving cars use equal mass. Most buildings outside the photographed areas remain procedural. Test representative crossings, slow networks, storage pressure, real phones, LAN and remote clients before release. Browser emulation does not establish phone performance.
