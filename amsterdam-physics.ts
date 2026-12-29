@@ -346,7 +346,10 @@ export class Vehicle {
   }
   dents = [0, 0, 0, 0]; // front, rear, left, right
   impact(force: number, nx: number, nz: number) {
-    if (force <= 3 || this.cooldown || this.wreck) return;
+    // Measure the speed lost perpendicular to the contact in m/s. Bumpers
+    // absorb parking knocks; a fast glancing scrape still carries momentum.
+    const excess = force - 6;
+    if (excess <= 0 || this.cooldown || this.wreck) return;
     const forward = -(nx * Math.sin(this.angle) + nz * Math.cos(this.angle)),
       side = -(nx * Math.cos(this.angle) - nz * Math.sin(this.angle));
     const area =
@@ -357,7 +360,12 @@ export class Vehicle {
         : side > 0
           ? 2
           : 3;
-    const amount = Math.min(46, Math.round(force * 2.35));
+    const amount = Math.min(
+      25,
+      Math.round(excess * (0.65 + 0.021 * excess)),
+      100 - this.damage,
+    );
+    if (!amount) return;
     this.dents[area] += amount;
     this.damage = Math.min(100, this.damage + amount);
     this.cooldown = 0.5;

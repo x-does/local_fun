@@ -10,7 +10,13 @@ import { gunzipSync } from "node:zlib";
 import type { Tile } from "../amsterdam-scene.ts";
 import { nearby, surface } from "../amsterdam-physics.ts";
 import { walls } from "../amsterdam-walls.ts";
-import { clearance, collectWalls, type Wall } from "../amsterdam-effects.ts";
+import {
+  clearance,
+  collectWalls,
+  panelFlex,
+  type Wall,
+} from "../amsterdam-effects.ts";
+import { sportsCar } from "../sports-car.ts";
 import { street, pose } from "../amsterdam-street.ts";
 import { skidMarks } from "../amsterdam-tracks.ts";
 import * as T from "three";
@@ -35,6 +41,31 @@ test("oriented bumpers, mirrors, wall edges and trunks follow the body", () => {
     ])?.nz,
     -1,
   );
+});
+
+test("body damage preserves both moving axles and the edges of the wheel arches", () => {
+  const { geometry } = sportsCar("#ad2020", undefined, false, true);
+  const flex = panelFlex(geometry);
+  const { position: p, axle } = geometry.attributes;
+  const wheels = new Set<number>();
+  let arches = 0,
+    bumpers = 0;
+  for (let i = 0; i < p.count; i++) {
+    if (axle.getX(i)) {
+      wheels.add(axle.getX(i));
+      assert.equal(flex[i], 0);
+    } else if (
+      Math.abs(p.getX(i)) > 0.8 &&
+      Math.hypot(p.getY(i) - 0.37, Math.abs(p.getZ(i)) - 1.27) < 0.47
+    ) {
+      arches++;
+      assert.equal(flex[i], 0);
+    } else if (Math.abs(p.getZ(i)) > 1.95 && Math.abs(p.getX(i)) < 0.4) {
+      bumpers++;
+      assert.equal(flex[i], 1);
+    }
+  }
+  assert.ok(wheels.has(-1) && wheels.has(1) && arches > 0 && bumpers > 0);
 });
 
 test("scrapes retain tangential momentum, direct impacts bounce and dent the front", () => {
@@ -198,21 +229,43 @@ test("camera retracts before a wall without slicing it or reacting to walls ahea
   assert.equal(clearance(walls, 0, 0, 12, 0, 9), 9);
 });
 
-test("distinct impacts accumulate damage, explode once and restore the car", () => {
+test("parking knocks and glancing scrapes do not repeatedly damage the car", () => {
   const d = new Driver();
   d.power = 1;
   d.advance(6);
   const first = d.damage;
-  assert.ok(first > 0 && first < 50);
+  assert.ok(first > 0 && first <= 10);
   d.advance(2);
   assert.equal(d.damage, first);
-  for (let i = 0; i < 8 && !d.wreck; i++) {
-    const prev = d.damage;
+  for (let i = 0; i < 8; i++) {
     d.power = -1;
     d.advance(1.7);
     d.power = 1;
     d.advance(3);
-    assert.ok(d.damage > prev);
+    assert.equal(d.damage, first);
+  }
+  d.angle = 0;
+  d.speed = 32;
+  d.lateral = -5;
+  d.rebound({ nx: 1, nz: 0, depth: 0.01 }, 0);
+  assert.equal(d.damage, first);
+  assert.ok(d.speed > 29);
+});
+
+test("distinct severe impacts accumulate damage, explode once and restore the car", () => {
+  const d = new Driver();
+  for (let i = 1; i <= 4; i++) {
+    d.speed = 36;
+    const hit = { nx: -Math.sin(d.angle), nz: -Math.cos(d.angle), depth: 0.01 };
+    d.rebound(hit, 0);
+    d.impact(36, hit.nx, hit.nz);
+    assert.equal(d.damage, i * 25);
+    assert.equal(d.dents[0], d.damage);
+    if (i < 4) {
+      assert.equal(d.wreck, null);
+      d.speed = 0;
+      d.advance(0.6);
+    }
   }
   assert.equal(d.wreck, "fire");
   assert.equal(d.damage, 100);

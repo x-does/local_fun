@@ -46,10 +46,28 @@ export function collectWalls(
     }
 }
 
+// Wheels rotate around fixed axles in the motion shader. Keep the tyres and
+// surrounding arch rigid, then blend into the deformable panels beyond them.
+export function panelFlex(geometry: T.BufferGeometry) {
+  const { position, axle } = geometry.attributes;
+  const flex = new Float32Array(position.count);
+  for (let i = 0; i < position.count; i++) {
+    if (axle?.getX(i)) continue;
+    const radial = Math.hypot(
+      position.getY(i) - 0.37,
+      Math.abs(position.getZ(i)) - 1.27,
+    );
+    const inside = Math.max(0, 0.74 - Math.abs(position.getX(i)));
+    flex[i] = T.MathUtils.smoothstep(radial + inside, 0.48, 0.84);
+  }
+  return flex;
+}
+
 export function damageEffects(car: T.Mesh, scene: T.Scene) {
   const geometry = car.geometry,
     p = geometry.getAttribute("position"),
     colors = geometry.getAttribute("color");
+  const flex = panelFlex(geometry);
   const original = p.array.slice(),
     paint = colors.array.slice();
   const canvas = document.createElement("canvas");
@@ -95,8 +113,9 @@ export function damageEffects(car: T.Mesh, scene: T.Scene) {
           const crease = Math.sin(13 * x + 5 * y) * Math.cos(8 * z + 2 * x);
           const end = Math.min(1, (c.dents?.[z > 0 ? 0 : 1] ?? damage) / 70);
           const side = Math.min(1, (c.dents?.[x > 0 ? 2 : 3] ?? 0) / 70);
-          const crush = end * Math.max(0, Math.abs(z) - 1.12);
+          const crush = flex[i] * end * Math.max(0, Math.abs(z) - 1.12);
           const dent =
+            flex[i] *
             side *
             Math.max(0, Math.abs(x) - 0.46) *
             Math.max(0, 1 - Math.abs(z) * 0.48);
