@@ -24,7 +24,15 @@ for (const id of ['autoJoin','publicOpen','garageHome','splitSetup','cupSetup','
   assert.ok(html.includes(`id="${id}"`), id);
 const bundle = html.match(/src="\.\/(assets\/index-[\w-]+\.js)"/)[1];
 const js = await (await get(bundle)).text();
-for (const track of tracks) assert.ok(js.includes(track), track);
+const classic = js.match(/\.\/(client-[\w-]+\.js)/)?.[1];
+const circuits = classic ? await (await get('assets/' + classic)).text() : js;
+for (const track of tracks) assert.ok(circuits.includes(track), track);
+if (classic) {
+  const city = await json('amsterdam/city.json');
+  assert.equal(city.events.length, 6);
+  const [x,z] = city.events[0].path[0];
+  await get(`amsterdam/${Math.floor(x/512)}_${Math.floor(z/512)}.gz`);
+}
 
 // Exercise automatic matchmaking only before this instance is publicly reachable.
 const sockets = [];

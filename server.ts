@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { accounts, identity, save, environment, sessionCookie } from "./db.ts";
 import { Room, clean, clock } from "./room.ts";
 import { settings, tracks } from "./game.ts";
+import { citySocket } from './amsterdam-server.ts';
 const game = process.env.GAME === "tanks" ? "tanks" : "kart",
   base = `/games/${game}${environment === 'prod' ? '' : '-' + environment}/`,
   origin = process.env.PUBLIC_ORIGIN;
@@ -78,14 +79,14 @@ app.server.on("upgrade", (req, socket, head) => {
     : req.socket.remoteAddress || "";
   limits.set(ip, (limits.get(ip) || 0) + 1);
   if (
-    req.url !== base + "ws" ||
+    (req.url !== base + "ws" && !(game === 'kart' && req.url === base + 'ws?amsterdam')) ||
     !allowed(req.headers.origin, req.headers.host) ||
     limits.get(ip)! > 60 ||
     wss.clients.size >= 512
   )
     return socket.destroy();
   wss.handleUpgrade(req, socket, head, (ws) =>
-    connect(ws, app.parseCookie(req.headers.cookie || "")[sessionCookie]),
+    req.url === base + 'ws?amsterdam' ? citySocket(ws) : connect(ws, app.parseCookie(req.headers.cookie || "")[sessionCookie]),
   );
 });
 function send(c: Client | undefined, m: any) {

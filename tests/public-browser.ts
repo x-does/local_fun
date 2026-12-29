@@ -12,7 +12,7 @@ try {
     const p = await browser.newPage({ hasTouch, viewport: { width: 390, height: 844 } });
     p.on("pageerror", (e) => errors.push(e.message));
     p.setDefaultTimeout(18000);
-    await p.goto(url);
+    await p.goto(url+'?classic');
     return p;
   };
   const rooms = () => fetch(url + "api/rooms").then((r) => r.json());

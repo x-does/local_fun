@@ -12,7 +12,7 @@ try {
   });
   phone.setDefaultTimeout(15000);
   await phone.goto(
-    process.env.KART_URL || "http://127.0.0.1:13200/games/kart/",
+    (process.env.KART_URL || "http://127.0.0.1:13200/games/kart/")+'?classic',
   );
   await phone.tap("#gear");
   await phone.selectOption("#control", "Tilt");

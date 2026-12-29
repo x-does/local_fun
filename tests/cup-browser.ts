@@ -24,7 +24,7 @@ try {
       errors.push(e.message);
       console.error(e.message);
     });
-    await p.goto(root);
+    await p.goto(root+'?classic');
   }
   await host.click("#create");
   if (!process.env.LAN) await host.check("#online");

@@ -1,0 +1,321 @@
+import "./amsterdam.css";
+import {
+  cityView,
+  type Event,
+  type Car,
+  type Point,
+} from "./amsterdam-scene.ts";
+import QRCode from "qrcode";
+
+document.title = "Amsterdam · Tideway";
+document.body.className = "city";
+document.body.innerHTML = `<canvas id="driveCity"></canvas>
+<div id="dash"><strong>AMSTERDAM</strong><span id="citySpeed">Loading streets…</span></div>
+<nav><button id="friends">Room</button><button id="more" aria-label="More options">•••</button></nav>
+<button id="mini" aria-label="Open city map"><canvas width="300" height="300"></canvas><span>MAP</span></button>
+<div id="status" role="status"></div><button id="enterRace" hidden></button>
+<div id="controls"><div><button data-key="ArrowLeft" aria-label="Left">◀</button><button data-key="ArrowRight" aria-label="Right">▶</button></div><div><button data-key="ArrowDown">Brake</button><button data-key="ArrowUp">Drive</button></div></div>
+<dialog id="panel"><button id="closePanel" aria-label="Close">×</button><section id="options"><h2>Amsterdam</h2>
+<p>Hold ↑ or W to drive, ↓ or S to brake. Steer with ← → or A D to choose a turn before a junction. Race guidance follows the course. Press M for the map.</p>
+<button id="leaveRace">Withdraw from race</button> <a href="?classic">Classic modes ↗</a>
+<p>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · adapted under ODbL. Boundary: Kadaster / PDOK. Cropped and rectified facade photos: <a href="https://data.overheid.nl/dataset/jtwywakh0dstkg">City of Amsterdam</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></section>
+<section id="roomInfo"><h2>Drive together</h2><p id="roster"></p><label>Driver <input maxlength="16" id="cityDriver"></label>
+<p>Share this private room link or scan to join.</p><canvas id="inviteQR"></canvas><input id="link" readonly aria-label="Invitation link"><button id="share">Copy link</button>
+<p><input id="joinCode" placeholder="Link or room code" aria-label="Room code"><button id="joinCity">Join</button></p><a href="?new">Create a new room</a></section>
+<section id="mapInfo"><h2>Race locations</h2><canvas id="big" width="900" height="600"></canvas><div id="routes"></div><p id="standings"></p></section></dialog>`;
+const el = (id: string) => document.getElementById(id)!;
+const input = (id: string) => el(id) as HTMLInputElement;
+const panel = el("panel") as HTMLDialogElement;
+const mini = el("mini").querySelector("canvas")!,
+  big = el("big") as HTMLCanvasElement;
+const status = el("status");
+const { tiles, events }: { tiles: Record<string, string>; events: Event[] } =
+  await fetch("amsterdam/city.json").then((r) => r.json());
+const view = cityView(el("driveCity") as HTMLCanvasElement, tiles, events);
+const pressed = new Set<string>();
+type State = { cars: Car[]; time: number; event: number; results: string[] };
+let state: State = { cars: [], time: 0, event: -1, results: [] },
+  me: Car | undefined,
+  id = "",
+  socket: WebSocket;
+let code = new URLSearchParams(location.search).get("room") || "",
+  loading = -1,
+  travelling = false,
+  travelDeadline = 0,
+  ready = false;
+const driverName = input("cityDriver");
+driverName.value =
+  localStorage.getItem("city-driver") ||
+  "Driver " + Math.floor(100 + Math.random() * 900);
+function send(action: string, i?: number) {
+  if (socket.readyState !== 1 || !id) return;
+  const hold = (key: string) => Number(pressed.has(key));
+  socket.send(
+    JSON.stringify({
+      action,
+      i,
+      name: driverName.value,
+      power: ready ? hold("ArrowUp") - hold("ArrowDown") : 0,
+      steer: hold("ArrowLeft") - hold("ArrowRight"),
+    }),
+  );
+}
+function connect() {
+  socket = new WebSocket(
+    new URL("ws?amsterdam", location.href).href.replace(/^http/, "ws"),
+  );
+  socket.onopen = () =>
+    socket.send(
+      JSON.stringify({
+        code,
+        secret: sessionStorage.getItem("city:" + code),
+        name: driverName.value,
+      }),
+    );
+  socket.onmessage = ({ data }) => {
+    const m = JSON.parse(data);
+    if (m.code) {
+      id = m.id;
+      code = m.code;
+      sessionStorage.setItem("city:" + code, m.secret);
+      history.replaceState(null, "", "?room=" + code);
+      input("link").value = location.href;
+      void QRCode.toCanvas(el("inviteQR"), location.href, { width: 145 });
+      return;
+    }
+    state = m;
+    me = state.cars.find((c) => c.id === id);
+    if (travelling && me && loading >= 0) {
+      const [x, z] = events[loading].path[0];
+      if (Math.hypot(me.p[0] - x, me.p[1] - z) < 1 || me.n >= 0) {
+        travelling = false;
+        loading = -1;
+      }
+    }
+    el("roster").textContent = state.cars.map((c) => c.name).join(" · ");
+    el("standings").textContent = state.results.join("  /  ");
+  };
+  socket.onclose = (e) => {
+    id = "";
+    me = undefined;
+    pressed.clear();
+    ready = false;
+    status.textContent = e.reason || "Reconnecting…";
+    if (e.code === 4001 || e.code === 4002) {
+      status.textContent = e.reason || "Room opened elsewhere";
+      const link = document.createElement("a");
+      link.href = "?new";
+      link.textContent = " · New room";
+      status.append(link);
+    } else setTimeout(connect, 1400);
+  };
+}
+connect();
+setInterval(() => send("drive"), 100);
+function open(id: string) {
+  pressed.clear();
+  for (const section of panel.querySelectorAll("section"))
+    section.hidden = section.id !== id;
+  panel.showModal();
+}
+el("friends").onclick = () => open("roomInfo");
+el("more").onclick = () => open("options");
+el("closePanel").onclick = () => panel.close();
+el("leaveRace").onclick = () => {
+  send("withdraw");
+  panel.close();
+};
+driverName.onchange = () => {
+  localStorage.setItem("city-driver", driverName.value);
+  send("name");
+};
+el("share").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(input("link").value);
+    el("share").textContent = "Copied";
+  } catch {
+    input("link").select();
+    el("share").textContent = "Select & copy";
+  }
+};
+el("joinCity").onclick = () => {
+  const match = input("joinCode")
+    .value.trim()
+    .match(/(?:^|room=)([a-f0-9]{12})$/);
+  if (match) location.search = "?room=" + match[1];
+  else input("joinCode").value = "Invalid code";
+};
+const buttons = events.map((event, i) => {
+  const b = document.createElement("button");
+  b.textContent = `${i + 1} · ${event.name}  ${(event.length / 1000).toFixed(1)} km`;
+  b.onclick = () => {
+    if (me && me.n < 0) {
+      loading = i;
+      travelling = false;
+      travelDeadline = performance.now() + 15000;
+      ready = false;
+      panel.close();
+    }
+  };
+  el("routes").append(b);
+  return b;
+});
+const overview = new Image();
+const mapPoint = ([x, z]: Point): Point => [
+  450 + (x - 1100) * 0.032,
+  300 + (z - 1600) * 0.032,
+];
+big.onclick = (e) => {
+  const r = big.getBoundingClientRect();
+  events.forEach((v, i) => {
+    const [x, y] = mapPoint(v.path[0]);
+    if (
+      Math.hypot(
+        ((e.clientX - r.left) * 900) / r.width - x,
+        ((e.clientY - r.top) * 600) / r.height - y,
+      ) < 34
+    )
+      buttons[i].click();
+  });
+};
+el("mini").onclick = () => open("mapInfo");
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-key]")) {
+  b.onpointerdown = (e) => {
+    b.setPointerCapture(e.pointerId);
+    pressed.add(b.dataset.key!);
+    send("drive");
+  };
+  b.onlostpointercapture = () => {
+    pressed.delete(b.dataset.key!);
+    send("drive");
+  };
+}
+const keys: Record<string, string> = {
+  w: "ArrowUp",
+  s: "ArrowDown",
+  a: "ArrowLeft",
+  d: "ArrowRight",
+};
+addEventListener("keydown", (e) => {
+  if (panel.open) return;
+  if (e.key === "m") open("mapInfo");
+  pressed.add(keys[e.key] || e.key);
+});
+addEventListener("keyup", (e) => pressed.delete(keys[e.key] || e.key));
+addEventListener("blur", () => pressed.clear());
+function map(canvas: HTMLCanvasElement, driver: Car) {
+  const g = canvas.getContext("2d")!,
+    full = canvas === big;
+  const project = (p: Point): Point =>
+    full
+      ? mapPoint(p)
+      : [150 + (p[0] - driver.p[0]) * 0.65, 150 + (p[1] - driver.p[1]) * 0.65];
+  g.fillStyle = "#102234";
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  if (full) {
+    if (!overview.src) overview.src = "amsterdam/overview.png";
+    if (overview.naturalWidth) g.drawImage(overview, 0, 0, 900, 600);
+  } else {
+    g.strokeStyle = "#76879a";
+    g.lineWidth = 4;
+    g.beginPath();
+    for (const { data } of view.chunks.values())
+      for (const [x, z, X, Z] of data.r) {
+        if (
+          Math.abs(x - driver.p[0]) < 360 &&
+          Math.abs(z - driver.p[1]) < 360
+        ) {
+          g.moveTo(...project([x, z]));
+          g.lineTo(...project([X, Z]));
+        }
+      }
+    g.stroke();
+  }
+  events.forEach((e, i) => {
+    g.beginPath();
+    for (const p of e.path) g.lineTo(...project(p));
+    g.strokeStyle = state.event === i ? "#62f9ed" : "#ebad3d";
+    g.lineWidth = full ? 6 : 5;
+    g.stroke();
+    const [x, y] = project(e.path[0]);
+    g.fillStyle = "#ffcb59";
+    g.beginPath();
+    g.arc(x, y, full ? 20 : 14, 0, 7);
+    g.fill();
+    g.fillStyle = "#152331";
+    g.textAlign = "center";
+    g.font = "bold 22px system-ui";
+    g.fillText(String(i + 1), x, y + 8);
+  });
+  for (const car of state.cars) {
+    const [x, y] = project(car.p);
+    g.save();
+    g.translate(x, y);
+    g.rotate(-car.a);
+    g.fillStyle = car.id === id ? "#5effed" : "white";
+    g.beginPath();
+    g.moveTo(0, 14);
+    g.lineTo(10, -10);
+    g.lineTo(-10, -10);
+    g.fill();
+    g.restore();
+  }
+}
+let prev = 0,
+  lastHUD = 0;
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  if (!me) return;
+  if (loading >= 0 && now > travelDeadline) {
+    loading = -1;
+    travelling = false;
+    status.textContent = "Travel interrupted · select the destination to retry";
+    lastHUD = now + 2500;
+  }
+  if (loading >= 0) {
+    status.textContent = "Preparing " + events[loading].name + "…";
+    const p = events[loading].path[0];
+    if (travelling || !view.prepare(p, 0, 0)) return;
+    send("travel", loading);
+    travelling = true;
+    return;
+  }
+  const [x, z] = me.p;
+  ready = view.chunks.has(`${Math.floor(x / 512)}_${Math.floor(z / 512)}`);
+  view.draw(state.cars, me, (now - prev) / 1000, state.event);
+  prev = now;
+  if (now - lastHUD < 120) return;
+  lastHUD = now;
+  const racing = me.n >= 0,
+    near = events.findIndex(
+      (e) => Math.hypot(e.path[0][0] - x, e.path[0][1] - z) < 45,
+    );
+  const waiting = state.event >= 0 && state.time > 0;
+  const enter = el("enterRace");
+  enter.hidden =
+    !ready ||
+    racing ||
+    near < 0 ||
+    (state.event >= 0 && !(waiting && near === state.event));
+  if (!enter.hidden) {
+    enter.textContent = (waiting ? "Join " : "Race · ") + events[near].name;
+    enter.onclick = () => send("race", near);
+  }
+  el("leaveRace").hidden = !racing;
+  buttons.forEach((b) => (b.disabled = racing));
+  el("citySpeed").textContent = ready
+    ? `${Math.round(me.v * 3.6)} km/h`
+    : "Loading streets…";
+  status.textContent = waiting
+    ? `${events[state.event].name} · ${Math.ceil(state.time / 1000)}s`
+    : racing
+      ? `${events[state.event].name} · ${Math.round((100 * me.n) / (events[state.event].path.length - 1))}% · ${(-state.time / 1000).toFixed(1)}s`
+      : state.event >= 0
+        ? `${state.cars.filter((c) => c.n >= 0).length} racing · ${state.results.join(" / ")}`
+        : state.results.length
+          ? "Results · " + state.results.join(" / ")
+          : "";
+  map(mini, me);
+  if (panel.open && !el("mapInfo").hidden) map(big, me);
+}
+requestAnimationFrame(frame);

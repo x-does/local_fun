@@ -8,6 +8,8 @@ FROM node:22-bookworm-slim
 WORKDIR /app
 COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/dist dist
+COPY amsterdam-server.ts amsterdam-roads.gz ./
+COPY public/amsterdam/city.json public/amsterdam/city.json
 COPY package.json server.ts game.ts sectors.ts designs.ts room.ts db.ts arcade.ts challenges.ts memory.ts drop.ts neon.ts dice.ts sun.ts cup.ts ./
 ENV BIND=0.0.0.0
 ARG REVISION=development
