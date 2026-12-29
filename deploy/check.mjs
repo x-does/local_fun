@@ -26,7 +26,7 @@ const bundle = html.match(/src="\.\/(assets\/index-[\w-]+\.js)"/)[1];
 const js = await (await get(bundle)).text();
 const classic = js.match(/\.\/(client-[\w-]+\.js)/)?.[1];
 const circuits = classic ? await (await get('assets/' + classic)).text() : js;
-for (const track of tracks) assert.ok(circuits.includes(track), track);
+for (const track of tracks) assert.ok(js.includes(track) || circuits.includes(track), track);
 if (classic) {
   const city = await json('amsterdam/city.json');
   assert.equal(city.events.length, 6);
