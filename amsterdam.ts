@@ -17,7 +17,8 @@ document.body.innerHTML = `<canvas id="driveCity"></canvas>
 <div id="status" role="status"></div><button id="enterRace" hidden></button>
 <div id="controls"><div><button data-key="ArrowLeft" aria-label="Left">◀</button><button data-key="ArrowRight" aria-label="Right">▶</button></div><div><button data-key="ArrowDown">Brake</button><button data-key="ArrowUp">Drive</button></div></div>
 <dialog id="panel"><button id="closePanel" aria-label="Close">×</button><section id="options"><h2>Amsterdam</h2>
-<p>Hold ↑ or W to drive, ↓ or S to brake. Hold Brake at rest to turn around on two-way streets. Steer with ← → or A D to choose a turn before a junction. Race guidance follows the course. Press M for the map.</p>
+<p>Drive with ↑ or W. Hold ↓ or S to brake, then reverse. Steer with ← → or A D. Slow down before bends and follow the gates in order. Press M for the map or R to recover.</p>
+<button id="recover">Return to start or last gate</button>
 <button id="leaveRace">Withdraw from race</button> <a href="?classic">Classic modes ↗</a>
 <p>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · adapted under ODbL. Boundary: Kadaster / PDOK. Cropped and rectified facade photos: <a href="https://data.overheid.nl/dataset/jtwywakh0dstkg">City of Amsterdam</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></section>
 <section id="roomInfo"><h2>Drive together</h2><p id="roster"></p><label>Driver <input maxlength="16" id="cityDriver"></label>
@@ -131,6 +132,10 @@ function open(id: string) {
 }
 el("friends").onclick = () => open("roomInfo");
 el("more").onclick = () => open("options");
+el("recover").onclick = () => {
+  send("recover");
+  panel.close();
+};
 el("closePanel").onclick = () => panel.close();
 el("leaveRace").onclick = () => {
   send("withdraw");
@@ -214,9 +219,14 @@ const keys: Record<string, string> = {
 addEventListener("keydown", (e) => {
   if (panel.open) return;
   if (e.key === "m") open("mapInfo");
+  if (e.key === "r" && !e.repeat) send("recover");
   pressed.add(keys[e.key] || e.key);
+  if (!e.repeat) send("drive");
 });
-addEventListener("keyup", (e) => pressed.delete(keys[e.key] || e.key));
+addEventListener("keyup", (e) => {
+  pressed.delete(keys[e.key] || e.key);
+  send("drive");
+});
 addEventListener("blur", () => pressed.clear());
 function map(canvas: HTMLCanvasElement, driver: Car) {
   const g = canvas.getContext("2d")!,
@@ -364,7 +374,7 @@ function frame(now: number) {
   el("leaveRace").hidden = !racing;
   buttons.forEach((b) => (b.disabled = racing));
   el("citySpeed").textContent = ready
-    ? `${Math.round(me.v * 3.6)} km/h`
+    ? `${me.v < 0 ? "R " : ""}${Math.round(Math.abs(me.v) * 3.6)} km/h`
     : "Loading streets…";
   status.textContent = waiting
     ? `${events[state.event].name} · ${Math.ceil(state.time / 1000)}s`

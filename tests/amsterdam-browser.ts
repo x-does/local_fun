@@ -100,6 +100,13 @@ try {
     () => parseInt(document.querySelector("#citySpeed")!.textContent!) > 5,
   );
   await guest.keyboard.up("ArrowUp");
+  await guest.keyboard.down("ArrowDown");
+  await guest.waitForSelector('#citySpeed:has-text("R ")');
+  await guest.keyboard.up("ArrowDown");
+  await guest.keyboard.press("r");
+  await guest.waitForFunction(
+    () => document.querySelector("#citySpeed")?.textContent === "0 km/h",
+  );
   await guest.tap("#more");
   await guest.click('a[href="?classic"]');
   await guest.waitForSelector("#create");

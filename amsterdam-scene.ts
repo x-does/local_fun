@@ -1,3 +1,4 @@
+import { walls } from "./amsterdam-walls.ts";
 import * as T from "three";
 import {
   streetSurface,
@@ -99,6 +100,7 @@ function district(tile: Tile, materials: T.Material[]) {
     u = 1,
     v = 1,
     indices = [0, 1, 2, 0, 2, 3],
+    wall?: number,
   ) {
     const b = batches[which],
       offset = b.pos.length / 3,
@@ -108,7 +110,12 @@ function district(tile: Tile, materials: T.Material[]) {
       const shade =
         (which === 1 || which === 10 || which === 11) && i < 2 ? 0.53 : 1;
       b.colors.push(c.r * shade, c.g * shade, c.b * shade);
-      if (which === 6) b.uv.push(p[0] / 12, p[2] / 12);
+      if (wall !== undefined)
+        b.uv.push(
+          ((wall % 8) * 256 + (i === 1 || i === 2 ? 254 : 2)) / 2048,
+          1 - (Math.floor(wall / 8) * 512 + (i > 1 ? 2 : 510)) / 1024,
+        );
+      else if (which === 6) b.uv.push(p[0] / 12, p[2] / 12);
       else b.uv.push(i === 1 || i === 2 ? u : 0, i > 1 ? v : 0);
     });
     for (const i of indices) b.indices.push(i + offset);
@@ -146,17 +153,23 @@ function district(tile: Tile, materials: T.Material[]) {
         const span = Math.hypot(c - a, d - b),
           floors = Math.max(1, Math.round(h / 3.2));
         const style = Math.abs(Math.floor(x + z)) % 3;
+        const panelId =
+          Math.abs(a - 2545) < 10 && Math.abs(b + 310) < 25
+            ? walls[[a, b, c, d].join(",")]
+            : undefined;
         face(
-          photo ? 2 + (i % 2) : [1, 10, 11][style],
+          panelId !== undefined ? 12 : photo ? 2 + (i % 2) : [1, 10, 11][style],
           [
             [a, -0.1, b],
             [c, -0.1, d],
             [c, h, d],
             [a, h, b],
           ],
-          photo ? "white" : tint,
+          photo || panelId !== undefined ? "white" : tint,
           photo ? 1 : Math.max(1, Math.round(span / 2.65)) / 2,
           photo ? 1 : floors / 2,
+          undefined,
+          panelId,
         );
         if (span > 2 && h > 4) {
           const point = (s: number, y: number, depth: number) => [
@@ -174,7 +187,7 @@ function district(tile: Tile, materials: T.Material[]) {
             ],
             "#c4c6bf",
           );
-          if (!photo && span > 3) {
+          if (!photo && panelId === undefined && span > 3) {
             for (let s = 1.1; s < span - 0.7; s += 7) {
               for (const side of [-0.045, 0.045]) {
                 const panel = (
@@ -242,7 +255,8 @@ function district(tile: Tile, materials: T.Material[]) {
       );
     }
     stripe(
-      width / 2 + (bridge || tunnel ? 0.5 : 2.1),
+      width / 2 +
+        (bridge || tunnel ? 0.5 : x === 2541.9 && z === -328.9 ? 3.9 : 2.1),
       -0.05,
       "white",
       -0.5,
@@ -357,25 +371,11 @@ function district(tile: Tile, materials: T.Material[]) {
       geo.setAttribute("uv", new T.Float32BufferAttribute(b.uv, 2));
       geo.computeVertexNormals();
       const mesh = new T.Mesh(geo, materials[i]);
-      mesh.castShadow = [1, 2, 3, 10, 11].includes(i);
+      mesh.castShadow = [1, 2, 3, 10, 11, 12].includes(i);
       mesh.receiveShadow = true;
       group.add(mesh);
     }
-  // The municipal panorama shows a line of trees and parking on the west curb
-  // here which the extract omits. Keep the additions local to this street.
-  const dock = tile.r.some(([x, z]) => x === 2541.9 && z === -328.9);
-  const treesAt = dock
-    ? [
-        ...tile.t,
-        ...([
-          [2540, -312],
-          [2543, -298],
-          [2552, -294],
-          [2546, -285],
-          [2537, -285],
-        ] as Point[]),
-      ]
-    : tile.t;
+  const treesAt = tile.t;
   if (treesAt.length) {
     const m = new T.Matrix4();
     for (const [geo, y] of [
@@ -422,18 +422,6 @@ export function cityView(
   addEventListener("resize", resize);
   const sky = skyDome();
   scene.add(sky);
-  for (const [i, d] of [10, 22, 28].entries()) {
-    const parked = sportsCar(["#d0d5d6", "#23354b", "#565a5c"][i]);
-    parked.scale.set(0.84, 1, 0.95);
-    parked.castShadow = true;
-    parked.rotation.y = 0.184;
-    parked.position.set(
-      2541.9 + 0.183 * d - 2.85,
-      0,
-      -328.9 + 0.983 * d + 0.53,
-    );
-    scene.add(parked);
-  }
   scene.fog = new T.FogExp2("#d4dfeb", 0.0039);
   const sun = new T.DirectionalLight("#fff1d9", 2.45);
   renderer.shadowMap.enabled = true;
@@ -497,9 +485,15 @@ export function cityView(
         }),
     ),
   );
+  const dockMap = new T.TextureLoader().load("amsterdam/docklands.webp");
+  dockMap.colorSpace = T.SRGBColorSpace;
+  dockMap.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  materials.push(
+    new T.MeshLambertMaterial({ map: dockMap, side: T.DoubleSide }),
+  );
   const cut = new T.Plane();
   renderer.localClippingEnabled = true;
-  for (const i of [0, 1, 2, 3, 4, 5, 10, 11])
+  for (const i of [0, 1, 2, 3, 4, 5, 10, 11, 12])
     materials[i].clippingPlanes = [cut];
   const chunks = new Map<string, { group: T.Group; data: Tile }>(),
     pending = new Set<string>(),
@@ -655,11 +649,11 @@ export function cityView(
           : Math.hypot(x - events[i].path[0][0], z - events[i].path[0][1]) > 16;
       const index =
         me.n >= 0 && i === event
-          ? Math.min(me.n + 3, events[i].path.length - 1)
+          ? Math.min(me.n + 1, events[i].path.length - 1)
           : 0;
       const { path, heights } = events[i],
         p = path[index],
-        next = path[index + 1] ?? path[index - 1];
+        next = path[index - 1] ?? path[index + 1];
       gate.position.set(p[0], heights[index] + 1.6, p[1]);
       gate.rotation.y = Math.atan2(next[0] - p[0], next[1] - p[1]);
     });

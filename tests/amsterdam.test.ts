@@ -8,38 +8,54 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import type { Tile } from "../amsterdam-scene.ts";
+import { surface } from "../amsterdam-physics.ts";
+import { walls } from "../amsterdam-walls.ts";
 
-test("street steering follows continuous bends and respects one-way traffic", () => {
+test("ground, water, walls and elevated roads use mapped geometry", () => {
+  assert.equal(surface(2525.6, -9.2, 0, 0), undefined);
+  assert.equal(surface(2549, -320, 0, 0), undefined);
+  assert.equal(surface(2542, -390, 0, 0)?.paved, false);
+  assert.equal(surface(883.1, -2413.4, 6, 0)?.height, 6);
+  assert.equal(surface(2541.9, -328.9, 0, 0)?.paved, true);
+  const found = new Set<number>();
+  for (const key of ["4_-1", "5_-1"]) {
+    const tile: Tile = JSON.parse(
+      gunzipSync(readFileSync(`public/amsterdam/${key}.gz`)).toString(),
+    );
+    for (const [, ring] of tile.b)
+      ring.forEach((p, i) => {
+        const id = walls[[...p, ...ring[(i + 1) % ring.length]].join(",")];
+        if (id !== undefined) found.add(id);
+      });
+  }
+  assert.equal(found.size, 15);
+});
+
+test("steering, braking, reverse and recovery stay independent of the street graph", () => {
   const d = new Driver();
-  d.distance = 12;
-  const forward = d.edge;
+  const heading = d.angle;
   d.steer = 1;
+  d.advance(0.1);
+  assert.equal(d.angle, heading);
+  d.power = 1;
+  for (let i = 0; i < 20; i++) d.advance(0.033);
+  assert.ok(d.angle > heading);
+  assert.ok(d.lateral < 0);
+  d.steer = 0;
   d.power = -1;
-  for (let i = 0; i < 32; i++) d.advance(1 / 30);
-  assert.equal(d.offset, 0);
-  assert.equal(d.edge, forward);
-  d.place(1);
-  d.distance = 12;
-  d.power = -1;
-  const origin = d.node,
-    start = d.position;
-  for (let i = 0; i < 75; i++) d.advance(1 / 30);
-  assert.equal(d.edge.to, origin);
-  assert.ok(
-    Math.hypot(start[0] - d.position[0], start[1] - d.position[1]) < 0.01,
-  );
-  d.place(0);
-  d.distance = d.edge.length - 0.1;
-  d.speed = 6;
-  const before = d.pose;
-  d.advance(1 / 30);
-  assert.ok(Math.abs(before.angle - d.pose.angle) < 0.15);
-  assert.ok(
-    Math.hypot(
-      before.position[0] - d.position[0],
-      before.position[1] - d.position[1],
-    ) < 0.3,
-  );
+  for (let i = 0; i < 22; i++) d.advance(0.033);
+  assert.ok(d.speed < 0);
+  d.recover();
+  assert.deepEqual(d.position, routes[0].path[0]);
+  assert.equal(d.speed, 0);
+  d.progress = 0;
+  d.power = 1;
+  for (let i = 0; i < 200; i++) d.advance(0.033);
+  assert.equal(d.angle, heading);
+  assert.equal(d.progress, 1);
+  assert.equal(d.speed, 0);
+  d.recover();
+  assert.deepEqual(d.position, routes[0].path[1]);
 });
 
 test(
@@ -118,7 +134,23 @@ test("all six directed courses complete and finishers keep driving", () => {
     assert.equal(a.event, i);
     a.power = 1;
     let clock = 12000;
-    for (; a.progress >= 0 && clock < 400000; clock += 33) {
+    for (; a.progress >= 0 && clock < 2000000; clock += 33) {
+      // A test driver supplies only throttle and steering. No pose corrections.
+      const [x, z] = a.position;
+      let [u, v] = r.path[a.progress + 1];
+      let d = Math.hypot(u - x, v - z);
+      let next = r.path[a.progress + 2];
+      if (next && d < 6) {
+        const t = Math.min(1, (6 - d) / Math.hypot(next[0] - u, next[1] - v));
+        u += (next[0] - u) * t;
+        v += (next[1] - v) * t;
+      }
+      const err = Math.atan2(u - x, v - z) - a.angle;
+      a.steer = Math.max(
+        -1,
+        Math.min(1, Math.atan2(Math.sin(err), Math.cos(err)) * 1.6),
+      );
+      a.power = a.speed < 5 ? 1 : 0;
       a.input = clock;
       room.tick(clock, 0.033);
     }
@@ -156,6 +188,7 @@ test("race entry checks the level, countdown, and withdrawal once per driver", (
   for (const d of [a, b]) room.drivers.set(d.id, d);
   Object.defineProperty(a, "height", {
     value: b.height + 6,
+    writable: true,
     configurable: true,
   });
   room.action(a, "race", 0, 1);
@@ -165,7 +198,7 @@ test("race entry checks the level, countdown, and withdrawal once per driver", (
   a.power = 1;
   a.input = 100;
   room.tick(100, 0.033);
-  assert.equal(a.distance, 0);
+  assert.deepEqual(a.position, routes[0].path[0]);
   room.action(a, "withdraw", 0, 110);
   room.action(a, "withdraw", 0, 120);
   room.action(a, "race", 0, 130);
@@ -178,7 +211,7 @@ test("race entry checks the level, countdown, and withdrawal once per driver", (
   b.power = 1;
   b.input = 19001;
   room.tick(19001, 0.033);
-  assert.ok(b.distance > 0);
+  assert.notDeepEqual(b.position, routes[0].path[0]);
 });
 test("municipal tiles include water islands, courtyards, photo facades and separated crossings", () => {
   const { tiles } = JSON.parse(
