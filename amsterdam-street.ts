@@ -29,11 +29,15 @@ export function street(road: number[]) {
   const seed = Math.abs(Math.round(x * 37 + z * 131 + u * 19 + v * 73));
   const count = Math.ceil(length / 57),
     section = length / count;
+  // Optional trailing values identify blocked section slots in the city bake.
+  // Slots stay stable if either member of a rider/prop pair is absent.
+  const omitted = road.slice(11);
   for (let i = 0; i < count; i++) {
     const key = `${x},${z},${u},${v},${i}`;
     const n = seed + i * 17,
       side = n % 2 ? 1 : -1;
     function add(kind: Kind, d: number, offset: number, span = 0) {
+      if (omitted.includes(2 * i + (span ? 0 : 1))) return;
       // Test the whole swept cycle path, not just the first frame.
       // Move toward the lane in small steps and omit a blocked placement.
       const centre = d + span / 2;

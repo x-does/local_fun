@@ -1,5 +1,6 @@
 import type { Arrow } from "./amsterdam-navigation.ts";
 import { motion } from "./amsterdam-motion.ts";
+import { body, contact, wallContact } from "./amsterdam-contact.ts";
 import { walls } from "./amsterdam-walls.ts";
 import {
   clearance,
@@ -82,6 +83,7 @@ export type Tile = {
   b: [number, Point[], ...Point[][]][];
   w: Point[][][];
   t: Point[];
+  lamps?: Point[];
   canopy?: [number, number, number][];
   bays?: [number, number, number][];
   boats?: number[];
@@ -745,41 +747,6 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           ],
           "#b6b7b3",
         );
-        if (
-          !amstel &&
-          !weesp &&
-          !noord &&
-          !sloter &&
-          !bridge &&
-          !tunnel &&
-          len > 24 &&
-          y0 === 0 &&
-          y1 === 0
-        ) {
-          for (let l = 10; l < len - 6; l += 32) {
-            if (side < 0) continue;
-            const pos = w + 1.1;
-            for (const [low, high, r] of [
-              [0, 0.85, 0.115],
-              [0.85, 5.2, 0.06],
-              [5.2, 5.4, 0.33],
-            ]) {
-              for (let j = 0; j < 6; j++) {
-                const v = (n: number, h: number) =>
-                  p(
-                    l + Math.sin((n * Math.PI) / 3) * r,
-                    pos + Math.cos((n * Math.PI) / 3) * r,
-                    h,
-                  );
-                face(
-                  0,
-                  [v(j, low), v(j + 1, low), v(j + 1, high), v(j, high)],
-                  low === 5.2 ? "#b8c2c2" : "#414b53",
-                );
-              }
-            }
-          }
-        }
       }
     if (Math.max(y0, y1) > 0.05) {
       for (const side of [-1, 1]) {
@@ -1687,6 +1654,39 @@ export function cityView(
     fronts.map = texture;
   });
   const nearbyWalls: Wall[] = [];
+  // Road segments repeat across district boundaries. Each baked lamp has one
+  // owner. Pool only visible-range poles so distant tiles add no draw calls.
+  const lamps = (() => {
+    const profile = [
+      [0.115, 0],
+      [0.115, 0.72],
+      [0.064, 0.87],
+      [0.047, 5.08],
+      [0.34, 5.16],
+      [0.34, 5.28],
+      [0.22, 5.38],
+      [0, 5.42],
+    ];
+    const geo = new T.LatheGeometry(
+      profile.map(([r, y]) => new T.Vector2(r, y)),
+      6,
+    );
+    const colors: number[] = [];
+    const iron = new T.Color("#36444b"),
+      glass = new T.Color("#e3e1cf");
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const c = y > 5.1 && y < 5.3 ? glass : iron;
+      colors.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+    const mesh = new T.InstancedMesh(geo, materials[0], 192);
+    mesh.count = 0;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  })();
   // Pool surveyed vegetation across district boundaries. Rebuild only after
   // moving, streaming or travelling. Keep trunks for every nearby solid tree.
   const treeForms = [
@@ -1795,6 +1795,46 @@ export function cityView(
   scene.add(gardens);
   function dressWalls() {
     gardens.count = 0;
+    const blockers: ReturnType<typeof body>[] = [];
+    const polygons: Point[][][] = [];
+    const close = (x: number, z: number, r = 28) =>
+      Math.abs(x - wallX) < r && Math.abs(z - wallZ) < r;
+    function segment(
+      x: number,
+      z: number,
+      u: number,
+      v: number,
+      w: number,
+      extra: number,
+    ) {
+      const length = Math.hypot(u - x, v - z);
+      const a = (x + u) / 2,
+        b = (z + v) / 2;
+      if (close(a, b, 28 + length / 2 + w + extra))
+        blockers.push(
+          body(a, b, Math.atan2(u - x, v - z), w, length / 2 + extra),
+        );
+    }
+    for (const [key, { data }] of chunks) {
+      // Water is clipped to tile boundaries and street furniture has a single
+      // owner. Include neighbouring tiles before the driver reaches the seam.
+      const [i, j] = key.split("_").map(Number);
+      if (!close(i * 512 + 256, j * 512 + 256, 256 + 64)) continue;
+      for (const [x, z, a] of data.bays ?? [])
+        if (close(x, z)) blockers.push(body(x, z, a, 0.924, 1.932));
+      for (const points of [data.t, data.canopy ?? [], data.lamps ?? []])
+        for (const [x, z] of points)
+          if (close(x, z)) blockers.push(body(x, z, 0, 0.33, 0.33));
+      for (const [x, z, u, v, w, , bridge, tunnel, y, h] of data.r)
+        if (!bridge && !tunnel && Math.min(y, h) < 1.5)
+          segment(x, z, u, v, w / 2, w * 0.52);
+      for (const [x, z, u, v, k] of data.paths ?? [])
+        if (k === 1) segment(x, z, u, v, 1.42, 0.32);
+      for (const [x, z, u, v] of data.quays ?? []) segment(x, z, u, v, 0.28, 0);
+      for (const rings of data.w) if (rings[0]?.length) polygons.push(rings);
+    }
+    for (const [a, b, dx, dz] of nearbyWalls)
+      segment(a, b, a + dx, b + dz, 0.04, 0);
     for (const [a, b, dx, dz, h] of nearbyWalls) {
       const length = Math.hypot(dx, dz);
       if (
@@ -1808,8 +1848,15 @@ export function cityView(
       for (let s = 2.65; s < length - 1.42; s += 13 + (seed % 12)) {
         const x = a + (dx * s - dz * 0.32) / length,
           z = b + (dz * s + dx * 0.32) / length;
-        if (Math.hypot(x - wallX, z - wallZ) > 31) continue;
+        if (Math.hypot(x - wallX, z - wallZ) > 21) continue;
         const scale = 0.92 + 0.1 * Math.sin(s + a);
+        const garden = body(x, z, Math.atan2(dx, dz), 0.19, 1.5 * scale);
+        if (
+          blockers.some((other) => contact(garden, other)) ||
+          polygons.some((rings) => wallContact(garden, rings))
+        )
+          continue;
+        blockers.push(garden);
         instance.rotation.set(0, Math.atan2(-dz, dx), 0);
         instance.position.set(x, scale * 0.75 - 0.09, z);
         instance.scale.set(seed % 2 ? scale : -scale, scale, 1);
@@ -1892,14 +1939,26 @@ export function cityView(
     if (Math.hypot(treeX - x, treeZ - z) < 12) return;
     treeX = x;
     treeZ = z;
+    const poles: [number, number, number][] = [];
     const nearby: [number, number, number, number][] = [];
     for (const { data } of chunks.values()) {
+      for (const [u, v] of data.lamps ?? []) {
+        const distance = (u - x) ** 2 + (v - z) ** 2;
+        if (distance < 225 ** 2) poles.push([distance, u, v]);
+      }
       for (const [u, v, h] of data.canopy ?? []) {
         const distance = (u - x) ** 2 + (v - z) ** 2;
         if (distance < Math.min(350, 120 + h * 16) ** 2)
           nearby.push([distance, u, v, h]);
       }
     }
+    poles.sort((a, b) => a[0] - b[0]);
+    lamps.count = Math.min(lamps.instanceMatrix.count, poles.length);
+    const matrix = new T.Matrix4();
+    for (let i = 0; i < lamps.count; i++)
+      lamps.setMatrixAt(i, matrix.makeTranslation(poles[i][1], 0, poles[i][2]));
+    lamps.instanceMatrix.needsUpdate = true;
+    lamps.computeBoundingSphere();
     nearby.sort((a, b) => a[0] - b[0]);
     canopyShadows.count = 0;
     for (const [d, u, v, h] of nearby) {

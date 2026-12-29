@@ -139,6 +139,7 @@ export function traffic(scene: T.Scene) {
       lastX = x;
       lastZ = z;
       loaded = new Set(Array.from(chunks.values(), (c) => c.data));
+      const seen = new Set<string>();
       for (const { data } of chunks.values())
         for (const r of data.r) {
           if (
@@ -149,8 +150,13 @@ export function traffic(scene: T.Scene) {
           )
             continue;
           for (const obj of street(r))
-            if (Math.hypot(obj.x - x, obj.z - z) < 130 + obj.span)
+            if (
+              !seen.has(obj.id) &&
+              Math.hypot(obj.x - x, obj.z - z) < 130 + obj.span
+            ) {
+              seen.add(obj.id);
               candidates.push(obj);
+            }
         }
       const distance = (i: Item) => Math.hypot(i.x - x, i.z - z) - i.span / 2;
       candidates.sort((a, b) => distance(a) - distance(b));

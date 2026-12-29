@@ -59,6 +59,8 @@ python tools/city-paths.py "$scratch/ams16.pbf" "$scratch/paths.json"
 python tools/city-detail.py "$scratch"
 curl -fsSL 'https://api.data.amsterdam.nl/v1/parkeervakken/parkeervakken/?_format=csv&_fields=geometry,type,aantal' -o "$scratch/parking.csv"
 python tools/city-blocks.py "$scratch/parking.csv"
+python tools/city-clearance.py --fix
+python tools/city-clearance.py
 python tools/city-blocks.py map
 ```
 
@@ -68,6 +70,10 @@ python tools/city-blocks.py map
 - `fronts.webp` reuses cropped, colour-adjusted wall samples from the city panoramas credited above. Outside the surveyed photo sites these illustrate similar proportions and architecture, not the actual address. Original mapped wall projections take priority.
 
 The last two steps need NumPy and Shapely 2.1 or later. They read the enriched districts, optionally from a second argument pointing to a pristine copy. The City of Amsterdam parking survey supplies bay centres and orientations; occupancy is simulated. The bake excludes racing lines and nearby obstacles. `bays` stores `[x,z,yaw]` in metres and radians, `boats` identifies small building footprints over water by index, and `quays` stores shoreline segments `[x,z,X,Z,rail]` near streets. Railings and houseboat styling are estimates. The server and renderer share the rail flag and vehicle poses. Bicycles and planters by façades are decorative. The overview composites the resampled orthophotos, water, roads and height-shaded buildings at 64 pixels/km. It loads when the map opens.
+
+`city-clearance.py` requires NumPy, Shapely 2.1+ and Node with TypeScript support for the handcrafted starts. It indexes all districts together, tests trunks, oriented parked bodies and lamp placements against mapped footprints, water, railings, cycleways and roads, and estimates overhead clearance from the lower deck endpoint. `--fix` removes blocked trees and bays and tries up to four metres either way along the pavement for blocked lamps. Each `lamps` entry is a simulated `[x,z]` in its owning district. Without `--fix`, the command audits the snapshot and exits nonzero for remaining conflicts. Use `--root` to audit a separate copy. These checks exclude moving objects, foliage outlines and handcrafted scenery as test subjects.
+
+The clearance bake also runs `street()` on each distinct level road and tests the full sweep of each cyclist and the footprints of stationary props. After the first eleven road fields, optional integers suppress blocked placements: `2 * section` for riders and `2 * section + 1` for props. Every copy of the same road receives the same exclusions. Audit output counts rejected **candidates** and fails if a district's exclusions differ. Vehicle motion, falls and post-impact animation are outside this check.
 
 ## Scope and gaps
 

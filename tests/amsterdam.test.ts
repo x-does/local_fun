@@ -208,6 +208,40 @@ test("riders move deterministically along level streets and skip bridges", () =>
   assert.deepEqual(street([...road.slice(0, 6), 1, 0, 0, 0]), []);
 });
 
+test("blocked street slots preserve the remaining rider and prop IDs across tile seams", () => {
+  const road = [0, 0, 0, 96, 6, 0, 0, 0, 0, 0, 0];
+  const all = street(road);
+  assert.equal(all.length, 4);
+  assert.deepEqual(street([...road, 0, 3]), [all[1], all[2]]);
+  const { tiles } = JSON.parse(
+    readFileSync("public/amsterdam/city.json", "utf8"),
+  );
+  const seen = new Map<string, string>();
+  let blocked = 0,
+    seams = 0;
+  for (const key of Object.keys(tiles)) {
+    const tile: Tile = JSON.parse(
+      gunzipSync(readFileSync(`public/amsterdam/${key}.gz`)).toString(),
+    );
+    for (const r of tile.r) {
+      const base = r.slice(0, 11),
+        id = base.join(","),
+        slots = r.slice(11).join(",");
+      if (seen.has(id)) {
+        assert.equal(slots, seen.get(id));
+        if (slots) seams++;
+        continue;
+      }
+      seen.set(id, slots);
+      if (!slots) continue;
+      const removed = street(base).length - street(r).length;
+      assert.equal(removed, r.length - 11, id);
+      blocked += removed;
+    }
+  }
+  assert.ok(blocked > 2500 && seams > 0);
+});
+
 test("camera retracts before a wall without slicing it or reacting to walls ahead", () => {
   const walls: Wall[] = [];
   collectWalls(
@@ -596,6 +630,8 @@ test("district scenery has matching imagery, valid roofs and mapped vegetation b
     districts = 0,
     boats = 0,
     quays = 0;
+  const lamps = new Map<string, [number, number][]>();
+  let lampCount = 0;
   let trees = 0,
     roofs = 0,
     links = 0,
@@ -616,8 +652,25 @@ test("district scenery has matching imagery, valid roofs and mapped vegetation b
       roofs++;
     }
     if (tile.canopy!.length) covered++;
+    for (const [x, z] of tile.lamps ?? []) {
+      assert.equal(`${Math.floor(x / 512)}_${Math.floor(z / 512)}`, key);
+      const i = Math.floor(x / 6),
+        j = Math.floor(z / 6);
+      for (let u = i - 1; u <= i + 1; u++)
+        for (let v = j - 1; v <= j + 1; v++)
+          for (const [a, b] of lamps.get(`${u},${v}`) ?? [])
+            assert.ok(Math.hypot(x - a, z - b) > 6);
+      const cell = `${i},${j}`;
+      if (!lamps.has(cell)) lamps.set(cell, []);
+      lamps.get(cell)!.push([x, z]);
+      lampCount++;
+    }
+    // Regression examples: a trunk inside a building and a bay crossing asphalt.
+    for (const [x, z] of [...tile.t, ...tile.canopy!])
+      assert.ok(x !== -4660 || z !== 1056.8);
     if (tile.bays?.length) districts++;
     for (const [x, z, a] of tile.bays ?? []) {
+      assert.ok(x !== -5029.9 || z !== -709.3);
       assert.equal(`${Math.floor(x / 512)}_${Math.floor(z / 512)}`, key);
       assert.ok(Number.isFinite(a));
       occupied++;
@@ -636,6 +689,7 @@ test("district scenery has matching imagery, valid roofs and mapped vegetation b
       links++;
     }
   }
+  assert.ok(lampCount > 40000);
   assert.ok(trees > 50000 && covered > 300 && roofs > 10000 && links > 30000);
   assert.ok(
     occupied > 50000 && districts > 500 && boats > 1000 && quays > 15000,
