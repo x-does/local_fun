@@ -63,7 +63,7 @@ export function soundscape(ctx: AudioContext) {
     bass.frequency.setTargetAtTime(rpm, t, 0.07);
     whine.setTargetAtTime(car.wreck ? 0 : 0.036 + 0.043 * load, t, 0.08);
     rumble.setTargetAtTime(car.wreck ? 0 : 0.13 + 0.06 * load, t, 0.07);
-    road.setTargetAtTime(0.016 + speed * (car.paved ? 0.003 : 0.012), t, 0.08);
+    road.setTargetAtTime(0.016 + speed * (0.003 + 0.009 * car.grass), t, 0.08);
     skid.setTargetAtTime(
       Math.min(0.13, Math.max(0, Math.abs(car.slip) - 0.55) * 0.08),
       t,

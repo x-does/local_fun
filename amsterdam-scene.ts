@@ -6,7 +6,7 @@ import {
   type Wall,
 } from "./amsterdam-effects.ts";
 import { panels } from "./amsterdam-panels.ts";
-import { sites, at, parking, houseboat } from "./amsterdam-sites.ts";
+import { sites, at, parking, houseboat, planted } from "./amsterdam-sites.ts";
 import * as T from "three";
 import {
   streetSurface,
@@ -39,8 +39,10 @@ export type Car = {
   slip: number;
   drifting: boolean;
   paved: boolean;
+  grass: number;
   n: number;
   damage: number;
+  dents: number[];
   wreck: "water" | "fire" | null;
   elapsed: number;
 };
@@ -501,6 +503,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
   const shrubs: Point[] = [];
   sites.forEach(([x, z], site) => {
     if (key !== `${Math.floor(x / 512)}_${Math.floor(z / 512)}`) return;
+    treesAt.push(...planted[site]);
     const pos = (u: number, v: number, h: number) => {
       const [a, b] = at(site, u, v);
       return [a, h, b];
@@ -563,13 +566,11 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       strip(7, -8, 17, 42, 6, "white", -0.074);
       strip(-7.8, 2, 15, 33, 9, "white", -0.038);
       strip(-2.55, -5, 4.3, 41, 8, "#dbc7b2", 0.006);
-      row(5.1, 14, 9, 7);
       row(7, 3, 14, 2, true);
       row(-7.4, 12, 7, 3, true);
     } else if (site === 2) {
       row(6, 1, 55, 1.3, true);
       row(-8, 1, 34, 1.5, true);
-      row(-7, 22, 5, 8);
       for (const v of [8, 33]) {
         face(
           0,
@@ -592,7 +593,6 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           "#4b555b",
         );
       }
-      for (let j = 0; j < 4; j++) row(16 + j * 5, 12 + j * 3, 13, 6.1);
       for (const u of [-2.7, 2.2]) {
         strip(u, 2, 1.6, 28, 7);
         for (let i = 3; i < 30; i += 4)
@@ -606,9 +606,6 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       for (const u of [1.55, 3.65]) strip(u, -4, 0.1, 14, 0, "#cccac7", 0.045);
       for (let i = 0; i < 9; i++)
         strip(-1.6 + i * 0.36, 4, 0.13, i % 2 ? 1.1 : 2.1, 0, "#fafafa", 0.01);
-      for (let j = 0; j < 5; j++) row(-9 - j * 4, 2 + j * 3, 16, 5.6);
-      row(-2.65, 5, 8, 8);
-      row(10, 21, 10, 6);
       row(3, 22, 12, 1.5, true);
       for (const h of [0, 0.9])
         for (const axis of [0, 1]) {
@@ -626,10 +623,6 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           );
         }
     } else {
-      for (const u of [-5, 5]) {
-        row(u, 7, 1, 1);
-        row(u * 2, 8, 1, 1);
-      }
       strip(-23, 17.8, 46, 3.8, 8);
       for (let i = -22; i < 24; i += 2) shrubs.push(at(site, i, 24));
       strip(-2.05, -2, 5.3, 14.5, 8, "#aaa29a", -0.003);

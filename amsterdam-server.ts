@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { Vehicle, nearby } from "./amsterdam-physics.ts";
+import { body, contact } from "./amsterdam-contact.ts";
 import { street, pose, points, type Kind } from "./amsterdam-street.ts";
 import { at } from "./amsterdam-sites.ts";
 import { randomBytes } from "node:crypto";
@@ -72,32 +73,113 @@ export class Driver extends Vehicle {
   }
 }
 export class CityRoom {
+  // Cars may be placed on the same starting grid or recovery gate. Only
+  // suppress contact for that pair, until their footprints first separate.
+  private pairs = new WeakMap<
+    Driver,
+    WeakMap<Driver, { a: number; b: number; clear: boolean }>
+  >();
+  resolveCars(a: Driver, b: Driver) {
+    if (
+      a.wreck === "water" ||
+      b.wreck === "water" ||
+      Math.abs(a.height - b.height) > 1.45
+    )
+      return;
+    let pairs = this.pairs.get(a);
+    if (!pairs) this.pairs.set(a, (pairs = new WeakMap()));
+    let pair = pairs.get(b);
+    const dx = a.position[0] - b.position[0],
+      dz = a.position[1] - b.position[1];
+    const hit =
+      Math.abs(dx) < 5 && Math.abs(dz) < 5
+        ? contact(body(...a.position, a.angle), body(...b.position, b.angle))
+        : undefined;
+    if (!pair || pair.a !== a.generation || pair.b !== b.generation) {
+      pair = {
+        a: a.generation,
+        b: b.generation,
+        clear: !hit || hit.depth < 0.8,
+      };
+      pairs.set(b, pair);
+    }
+    if (!hit) {
+      pair.clear = true;
+      return;
+    }
+    if (!pair.clear) return;
+    const { nx, nz, depth } = hit;
+    const push = (d: Driver, k: number) => !d.wreck && d.move(nx * k, nz * k);
+    const half = (depth + 0.002) / 2;
+    const movedA = push(a, half),
+      movedB = push(b, -half);
+    if (!movedA && movedB) push(b, -half);
+    if (!movedB && movedA) push(a, half);
+    const [ax, az] = a.velocity(),
+      [bx, bz] = b.velocity();
+    const closing = (bx - ax) * nx + (bz - az) * nz;
+    if (closing <= 0) return;
+    const impulse = closing * (a.wreck || b.wreck ? 1.12 : 0.56);
+    const friction = Math.max(
+      -impulse * 0.27,
+      Math.min(impulse * 0.27, ((bx - ax) * nz - (bz - az) * nx) * 0.5),
+    );
+    const ix = impulse * nx + friction * nz,
+      iz = impulse * nz - friction * nx;
+    const apply = (d: Driver, x: number, z: number, sign: number) => {
+      if (d.wreck) return;
+      d.setVelocity(x + ix * sign, z + iz * sign);
+      d.spin = Math.max(
+        -1.6,
+        Math.min(1.6, d.spin + (dx * iz - dz * ix) * 0.08),
+      );
+      d.impact(impulse, nx * sign, nz * sign);
+    };
+    apply(a, ax, az, 1);
+    apply(b, bx, bz, -1);
+  }
   hits = new Map<string, number>();
   collide(d: Driver, now: number) {
     if (
       d.progress >= 0 ||
       d.wreck ||
       Math.abs(d.height) > 0.6 ||
-      Math.abs(d.speed) < 1.5
+      Math.hypot(d.speed, d.lateral) < 1.5
     )
       return;
-    const [x, z] = d.position,
-      s = Math.sin(d.angle),
-      c = Math.cos(d.angle);
+    const [x, z] = d.position;
     for (const road of nearby(x, z)?.roads ?? [])
       for (const item of street(road)) {
         if (this.hits.has(item.id)) continue;
         const p = pose(item, now / 1000),
           dx = p.x - x,
           dz = p.z - z;
-        if (Math.abs(dx * c - dz * s) > 1.3 || Math.abs(dx * s + dz * c) > 2.24)
-          continue;
+        if (Math.abs(dx) > 4 || Math.abs(dz) > 4) continue;
+        const [width, length, loss] = {
+          cone: [0.27, 0.27, 0.016],
+          crate: [0.42, 0.42, 0.09],
+          barrel: [0.355, 0.355, 0.16],
+          rider: [0.27, 0.87, 0.07],
+        }[item.kind];
+        const hit = contact(
+          body(x, z, d.angle),
+          body(p.x, p.z, p.a, width, length),
+        );
+        if (!hit) continue;
+        const [vx, vz] = d.velocity();
+        const force = Math.max(0, -vx * hit.nx - vz * hit.nz) * loss;
+        d.setVelocity(vx + hit.nx * force, vz + hit.nz * force);
+        d.spin += Math.max(
+          -0.55,
+          Math.min(0.55, (dz * hit.nx - dx * hit.nz) * force * 0.13),
+        );
+        d.impact(force, hit.nx, hit.nz);
         this.hits.set(item.id, now);
         if (this.hits.size > 128)
           this.hits.delete(this.hits.keys().next().value!);
         d.score += points[item.kind];
         d.hit = item.kind;
-        d.speed *= item.kind === "cone" ? 0.98 : 0.89;
+        if (d.wreck) return;
       }
   }
   drivers = new Map<string, Driver>();
@@ -147,6 +229,7 @@ export class CityRoom {
   tick(now: number, dt: number) {
     for (const [id, time] of this.hits)
       if (now - time >= 18000) this.hits.delete(id);
+    const active: Driver[] = [];
     for (const [id, d] of this.drivers) {
       if (d.gone && now - d.gone > 20000) {
         this.action(d, "withdraw", 0, now);
@@ -158,11 +241,20 @@ export class CityRoom {
         d.handbrake = false;
       }
       if (d.gone || (d.progress >= 0 && now < this.start)) continue;
-      if (d.advance(dt))
-        this.results.push(
-          `${this.results.length + 1}. ${d.name} · ${((now - this.start) / 1000).toFixed(2)} s`,
-        );
-      else this.collide(d, now);
+      active.push(d);
+    }
+    const steps = Math.max(1, Math.ceil(dt * 60));
+    for (let i = 0; i < steps; i++) {
+      const time = now - ((steps - i - 1) * dt * 1000) / steps;
+      for (const d of active) {
+        if (d.advance(dt / steps))
+          this.results.push(
+            `${this.results.length + 1}. ${d.name} · ${((now - this.start) / 1000).toFixed(2)} s`,
+          );
+        else this.collide(d, time);
+      }
+      for (let j = 0; j < active.length; j++)
+        for (let k = 0; k < j; k++) this.resolveCars(active[k], active[j]);
     }
     if (![...this.drivers.values()].some((d) => d.progress >= 0))
       this.event = -1;
@@ -205,7 +297,9 @@ setInterval(() => {
           slip: d.lateral,
           drifting: d.drifting,
           paved: d.paved,
+          grass: d.grass,
           damage: d.damage,
+          dents: d.dents,
           wreck: d.wreck,
           elapsed: d.elapsed,
           n: d.progress,

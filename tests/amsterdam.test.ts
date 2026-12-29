@@ -14,6 +14,88 @@ import { clearance, collectWalls, type Wall } from "../amsterdam-effects.ts";
 import { street, pose } from "../amsterdam-street.ts";
 import { skidMarks } from "../amsterdam-tracks.ts";
 import * as T from "three";
+import { body, contact, trunk, wallContact } from "../amsterdam-contact.ts";
+
+test("oriented bumpers, mirrors, wall edges and trunks follow the body", () => {
+  const a = body(0, 0, 0);
+  assert.ok(contact(a, body(0, 4.19, 0)));
+  assert.equal(contact(a, body(0, 4.21, 0)), undefined);
+  assert.ok(contact(a, body(3.19, 0, Math.PI / 2)));
+  assert.equal(contact(a, body(3.21, 0, Math.PI / 2)), undefined);
+  assert.ok(trunk(a, [1.25, 1], 0.21));
+  assert.equal(trunk(a, [1.35, 1], 0.21), undefined);
+  assert.equal(
+    wallContact(a, [
+      [
+        [-5, 2],
+        [5, 2],
+        [5, 6],
+        [-5, 6],
+      ],
+    ])?.nz,
+    -1,
+  );
+});
+
+test("scrapes retain tangential momentum, direct impacts bounce and dent the front", () => {
+  const d = new Driver();
+  d.angle = 0;
+  d.speed = 18;
+  d.lateral = -2;
+  d.rebound({ nx: 1, nz: 0, depth: 0.02 }, 0);
+  assert.ok(d.speed > 16);
+  assert.equal(d.damage, 0);
+  d.rebound({ nx: 0, nz: -1, depth: 0.02 }, 0);
+  assert.ok(d.speed < 0);
+  assert.ok(d.dents[0] > 0);
+  assert.equal(d.dents[1], 0);
+});
+
+test("shared starts separate safely, then a rear impact transfers momentum and damages opposite panels", () => {
+  const room = new CityRoom(),
+    a = new Driver(),
+    b = new Driver();
+  a.speed = 15;
+  room.resolveCars(a, b);
+  assert.equal(b.speed, 0);
+  const place = (gap: number) => {
+    b.position = [
+      a.position[0] + Math.sin(a.angle) * gap,
+      a.position[1] + Math.cos(a.angle) * gap,
+    ];
+  };
+  place(6);
+  room.resolveCars(a, b);
+  place(4.1);
+  b.height = 5;
+  room.resolveCars(a, b);
+  assert.equal(b.speed, 0);
+  b.height = 0;
+  room.resolveCars(a, b);
+  assert.ok(b.speed > 7);
+  assert.ok(Math.abs(a.speed + b.speed - 15) < 0.001);
+  assert.ok(a.dents[0] > 0 && b.dents[1] > 0);
+  assert.equal(
+    contact(body(...a.position, a.angle), body(...b.position, b.angle)),
+    undefined,
+  );
+});
+
+test("grass builds drag and reduces acceleration progressively", () => {
+  assert.equal(surface(...at(0, 1, 10), 0, 0.184063)?.grass, 0.5);
+  const a = new Driver(),
+    b = new Driver();
+  b.position = [2525.6, -40];
+  b.angle = 0;
+  a.power = b.power = 1;
+  b.advance(0.08);
+  a.advance(0.08);
+  assert.ok(b.grass > 0 && b.grass < 1);
+  a.advance(1);
+  b.advance(1);
+  assert.equal(b.grass, 1);
+  assert.ok(b.speed < a.speed * 0.75);
+});
 
 test("drift builds lateral slip only at speed, then restores grip on release", () => {
   const driver = new Driver();
@@ -149,7 +231,7 @@ test("drive off the bank, sink, and respawn at the last earned checkpoint", () =
   d.position = [2525.6, -40];
   d.angle = 0;
   d.power = 1;
-  d.advance(2.5);
+  d.advance(3);
   assert.equal(d.wreck, "water");
   assert.ok(d.position[1] > -29, "momentum carries the car off the bank");
   assert.equal(d.speed, 0);
