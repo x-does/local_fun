@@ -1,4 +1,10 @@
 import { walls } from "./amsterdam-walls.ts";
+import {
+  clearance,
+  collectWalls,
+  damageEffects,
+  type Wall,
+} from "./amsterdam-effects.ts";
 import { panels } from "./amsterdam-panels.ts";
 import { sites, at, parking, houseboat } from "./amsterdam-sites.ts";
 import * as T from "three";
@@ -26,6 +32,9 @@ export type Car = {
   pitch: number;
   v: number;
   n: number;
+  damage: number;
+  wreck: "water" | "fire" | null;
+  elapsed: number;
 };
 export type Tile = {
   r: number[][];
@@ -769,9 +778,12 @@ export function cityView(
   sun.shadow.bias = -0.00015;
   scene.add(sun, sun.target, new T.HemisphereLight("#f4fcff", "#d8d2c2", 2.45));
   const ground = streetSurface("grass");
-  ground.repeat.set(8000, 8000);
+  // Keep the UV range small. Snap by whole texture periods so the pattern
+  // stays anchored in world coordinates even on mobile GPUs.
+  ground.repeat.set(128, 128);
+  ground.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const grass = new T.Mesh(
-    new T.PlaneGeometry(60000, 60000),
+    new T.PlaneGeometry(1280, 1280, 64, 64),
     new T.MeshLambertMaterial({ map: ground }),
   );
   grass.rotation.x = -Math.PI / 2;
@@ -830,10 +842,10 @@ export function cityView(
       side: T.DoubleSide,
     }),
   );
-  const cut = new T.Plane();
-  renderer.localClippingEnabled = true;
-  for (const i of [0, 1, 2, 3, 4, 5, 10, 11, 12, 13])
-    materials[i].clippingPlanes = [cut];
+  const nearbyWalls: Wall[] = [];
+  let wallX = Infinity,
+    wallZ = Infinity,
+    arm = 10;
   const chunks = new Map<string, { group: T.Group; data: Tile }>(),
     pending = new Set<string>(),
     retry = new Map<string, number>();
@@ -869,6 +881,7 @@ export function cityView(
           scene.add(group);
           renderer.shadowMap.needsUpdate = true;
           chunks.set(key, { group, data });
+          wallX = Infinity;
           retry.delete(key);
         })
         .catch(() => retry.set(key, Date.now() + 2500))
@@ -896,6 +909,7 @@ export function cityView(
   }
   const cars = new Map<string, T.Mesh>(),
     look = new T.Vector3();
+  const effects = new Map<string, ReturnType<typeof damageEffects>>();
   const gates = events.map(({ path }) => {
     const ring = new T.Mesh(
       new T.TorusGeometry(3, 0.14, 8, 36),
@@ -925,6 +939,8 @@ export function cityView(
     for (const [id, car] of cars)
       if (!all.some((c) => c.id === id)) {
         scene.remove(car);
+        effects.get(id)?.dispose();
+        effects.delete(id);
         car.geometry.dispose();
         (car.material as T.Material).dispose();
         cars.delete(id);
@@ -935,12 +951,22 @@ export function cityView(
         car = sportsCar(c.id === me.id ? "#b62427" : "#268cdc");
         car.rotation.order = "YXZ";
         cars.set(c.id, car);
+        effects.set(c.id, damageEffects(car, scene));
         scene.add(car);
       }
-      look.set(c.p[0], c.y + 0.02, c.p[1]);
-      const jump = car.position.distanceTo(look) > 30;
+      const sinking = c.wreck === "water";
+      look.set(
+        c.p[0],
+        c.y + 0.02 - (sinking ? Math.min(3, c.elapsed * 1.35) : 0),
+        c.p[1],
+      );
+      const jump = car.position.distanceTo(look) > 5;
       car.position.lerp(look, jump ? 1 : f);
-      car.rotation.x += (-c.pitch - car.rotation.x) * (jump ? 1 : f);
+      car.rotation.x +=
+        (-c.pitch +
+          (sinking ? Math.min(0.62, c.elapsed) : 0) -
+          car.rotation.x) *
+        (jump ? 1 : f);
       car.rotation.y +=
         Math.atan2(
           Math.sin(c.a - car.rotation.y),
@@ -951,12 +977,18 @@ export function cityView(
         car.position.distanceTo(new T.Vector3(me.p[0], me.y, me.p[1])) > 2;
     }
     const car = cars.get(me.id)!,
-      { x, y, z } = car.position,
+      { x, z } = car.position,
+      y = me.wreck === "water" ? me.y : car.position.y,
       a = car.rotation.y;
     const underground = y < -0.05;
     // Keep a ground plane beneath the camera through tunnel approaches.
-    grass.position.y = underground ? y - 1.6 : -0.1;
+    grass.position.set(
+      Math.round(x / 40) * 40,
+      underground ? y - 1.6 : -0.16,
+      Math.round(z / 40) * 40,
+    );
     materials[6].visible = !underground;
+    shadow.visible = me.wreck !== "water";
     shadow.position.set(x, y - 0.025, z);
     shadow.rotation.set(-Math.PI / 2 + car.rotation.x, a, 0, "YXZ");
     if (sun.target.position.distanceTo(car.position) > 12) {
@@ -965,21 +997,41 @@ export function cityView(
       renderer.shadowMap.needsUpdate = true;
     }
     const portrait = camera.aspect < 1;
-    const back = (portrait ? 9.6 : 7) + me.v * 0.045;
-    // Clip walls behind the rear bumper while keeping the road under the camera.
-    cut.normal.set(Math.sin(a), 0, Math.cos(a));
-    cut.constant = 3.4 - cut.normal.dot(car.position);
-    const rise = underground ? 2.7 : portrait ? 3.7 : 3.2;
+    if (Math.hypot(x - wallX, z - wallZ) > 8) {
+      nearbyWalls.length = 0;
+      wallX = x;
+      wallZ = z;
+      for (const { data } of chunks.values())
+        for (const [height, ...rings] of data.b)
+          collectWalls(rings, height, x, z, nearbyWalls);
+    }
+    const limit = clearance(
+      nearbyWalls,
+      x,
+      z,
+      y + 1.5,
+      a,
+      (portrait ? 9.6 : 7) + me.v * 0.045,
+    );
+    arm = Math.min(limit, arm + Math.min(dt, 0.1) * 7);
+    const back = arm,
+      rise = underground
+        ? 2.7
+        : (portrait ? 3.7 : 3.2) + Math.max(0, 5 - back) * 0.45;
+    const tilt = me.wreck ? 0 : car.rotation.x;
     camera.position.set(
       x - back * Math.sin(a),
-      y + rise + back * car.rotation.x,
+      y + rise + back * tilt,
       z - back * Math.cos(a),
     );
+    const aheadDistance = 6 * T.MathUtils.smoothstep(back, 2.5, 7);
     camera.lookAt(
-      x + 6 * Math.sin(a),
-      y + (portrait ? 1.45 : 1.55) - 6 * car.rotation.x,
-      z + 6 * Math.cos(a),
+      x + aheadDistance * Math.sin(a),
+      y + Math.min(back * 0.28, portrait ? 1.45 : 1.55) - aheadDistance * tilt,
+      z + aheadDistance * Math.cos(a),
     );
+    const now = performance.now();
+    for (const c of all) effects.get(c.id)!.update(c, now, camera);
     sky.position.copy(camera.position);
     gates.forEach((gate, i) => {
       gate.visible =

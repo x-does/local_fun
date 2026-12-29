@@ -122,11 +122,11 @@ export function surface(x: number, z: number, y: number, angle: number) {
     pitch = Math.atan(((H - h) * (s * dx + c * dz)) / l2);
   }
   if (Math.abs(height - y) > 1.2) return;
-  for (const offset of [-1, 0, 1]) {
+  // The coupe measures 4.13 m bumper to bumper and 2.20 m across its mirrors.
+  for (const offset of [-1.4, -0.7, 0, 0.7, 1.4]) {
     const a = x + s * offset,
       b = z + c * offset;
-    if (!deck && cell.water.some((r) => overlaps(r, a, b, 0.78))) return;
-    if (Math.abs(height) < 1 && cell.walls.some((r) => overlaps(r, a, b, 0.78)))
+    if (Math.abs(height) < 1 && cell.walls.some((r) => overlaps(r, a, b, 1.17)))
       return;
     for (const {
       p: [px, pz],
@@ -136,13 +136,19 @@ export function surface(x: number, z: number, y: number, angle: number) {
         v = b - pz;
       if (Math.abs(u) > 4 || Math.abs(v) > 4) continue;
       if (
-        Math.abs(u * Math.cos(yaw) - v * Math.sin(yaw)) < 1.6 &&
-        Math.abs(u * Math.sin(yaw) + v * Math.cos(yaw)) < 2.8
+        Math.abs(u * Math.cos(yaw) - v * Math.sin(yaw)) < 1.94 &&
+        Math.abs(u * Math.sin(yaw) + v * Math.cos(yaw)) < 3.06
       )
         return;
     }
   }
-  return { height, pitch, paved: localRoad(x, z) ?? Number.isFinite(best) };
+  const water = !deck && cell.water.some((r) => overlaps(r, x, z, 0));
+  return {
+    height,
+    pitch,
+    water,
+    paved: localRoad(x, z) ?? Number.isFinite(best),
+  };
 }
 
 export class Vehicle {
@@ -156,6 +162,11 @@ export class Vehicle {
   lateral = 0;
   wheel = 0;
   paved = true;
+  damage = 0;
+  wreck: "water" | "fire" | null = null;
+  elapsed = 0;
+  cooldown = 0;
+  private drift: Point = [0, 0];
   reset([x, z]: Point, [a, b]: Point, height: number) {
     this.position = [x, z];
     this.angle = Math.atan2(a - x, b - z);
@@ -168,8 +179,24 @@ export class Vehicle {
       this.wheel =
         0;
     this.paved = true;
+    this.damage = this.elapsed = this.cooldown = 0;
+    this.wreck = null;
   }
   step(dt: number) {
+    if (this.wreck) {
+      // Carry momentum beyond the bank, stopping at the far bank or a wall.
+      if (this.wreck === "water" && this.elapsed < 1.5) {
+        const distance = dt * Math.exp(-2 * this.elapsed);
+        const x = this.position[0] + this.drift[0] * distance,
+          z = this.position[1] + this.drift[1] * distance;
+        if (surface(x, z, this.height, this.angle)?.water)
+          this.position = [x, z];
+        else this.drift = [0, 0];
+      }
+      this.elapsed += dt;
+      return;
+    }
+    this.cooldown = Math.max(0, this.cooldown - dt);
     const grip = this.paved ? 10 : 4,
       v = this.speed;
     this.wheel += clamp(this.steer * 0.62 - this.wheel, dt * 2.7);
@@ -197,11 +224,32 @@ export class Vehicle {
       z = this.position[1] + (this.speed * c - this.lateral * s) * dt;
     const ground = surface(x, z, this.height, angle);
     if (!ground) {
+      const impact = Math.hypot(this.speed, this.lateral);
+      if (impact > 3 && !this.cooldown) {
+        this.damage = Math.min(
+          100,
+          this.damage + Math.min(46, Math.round(impact * 2.35)),
+        );
+        this.cooldown = 0.5;
+        if (this.damage === 100) this.wreck = "fire";
+      }
       this.speed = this.lateral = 0;
       return;
     }
     this.angle = angle;
     this.position = [x, z];
-    Object.assign(this, ground);
+    this.height = ground.height;
+    this.pitch = ground.pitch;
+    this.paved = ground.paved;
+    if (ground.water) {
+      const factor = Math.min(1, 10 / Math.hypot(this.speed, this.lateral));
+      this.drift = [
+        (this.speed * s + this.lateral * c) * factor,
+        (this.speed * c - this.lateral * s) * factor,
+      ];
+      this.wreck = "water";
+      this.damage = 100;
+      this.speed = this.lateral = 0;
+    }
   }
 }

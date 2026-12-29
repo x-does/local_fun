@@ -10,6 +10,74 @@ import { gunzipSync } from "node:zlib";
 import type { Tile } from "../amsterdam-scene.ts";
 import { surface } from "../amsterdam-physics.ts";
 import { walls } from "../amsterdam-walls.ts";
+import { clearance, collectWalls, type Wall } from "../amsterdam-effects.ts";
+
+test("camera retracts before a wall without slicing it or reacting to walls ahead", () => {
+  const walls: Wall[] = [];
+  collectWalls(
+    [
+      [
+        [-3, -4],
+        [3, -4],
+        [3, -6],
+        [-3, -6],
+      ],
+    ],
+    10,
+    0,
+    0,
+    walls,
+  );
+  assert.equal(clearance(walls, 0, 0, 2, 0, 9), 3.4);
+  assert.equal(clearance(walls, 0, 0, 2, Math.PI, 9), 9);
+  assert.equal(clearance(walls, 0, 0, 12, 0, 9), 9);
+});
+
+test("distinct impacts accumulate damage, explode once and restore the car", () => {
+  const d = new Driver();
+  d.power = 1;
+  d.advance(6);
+  const first = d.damage;
+  assert.ok(first > 0 && first < 50);
+  d.advance(2);
+  assert.equal(d.damage, first);
+  for (let i = 0; i < 8 && !d.wreck; i++) {
+    const prev = d.damage;
+    d.power = -1;
+    d.advance(1.7);
+    d.power = 1;
+    d.advance(3);
+    assert.ok(d.damage > prev);
+  }
+  assert.equal(d.wreck, "fire");
+  assert.equal(d.damage, 100);
+  const pos = d.position;
+  d.advance(0.2);
+  assert.deepEqual(d.position, pos);
+  d.advance(3.5);
+  assert.equal(d.wreck, null);
+  assert.equal(d.damage, 0);
+  assert.deepEqual(d.position, routes[0].path[0]);
+});
+
+test("drive off the bank, sink, and respawn at the last earned checkpoint", () => {
+  const d = new Driver();
+  d.progress = 1;
+  d.position = [2525.6, -40];
+  d.angle = 0;
+  d.power = 1;
+  d.advance(2.5);
+  assert.equal(d.wreck, "water");
+  assert.ok(d.position[1] > -29, "momentum carries the car off the bank");
+  assert.equal(d.speed, 0);
+  assert.equal(d.damage, 100);
+  new CityRoom().action(d, "recover", 0, 0);
+  assert.equal(d.wreck, "water");
+  d.advance(3.5);
+  assert.equal(d.progress, 1);
+  assert.deepEqual(d.position, routes[0].path[1]);
+  assert.equal(d.damage, 0);
+});
 import { panels } from "../amsterdam-panels.ts";
 import { parking, at } from "../amsterdam-sites.ts";
 
@@ -34,7 +102,7 @@ test("street landmarks share collision and spawn coordinates", () => {
 });
 
 test("ground, water, walls and elevated roads use mapped geometry", () => {
-  assert.equal(surface(2525.6, -9.2, 0, 0), undefined);
+  assert.equal(surface(2525.6, -9.2, 0, 0)?.water, true);
   assert.equal(surface(2549, -320, 0, 0), undefined);
   assert.equal(surface(2542, -390, 0, 0)?.paved, false);
   assert.equal(surface(883.1, -2413.4, 6, 0)?.height, 6);

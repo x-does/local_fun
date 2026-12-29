@@ -60,13 +60,30 @@ export function streetSurface(
             g.fillRect(x + (((y / h) % 2) * w) / 2, y, w - 1, 1);
           }
     }
+    if (kind === "grass") {
+      for (let i = 0; i < 2400; i++) {
+        g.fillStyle = r() < 0.5 ? "#26362221" : "#c3c39721";
+        g.beginPath();
+        g.ellipse(
+          r() * 512,
+          r() * 512,
+          3 + r() * 8,
+          2 + r() * 5,
+          r() * Math.PI,
+          0,
+          Math.PI * 2,
+        );
+        g.fill();
+      }
+      return;
+    }
     for (let i = 0; i < 85000; i++) {
       g.fillStyle = r() < 0.5 ? "#18212c42" : "#fff4dc32";
       g.fillRect(
         r() * 512,
         r() * 512,
         kind === "water" ? r() * 25 : 1 + r() * 2,
-        kind === "grass" ? 4 : 1,
+        1,
       );
     }
   });

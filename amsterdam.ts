@@ -11,13 +11,14 @@ import QRCode from "qrcode";
 document.title = "Amsterdam · Tideway";
 document.body.className = "city";
 document.body.innerHTML = `<canvas id="driveCity"></canvas>
-<div id="dash"><strong>AMSTERDAM</strong><span id="citySpeed">Loading streets…</span></div>
+<div id="dash"><strong id="condition">AMSTERDAM</strong><span id="citySpeed">Loading streets…</span></div>
 <nav><button id="friends">Room</button><button id="more" aria-label="More options">•••</button></nav>
 <button id="mini" aria-label="Open city map"><canvas width="360" height="360"></canvas><span>N</span></button>
 <div id="status" role="status"></div><button id="enterRace" hidden></button>
 <div id="controls"><div><button data-key="ArrowLeft" aria-label="Left">◀</button><button data-key="ArrowRight" aria-label="Right">▶</button></div><div><button data-key="ArrowDown">Brake</button><button data-key="ArrowUp">Drive</button></div></div>
 <dialog id="panel"><button id="closePanel" aria-label="Close">×</button><section id="options"><h2>Amsterdam</h2>
 <p>Drive with ↑ or W. Hold ↓ or S to brake, then reverse. Steer with ← → or A D. Slow down before bends and follow the gates in order. Press M for the map or R to recover.</p>
+<p>Hard impacts dent the car. Smoke warns of damage before the car explodes at 100%. Drive into open water and it sinks. After either wreck you return to your last gate or starting point.</p>
 <button id="recover">Return to start or last gate</button>
 <button id="leaveRace">Withdraw from race</button> <a href="?classic">Classic modes ↗</a>
 <p>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · adapted under ODbL. Boundary: Kadaster / PDOK. Cropped and rectified facade photos: <a href="https://data.overheid.nl/dataset/jtwywakh0dstkg">City of Amsterdam</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></section>
@@ -362,6 +363,7 @@ function frame(now: number) {
   const waiting = state.event >= 0 && state.time > 0;
   const enter = el("enterRace");
   enter.hidden =
+    !!me.wreck ||
     !ready ||
     racing ||
     near < 0 ||
@@ -372,19 +374,27 @@ function frame(now: number) {
     enter.onclick = () => send("race", near);
   }
   el("leaveRace").hidden = !racing;
-  buttons.forEach((b) => (b.disabled = racing));
+  buttons.forEach((b) => (b.disabled = racing || !!me!.wreck));
+  el("condition").textContent = me.damage
+    ? `Damage ${me.damage}%`
+    : "AMSTERDAM";
+  el("condition").style.color =
+    me.damage >= 70 ? "#ff8b76" : me.damage ? "#ffcb59" : "";
+  if (me.wreck) pressed.clear();
   el("citySpeed").textContent = ready
     ? `${me.v < 0 ? "R " : ""}${Math.round(Math.abs(me.v) * 3.6)} km/h`
     : "Loading streets…";
-  status.textContent = waiting
-    ? `${events[state.event].name} · ${Math.ceil(state.time / 1000)}s`
-    : racing
-      ? `${events[state.event].name} · ${Math.round((100 * me.n) / (events[state.event].path.length - 1))}% · ${(-state.time / 1000).toFixed(1)}s`
-      : state.event >= 0
-        ? `${state.cars.filter((c) => c.n >= 0).length} racing · ${state.results.join(" / ")}`
-        : state.results.length
-          ? "Results · " + state.results.join(" / ")
-          : "";
+  status.textContent = me.wreck
+    ? `${me.wreck === "water" ? "Submerged" : "Car destroyed"} · Recovering in ${Math.ceil(3.5 - me.elapsed)}s`
+    : waiting
+      ? `${events[state.event].name} · ${Math.ceil(state.time / 1000)}s`
+      : racing
+        ? `${events[state.event].name} · ${Math.round((100 * me.n) / (events[state.event].path.length - 1))}% · ${(-state.time / 1000).toFixed(1)}s`
+        : state.event >= 0
+          ? `${state.cars.filter((c) => c.n >= 0).length} racing · ${state.results.join(" / ")}`
+          : state.results.length
+            ? "Results · " + state.results.join(" / ")
+            : "";
   map(mini, me);
   if (panel.open && !el("mapInfo").hidden) map(big, me);
 }

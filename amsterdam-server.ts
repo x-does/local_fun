@@ -45,6 +45,13 @@ export class Driver extends Vehicle {
     const steps = Math.ceil(dt * 60);
     for (let i = 0; i < steps; i++) {
       this.step(dt / steps);
+      if (this.wreck) {
+        if (this.elapsed >= 3.5) {
+          this.recover();
+          return false;
+        }
+        continue;
+      }
       if (this.progress < 0) continue;
       const n = this.progress + 1,
         [x, z] = path[n];
@@ -69,6 +76,7 @@ export class CityRoom {
   entrants = new Set<string>();
   retired: string[] = [];
   action(d: Driver, action: string, i: number, now: number) {
+    if (d.wreck && action !== "withdraw") return;
     if (action === "recover") {
       d.recover();
       return;
@@ -152,6 +160,9 @@ setInterval(() => {
           a: d.angle,
           pitch: d.pitch,
           v: d.speed,
+          damage: d.damage,
+          wreck: d.wreck,
+          elapsed: d.elapsed,
           n: d.progress,
         };
       }),
