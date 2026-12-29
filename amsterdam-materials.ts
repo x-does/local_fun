@@ -26,7 +26,7 @@ export function streetSurface(
     g.fillStyle = {
       road: "#71767a",
       walk: "#797675",
-      pavers: "#87837f",
+      pavers: "#605d58",
       grass: "#687855",
       water: "#396779",
     }[kind];
@@ -41,13 +41,13 @@ export function streetSurface(
           for (let x = -2; x < 33; x++) {
             const phase = (x - y + 36) % 4;
             if (phase !== 0 && phase !== 3) continue;
-            const k = 149 + Math.floor(r() * 23);
+            const k = 149 + Math.floor(r() * 39);
             g.fillStyle = `rgb(${k + 6},${k + 2},${k - 3})`;
             g.fillRect(
               x * h,
               y * h,
-              (phase === 0 ? w : h) - 1,
-              (phase === 0 ? h : w) - 1,
+              (phase === 0 ? w : h) - 1.65,
+              (phase === 0 ? h : w) - 1.65,
             );
           }
       } else
@@ -137,12 +137,36 @@ export function frontage(style: number) {
   });
 }
 
+export function roofTiles() {
+  return paint(256, (g, r) => {
+    g.fillStyle = "#484a4d";
+    g.fillRect(0, 0, 256, 256);
+    for (let j = 0; j < 8; j++)
+      for (let i = 0; i < 16; i++) {
+        const k = 108 + Math.floor(r() * 40);
+        g.fillStyle = `rgb(${k + 4},${k + 4},${k})`;
+        g.fillRect(i * 16, j * 32, 15, 30);
+        g.fillStyle = "#ffffff38";
+        g.fillRect(i * 16 + 2, j * 32, 4, 29);
+      }
+  });
+}
+export function bark() {
+  return paint(256, (g, r) => {
+    g.fillStyle = "#49463a";
+    g.fillRect(0, 0, 256, 256);
+    for (let j = 0; j < 4400; j++) {
+      g.fillStyle = r() < 0.5 ? "#151b1959" : "#b7b28e42";
+      g.fillRect(r() * 256, r() * 256, r() * 5, 3 + r() * 25);
+    }
+  });
+}
 export function crown() {
   return paint(512, (g, r) => {
     g.lineCap = "round";
     for (let i = 0; i < 34; i++) {
       const a = i * 2.4,
-        radius = 65 + Math.sqrt(r()) * 132;
+        radius = 34 + Math.sqrt(r()) * 161;
       const x = 256 + Math.cos(a) * radius,
         y = 252 + Math.sin(a) * radius * 0.85;
       g.strokeStyle = "#51493b";
@@ -151,17 +175,17 @@ export function crown() {
       g.moveTo(256, 470);
       g.quadraticCurveTo(256, 320, x, y);
       g.stroke();
-      for (let j = 0; j < 850; j++) {
+      for (let j = 0; j < 1050; j++) {
         const angle = r() * 6.28,
-          d = Math.sqrt(r()) * 60,
+          d = Math.sqrt(r()) * 70,
           dy = Math.sin(angle) * d;
-        g.fillStyle = `hsl(${77 + Math.floor(r() * 38)} 32% ${Math.floor(19 + r() * 21 - dy * 0.2 + (300 - y) * 0.04)}%)`;
+        g.fillStyle = `hsl(${80 + Math.floor(r() * 48)} 30% ${Math.floor(15 + r() * 26 - dy * 0.24 + (300 - y) * 0.05)}%)`;
         g.beginPath();
         g.ellipse(
           x + Math.cos(angle) * d,
           y + dy,
-          2 + r() * 6,
-          2 + r() * 4,
+          1 + r() * 4,
+          1 + r() * 3,
           angle,
           0,
           6.29,
@@ -189,7 +213,7 @@ export function skyDome() {
       side: T.BackSide,
       fog: false,
       depthWrite: false,
-      color: new T.Color(1.65, 1.9, 2.1),
+      color: new T.Color(2.5, 2.85, 3.1),
     }),
   );
 }

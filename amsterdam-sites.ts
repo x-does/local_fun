@@ -43,7 +43,8 @@ export const planted = sites.map((_, site) => {
   if (site === 1) row(5.1, 14, 9, 7);
   if (site === 2) {
     row(-7, 22, 5, 8);
-    for (let j = 0; j < 4; j++) row(16 + j * 5, 12 + j * 3, 13, 6.1);
+    for (let j = 0; j < 3; j++) row(18 + j * 5, 32 + j * 3, 10, 5.2);
+    row(8, 44, 7, 5.1);
   }
   if (site === 3) {
     for (let j = 0; j < 5; j++) row(-9 - j * 4, 2 + j * 3, 16, 5.6);
@@ -52,7 +53,7 @@ export const planted = sites.map((_, site) => {
   }
   if (site === 4)
     for (const u of [-5, 5]) {
-      row(u, 7, 1, 1);
+      row(u * 1.14, 7.8, 1, 1);
       row(u * 2, 8, 1, 1);
     }
   return trees;
