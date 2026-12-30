@@ -304,8 +304,9 @@ function connect() {
         riderNearby,
       );
     if (travelling && me && loading >= 0) {
-      const [x, z] = events[loading].path[0];
-      if (Math.hypot(me.p[0] - x, me.p[1] - z) < 3 || me.n >= 0) {
+      // Another player can occupy the gate. The server may place us anywhere
+      // inside its entry radius, including on an adjoining street.
+      if (atGate(me, events[loading]) || me.n >= 0) {
         travelling = false;
         loading = -1;
       }
@@ -652,6 +653,12 @@ function map(canvas: HTMLCanvasElement, driver: Car) {
     g.restore();
   }
 }
+function atGate(car: Car, event: Event) {
+  return (
+    Math.hypot(event.path[0][0] - car.p[0], event.path[0][1] - car.p[1]) <=
+      45 && Math.abs(car.y - event.heights[0]) <= 3
+  );
+}
 let prev = 0,
   lastHUD = 0;
 function frame(now: number) {
@@ -689,11 +696,7 @@ function frame(now: number) {
   if (now - lastHUD < 120) return;
   lastHUD = now;
   const racing = me.n >= 0,
-    near = events.findIndex(
-      (e) =>
-        Math.hypot(e.path[0][0] - x, e.path[0][1] - z) < 45 &&
-        Math.abs(me!.y - e.heights[0]) <= 3,
-    );
+    near = events.findIndex((e) => atGate(me!, e));
   const waiting = state.event >= 0 && state.time > 0;
   const enter = el("enterRace");
   enter.hidden =

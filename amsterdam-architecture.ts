@@ -26,6 +26,7 @@ export function pitchedRoof(
   height: number,
   [rise, a, b, c, d]: Roof,
   emit: Surface,
+  shape = 0,
 ) {
   const eave = ([x, z]: Point): Vertex => [x, height, z];
   const ridge = (p: Point, q: Point): Vertex => [
@@ -50,8 +51,28 @@ export function pitchedRoof(
       q = ring[first + 1],
       r = ring[first + 2],
       s = ring[(first + 3) % 4];
-    const u = ridge(p, q),
-      v = ridge(r, s);
+    const mix = (a: Vertex, b: Vertex, t: number): Vertex => [
+      a[0] + (b[0] - a[0]) * t,
+      a[1] + (b[1] - a[1]) * t,
+      a[2] + (b[2] - a[2]) * t,
+    ];
+    const u = shape === 7 ? mix(eave(p), eave(q), 0.36) : ridge(p, q),
+      v = shape === 7 ? mix(eave(s), eave(r), 0.36) : ridge(r, s);
+    u[1] = v[1] = height + rise;
+    if (shape === 6) {
+      // Inset the ridge on both ends, keeping the hips on the surveyed plot.
+      const f = Math.min(
+        0.38,
+        rise / Math.max(0.1, Math.hypot(u[0] - v[0], u[2] - v[2])),
+      );
+      const left = mix(u, v, f),
+        right = mix(v, u, f);
+      emit([eave(p), eave(s), right, left], false);
+      emit([eave(r), eave(q), left, right], false);
+      emit([eave(p), eave(q), left], false);
+      emit([eave(r), eave(s), right], false);
+      return;
+    }
     emit([eave(p), eave(s), v, u], false);
     emit([eave(r), eave(q), u, v], false);
     emit([eave(p), eave(q), u], true);
@@ -122,6 +143,62 @@ export function pitchedRoof(
   }
 }
 
+// Two URL-safe Base64 digits per footprint, in tools/city-architecture.py order.
+const digits =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+export function buildingFinish(data: string | undefined, index: number) {
+  const code = data
+    ? digits.indexOf(data[index * 2]) |
+      (digits.indexOf(data[index * 2 + 1]) << 6)
+    : 0;
+  if (code < 0) throw Error("Missing building finish");
+  const use = [
+    "unknown",
+    "house",
+    "apartments",
+    "shop",
+    "industrial",
+    "shed",
+    "office",
+    "civic",
+  ][code & 7];
+  return {
+    use,
+    levels: (code >> 3) & 15,
+    roof: (code >> 7) & 7,
+    era: code >> 10,
+  };
+}
+
+// Match photographic panels to their actual bay count and vertical rhythm.
+// A three-storey suburban elevation stretched over five floors reads as a
+// miniature building even if its outline and height are accurate.
+export function photoFront(
+  era: number,
+  levels: number,
+  width: number,
+  seed: number,
+) {
+  if (width < 4.7 || width > 8.6) return undefined;
+  if (era === 1 && levels === 4 && width <= 7.2) return [0, 3, 4, 5][seed % 4];
+  if (era === 3 && levels === 3 && width >= 5.3) return 8 + (seed % 6);
+  if (era === 2 && levels === 5 && width <= 6.5) return 1 + (seed % 2);
+  return undefined;
+}
+
+export function wallStyle(
+  finish: ReturnType<typeof buildingFinish>,
+  height: number,
+  seed: number,
+) {
+  const { use, era } = finish;
+  if (use === "office" || use === "civic") return 2;
+  if (era === 1) return seed % 5 === 0 ? 1 : 0;
+  if (era === 2) return seed % 4 === 0 ? 2 : 1;
+  if (era === 3) return seed % 3 === 0 ? 1 : 2;
+  return height > 19 ? 1 + (seed % 2) : seed % 3;
+}
+
 // Use whole window bays. A door replaces one entire ground-floor opening,
 // including its trim. Never span a corner, or add doors to short return walls.
 export function facadePlan(
@@ -129,9 +206,18 @@ export function facadePlan(
   h: number,
   style: number,
   seed: number,
+  mappedLevels = 0,
 ) {
   const bays = Math.max(1, Math.round(span / [2.32, 2.7, 3.05][style]));
-  const floors = Math.max(1, Math.round(h / (style === 2 ? 3.5 : 3.1)));
+  const floors =
+    mappedLevels ||
+    Math.max(
+      1,
+      Math.min(
+        Math.floor((h + 0.1) / 2.55),
+        Math.round((h + 0.1) / (style === 2 ? 3.3 : 3.05)),
+      ),
+    );
   const width = span / bays,
     level = (h + 0.1) / floors;
   const doors: number[] = [];
@@ -153,4 +239,42 @@ export function facadePlan(
   const sections =
     span >= 26 ? Math.max(2, doors.length || Math.round(bays / 6)) : 1;
   return { bays, floors, width, level, doors, sections };
+}
+
+// A POI describes the building, not the shop door. Prefer an exposed, street-
+// facing wall parallel to the nearest carriageway, never a shared party wall.
+export function shopWall(
+  ring: Point[],
+  roads: number[][],
+  shared: Map<string, number>,
+) {
+  let best = Infinity,
+    wall = -1;
+  for (const [i, [x, z]] of ring.entries()) {
+    const [u, v] = ring[(i + 1) % ring.length];
+    const len = Math.hypot(u - x, v - z);
+    if (len < 3.6 || shared.has(`${u},${v},${x},${z}`)) continue;
+    const a = (x + u) / 2,
+      b = (z + v) / 2;
+    for (const [p, q, r, s, , , bridge, tunnel, y, h] of roads) {
+      if (bridge || tunnel || Math.min(y, h) > 2) continue;
+      const dx = r - p,
+        dz = s - q,
+        l = dx * dx + dz * dz;
+      if (!l) continue;
+      const t = Math.max(0, Math.min(1, ((a - p) * dx + (b - q) * dz) / l));
+      const ex = p + t * dx - a,
+        ez = q + t * dz - b;
+      if (ex * (v - z) - ez * (u - x) >= 0) continue;
+      const d = ex * ex + ez * ez;
+      if (d > 65 * 65) continue;
+      const score =
+        d + 225 * (1 - ((u - x) * dx + (v - z) * dz) ** 2 / (len * len * l));
+      if (score < best) {
+        best = score;
+        wall = i;
+      }
+    }
+  }
+  return wall;
 }

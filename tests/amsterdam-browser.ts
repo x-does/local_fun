@@ -171,6 +171,14 @@ try {
   await host.tap("#fastTravel");
   await host.tap("#routes button:last-child");
   await host.waitForSelector('#enterRace:has-text("Weesp")');
+  // The host occupies the centre of the gate. The guest should finish travel
+  // from the offset arrival slot without waiting out the 15 s timeout.
+  await guest.tap("#mini");
+  await guest.tap("#fastTravel");
+  await guest.tap("#routes button:last-child");
+  await guest.waitForSelector('#enterRace:has-text("Weesp")', {
+    timeout: 14000,
+  });
   await host.tap("#enterRace");
   await host.waitForSelector('#status:has-text("Weesp")');
   await guest.keyboard.down("ArrowUp");

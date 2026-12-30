@@ -4,9 +4,11 @@ import * as T from "three";
 function paint(
   size: number,
   draw: (g: CanvasRenderingContext2D, r: () => number) => void,
+  height = size,
 ) {
   const c = document.createElement("canvas");
-  c.width = c.height = size;
+  c.width = size;
+  c.height = height;
   let seed = 1021;
   draw(
     c.getContext("2d")!,
@@ -203,99 +205,168 @@ export function frontage(style: number) {
 
 // Reuse a single atlas for entrances, service buildings and narrow brick piers.
 export function entrances() {
-  return paint(512, (g, r) => {
-    g.fillStyle = "white";
-    g.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 4; i++) {
-      g.save();
-      g.translate(i * 128 + 4, 8);
-      const rect = (
-        x: number,
-        y: number,
-        w: number,
-        h: number,
-        c: string | CanvasGradient,
-      ) => {
-        g.fillStyle = c;
-        g.fillRect(x, y, w, h);
-      };
-      const paint = ["#204239", "#612f27", "#243440", "#3f474a"][i];
-      const trim = i === 3 ? "#424949" : "#ddd6c3";
-      rect(0, 0, 120, 240, "#48403b");
-      rect(3, 3, 114, 234, trim);
-      rect(8, 9, 104, 224, "#151d24");
-      rect(11, 12, 98, 220, paint);
-      const glass = g.createLinearGradient(0, 14, 0, 168);
-      glass.addColorStop(0, "#39495a");
-      glass.addColorStop(0.4, "#83949f");
-      glass.addColorStop(1, "#21313a");
-      rect(10, 9, 100, 34, glass);
-      rect(7, 43, 106, 7, trim);
-      for (const x of [34, 59, 84]) rect(x, 8, 2, 36, trim);
-      const count = i === 3 ? 2 : 1;
-      const width = 98 / count;
-      for (let j = 0; j < count; j++) {
-        const x = 11 + j * width;
-        for (const y of [59, 166]) {
-          rect(x + 6, y, width - 12, y === 59 ? 90 : 54, "#ffffff3b");
-          rect(x + 6, y, width - 13, y === 59 ? 88 : 52, "#182326");
-          rect(
-            x + 9,
-            y + 3,
-            width - 18,
-            y === 59 ? 82 : 46,
-            y === 59 ? glass : paint,
-          );
-        }
-        if (i !== 3) {
-          for (let k = 0; k < 8; k++)
-            rect(x + 10 + k * 10, 95 + r() * 16, 10, 32, "#1c2a354a");
-          rect(58, 59, 4, 89, paint);
-          rect(18, 98, 84, 5, paint);
-          rect(43, 153, 34, 7, "#c7af79");
-          rect(45, 155, 30, 3, "#212323");
-        }
-        rect(x + (j ? 4 : width - 9), 137, 5, 17, "#c9b788");
-      }
-      rect(2, 3, 116, 7, "#1e131343");
-      rect(0, 232, 120, 8, "#928d82");
-      g.restore();
-    }
-    // Brick, metal cladding, a roll-up shutter and vertical timber boards.
-    for (let i = 0; i < 4; i++) {
-      g.save();
-      g.translate(i * 128, 256);
-      g.fillStyle = ["#a28575", "#999c9d", "#505459", "#55493c"][i];
-      g.fillRect(0, 0, 128, 256);
-      if (i === 0) {
-        for (let y = 0; y < 40; y++)
-          for (let x = -1; x < 6; x++) {
-            g.fillStyle = `hsl(${12 + r() * 16} 27% ${32 + r() * 12}%)`;
-            g.fillRect(((x + (y % 2) / 2) * 128) / 6, y * 6.4, 20.5, 5.75);
+  return paint(
+    512,
+    (g, r) => {
+      g.fillStyle = "white";
+      g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 4; i++) {
+        g.save();
+        g.translate(i * 128 + 4, 8);
+        const rect = (
+          x: number,
+          y: number,
+          w: number,
+          h: number,
+          c: string | CanvasGradient,
+        ) => {
+          g.fillStyle = c;
+          g.fillRect(x, y, w, h);
+        };
+        const paint = ["#204239", "#612f27", "#243440", "#3f474a"][i];
+        const trim = i === 3 ? "#424949" : "#ddd6c3";
+        rect(0, 0, 120, 240, "#48403b");
+        rect(3, 3, 114, 234, trim);
+        rect(8, 9, 104, 224, "#151d24");
+        rect(11, 12, 98, 220, paint);
+        const glass = g.createLinearGradient(0, 14, 0, 168);
+        glass.addColorStop(0, "#39495a");
+        glass.addColorStop(0.4, "#83949f");
+        glass.addColorStop(1, "#21313a");
+        rect(10, 9, 100, 34, glass);
+        rect(7, 43, 106, 7, trim);
+        for (const x of [34, 59, 84]) rect(x, 8, 2, 36, trim);
+        const count = i === 3 ? 2 : 1;
+        const width = 98 / count;
+        for (let j = 0; j < count; j++) {
+          const x = 11 + j * width;
+          for (const y of [59, 166]) {
+            rect(x + 6, y, width - 12, y === 59 ? 90 : 54, "#ffffff3b");
+            rect(x + 6, y, width - 13, y === 59 ? 88 : 52, "#182326");
+            rect(
+              x + 9,
+              y + 3,
+              width - 18,
+              y === 59 ? 82 : 46,
+              y === 59 ? glass : paint,
+            );
           }
-      } else if (i === 2) {
-        for (let y = 8; y < 248; y += 8) {
-          g.fillStyle = "#889094";
-          g.fillRect(6, y, 116, 7);
-          g.fillStyle = "#bbc3c2";
-          g.fillRect(6, y, 116, 1);
+          if (i !== 3) {
+            for (let k = 0; k < 8; k++)
+              rect(x + 10 + k * 10, 95 + r() * 16, 10, 32, "#1c2a354a");
+            rect(58, 59, 4, 89, paint);
+            rect(18, 98, 84, 5, paint);
+            rect(43, 153, 34, 7, "#c7af79");
+            rect(45, 155, 30, 3, "#212323");
+          }
+          rect(x + (j ? 4 : width - 9), 137, 5, 17, "#c9b788");
         }
-        for (let x = 14; x < 110; x += 26) {
-          g.fillStyle = "#39454a";
-          g.fillRect(x, 73, 21, 14);
-          g.fillStyle = "#82939a";
-          g.fillRect(x + 1, 74, 19, 6);
+        rect(2, 3, 116, 7, "#1e131343");
+        rect(0, 232, 120, 8, "#928d82");
+        g.restore();
+      }
+      // Brick, metal cladding, a roll-up shutter and vertical timber boards.
+      for (let i = 0; i < 4; i++) {
+        g.save();
+        g.translate(i * 128, 256);
+        g.fillStyle = ["#a28575", "#999c9d", "#505459", "#55493c"][i];
+        g.fillRect(0, 0, 128, 256);
+        if (i === 0) {
+          for (let y = 0; y < 40; y++)
+            for (let x = -1; x < 6; x++) {
+              g.fillStyle = `hsl(${12 + r() * 16} 27% ${32 + r() * 12}%)`;
+              g.fillRect(((x + (y % 2) / 2) * 128) / 6, y * 6.4, 20.5, 5.75);
+            }
+        } else if (i === 2) {
+          for (let y = 8; y < 248; y += 8) {
+            g.fillStyle = "#889094";
+            g.fillRect(6, y, 116, 7);
+            g.fillStyle = "#bbc3c2";
+            g.fillRect(6, y, 116, 1);
+          }
+          for (let x = 14; x < 110; x += 26) {
+            g.fillStyle = "#39454a";
+            g.fillRect(x, 73, 21, 14);
+            g.fillStyle = "#82939a";
+            g.fillRect(x + 1, 74, 19, 6);
+          }
+        } else
+          for (let x = 0; x < 128; x += 8) {
+            g.fillStyle = i === 1 ? "#adb1b0" : `hsl(26 18% ${35 + r() * 12}%)`;
+            g.fillRect(x, 0, 7, 256);
+            g.fillStyle = "#ffffff33";
+            g.fillRect(x, 0, 2, 256);
+          }
+        g.restore();
+      }
+      // Four display windows and recessed entrances in the same texture as
+      // residential doors. No extra material or network request per district.
+      for (let i = 0; i < 4; i++) {
+        g.save();
+        g.translate((i % 2) * 256, 512 + Math.floor(i / 2) * 256);
+        const wood = ["#214c47", "#712f27", "#243846", "#645039"][i];
+        const box = (
+          x: number,
+          y: number,
+          w: number,
+          h: number,
+          c: string | CanvasGradient,
+        ) => {
+          g.fillStyle = c;
+          g.fillRect(x, y, w, h);
+        };
+        box(0, 0, 256, 256, wood);
+        const glass = g.createLinearGradient(0, 47, 0, 222);
+        glass.addColorStop(0, "#1c2931");
+        glass.addColorStop(0.28, "#79939d");
+        glass.addColorStop(0.55, "#35404a");
+        glass.addColorStop(1, "#141e23");
+        box(9, 46, 238, 180, glass);
+        for (let j = 0; j < 12; j++) {
+          const y = 95 + r() * 32;
+          box(9 + j * 20, y, 19, 220 - y, "#162a34a6");
         }
-      } else
-        for (let x = 0; x < 128; x += 8) {
-          g.fillStyle = i === 1 ? "#adb1b0" : `hsl(26 18% ${35 + r() * 12}%)`;
-          g.fillRect(x, 0, 7, 256);
-          g.fillStyle = "#ffffff33";
-          g.fillRect(x, 0, 2, 256);
+        for (let j = 0; j < 3; j++) {
+          const x = 38 + j * 52;
+          box(x, 50, 2, 34, "#222622");
+          box(x - 9, 83, 20, 7, "#e5bf7d");
+          box(x - 5, 90, 12, 4, "#ffe9b6");
         }
-      g.restore();
-    }
-  });
+        for (let j = 0; j < 2; j++) {
+          const y = 174 + j * 36;
+          for (let x = 14; x < 162; x += 10) {
+            const h = 9 + r() * 20;
+            box(
+              x,
+              y - h,
+              8,
+              h,
+              ["#af7e54", "#878c76", "#c9b191", "#815143"][Math.floor(r() * 4)],
+            );
+          }
+          box(10, y, 159, 5, "#aa8e69");
+        }
+        box(168, 42, 10, 199, wood);
+        box(85, 42, 6, 181, wood);
+        box(5, 77, 245, 6, wood);
+        box(178, 215, 69, 34, wood);
+        box(184, 221, 56, 22, "#1c2424");
+        box(181, 142, 3, 28, "#dcc598");
+        box(0, 0, 256, 6, "#211d19");
+        box(5, 8, 246, 2, "#efe0b3");
+        box(5, 36, 246, 2, "#efe0b3");
+        box(0, 41, 256, 8, "#0a111592");
+        box(0, 245, 256, 11, "#746b61");
+        if (i % 2 === 0) {
+          for (let x = 0; x < 256; x += 16)
+            box(x, 42, 16, 19, x % 32 ? "#eee0be" : wood);
+          box(0, 61, 256, 9, "#06131e50");
+        }
+        g.restore();
+      }
+    },
+    1024,
+  );
 }
 
 export function roofTiles() {

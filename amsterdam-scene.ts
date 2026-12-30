@@ -1,6 +1,10 @@
 import { bendJoins, streetFinish } from "./amsterdam-pavement.ts";
 import {
   facadePlan,
+  buildingFinish,
+  wallStyle,
+  photoFront,
+  shopWall,
   partyWalls,
   pitchedRoof,
 } from "./amsterdam-architecture.ts";
@@ -12,7 +16,13 @@ import {
 } from "./amsterdam-cars.ts";
 import type { Arrow } from "./amsterdam-navigation.ts";
 import { motion } from "./amsterdam-motion.ts";
-import { body, contact, streetBody, wallContact } from "./amsterdam-contact.ts";
+import {
+  body,
+  contact,
+  safeLead,
+  streetBody,
+  wallContact,
+} from "./amsterdam-contact.ts";
 import { walls } from "./amsterdam-walls.ts";
 import {
   clearance,
@@ -103,6 +113,7 @@ export type Tile = {
   // Underside height, followed by solid ground-floor polygons around a drive.
   passages?: Record<number, [number, Point[][][]]>;
   quays?: [number, number, number, number, number][];
+  architecture?: string;
   roofs?: Record<number, [number, Point, Point, Point, Point]>;
   ground?: string;
   land?: Point[][][];
@@ -436,6 +447,12 @@ function district(tile: Tile, materials: T.Material[], key: string) {
         ? tile.roofs?.[index]
         : undefined;
     const seed = bayStyle(x, z);
+    const finish = buildingFinish(tile.architecture, index);
+    const shop =
+      finish.use === "shop" && !photo && !terrace && !boat
+        ? shopWall(ring, tile.r, adjoining)
+        : -1;
+    const style = wallStyle(finish, h, seed);
     if (boat) {
       // Keep the hull on the surveyed waterline. Inset the cabin and gunwale
       // together so a boat beside a quay never grows over the bank.
@@ -558,11 +575,11 @@ function district(tile: Tile, materials: T.Material[], key: string) {
                 ],
                 "#c4bcb2",
                 124 / 512,
-                252 / 512,
+                252 / 1024,
                 undefined,
                 undefined,
                 2 / 512,
-                2 / 512,
+                514 / 1024,
               );
           });
         if (!upper) polygon(base, bottom, "#615e5b");
@@ -588,14 +605,11 @@ function district(tile: Tile, materials: T.Material[], key: string) {
         });
     }
     const tint = [
-      "#d6a48b",
-      "#f5ede3",
-      "#bcc1ca",
-      "#f4dbca",
-      "#ffffff",
-      "#b3a5a1",
-      "#e0bfa5",
-    ][seed % 7];
+      ["#f5e4d7", "#e8d2ba", "#d2cbc4", "#ffe9d6"],
+      ["#f4d4bd", "#c7b1a9", "#ede6d7", "#ebbeae"],
+      ["#f8eadd", "#ece3cc", "#f5dac5", "#d8cfc0"],
+      ["#e1e4eb", "#fff6e8", "#e3d3c7", "#cac5c2"],
+    ][finish.era][(seed >>> 3) % 4];
     for (const wall of passage ? [] : [ring, ...holes])
       wall.forEach(([a, b], i) => {
         const [c, d] = wall[(i + 1) % wall.length];
@@ -618,25 +632,22 @@ function district(tile: Tile, materials: T.Material[], key: string) {
             );
           return;
         }
-        const style = h > 19 ? (seed % 2) + 1 : seed % 3;
-        const plan = facadePlan(span, h, style, seed);
+        const plan = facadePlan(span, h, style, seed, finish.levels);
         const { floors, bays, sections } = plan;
         const address = [a, b, c, d].join(","),
           extra = panels[address],
           panelId = walls[address] ?? extra;
-        const frontageId =
+        const retail =
+          wall === ring && shop === i && panelId === undefined && h >= 3;
+        const residential =
           panelId === undefined &&
-          !boat &&
           !photo &&
           !terrace &&
-          span > 4.1 &&
-          span < 10.5 &&
-          h > 9.8 &&
-          h < 19 &&
-          h / span > 0.95 &&
-          h / span < 3.2
-            ? ((seed >>> 4) % 6) + (h < 11 || Math.hypot(x, z) > 3200 ? 8 : 0)
-            : undefined;
+          !retail &&
+          ["house", "apartments", "unknown"].includes(finish.use);
+        const frontageId = residential
+          ? photoFront(finish.era, floors, span, seed)
+          : undefined;
         if (extra !== undefined && terrace && span > 4) {
           // One ridge per house, even where the frontage includes a small porch.
           const nx = (d - b) / span,
@@ -748,12 +759,19 @@ function district(tile: Tile, materials: T.Material[], key: string) {
         }
         // Avoid squeezing a full window into a pier or putting residential
         // windows across a low storage shed or a long loading hall.
-        const hall = span > 40 && h >= 3.6 && h < 10 && !roof;
+        const hall =
+          (finish.use === "industrial" && span >= 4 && h >= 3.6) ||
+          (finish.use === "unknown" &&
+            span > 40 &&
+            h >= 3.6 &&
+            h < 10 &&
+            !roof);
         if (
           !boat &&
           !photo &&
           panelId === undefined &&
-          (span < 1.6 || h < 3.6 || hall)
+          !retail &&
+          (span < 1.6 || h < 3.6 || hall || finish.use === "shed")
         ) {
           const count = Math.max(1, Math.round(span / (hall ? 6 : 3.5)));
           const pt = (j: number, y: number) => [
@@ -771,11 +789,11 @@ function district(tile: Tile, materials: T.Material[], key: string) {
                 [pt(j, lo), pt(j + 1, lo), pt(j + 1, hi), pt(j, hi)],
                 tint,
                 (Math.min(1, span / count / 1.6) * 124) / 512,
-                252 / 512,
+                252 / 1024,
                 undefined,
                 undefined,
                 (k * 128 + 2) / 512,
-                2 / 512,
+                514 / 1024,
               );
             strip(base, h, panel);
             if (shutter) strip(-0.1, base, 2);
@@ -783,18 +801,55 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           return;
         }
         // Divide long rows into individual addresses without stretching one photograph.
+        const count = Math.max(2, Math.round(span / 6.1));
         const row =
-          !boat &&
-          !photo &&
-          !terrace &&
-          panelId === undefined &&
+          residential &&
           span >= 10.5 &&
           span < 50 &&
-          h > 10.6 &&
-          h < 19 &&
-          (seed % 4 !== 0 || span > 24);
-        if (row) {
-          const count = Math.max(2, Math.round(span / (h < 11 ? 6.6 : 6)));
+          photoFront(finish.era, floors, span / count, seed) !== undefined;
+        if (retail) {
+          const base = floors === 1 ? Math.min(h, 4.2) : plan.level;
+          const pt = (t: number, y: number) => [
+            a + (c - a) * t,
+            y,
+            b + (d - b) * t,
+          ];
+          if (h > base)
+            face(
+              [1, 10, 11][style],
+              [pt(0, base), pt(1, base), pt(1, h), pt(0, h)],
+              tint,
+              bays / 4,
+              Math.max(1, floors - 1) / 4,
+            );
+          const n = Math.max(1, Math.round(span / 5.2));
+          for (let j = 0; j < n; j++) {
+            const pane = (seed + j) % 4;
+            face(
+              19,
+              [
+                pt(j / n, -0.1),
+                pt((j + 1) / n, -0.1),
+                pt((j + 1) / n, base),
+                pt(j / n, base),
+              ],
+              "white",
+              250 / 512,
+              250 / 1024,
+              undefined,
+              undefined,
+              ((pane % 2) * 256 + 3) / 512,
+              (Math.floor(pane / 2) * 256 + 3) / 1024,
+            );
+            const [px, , pz] = pt((j + 0.82) / n, 0);
+            entrancesAt.push(
+              px,
+              pz,
+              Math.atan2(c - a, d - b),
+              (span / n) * 0.18,
+            );
+          }
+        } else if (row) {
           const pt = (j: number, y: number) => [
             a + ((c - a) * j) / count,
             y,
@@ -808,8 +863,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
               1,
               1,
               undefined,
-              ((seed + j * (seed % 2 ? 5 : 1)) % 6) +
-                (h < 11 || Math.hypot(x, z) > 3200 ? 8 : 0),
+              photoFront(finish.era, floors, span / count, seed + j * 5),
             );
         } else if (
           sections > 1 &&
@@ -897,6 +951,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           if (
             !photo &&
             !row &&
+            !retail &&
             panelId === undefined &&
             frontageId === undefined &&
             span >= 4.2
@@ -959,11 +1014,11 @@ function district(tile: Tile, materials: T.Material[], key: string) {
                 ],
                 "white",
                 118 / 512,
-                238 / 512,
+                238 / 1024,
                 undefined,
                 undefined,
                 (pane * 128 + 5) / 512,
-                265 / 512,
+                777 / 1024,
               );
               detail = trim.get(cell);
               // Connect the lintel to the wall with a shaded underside.
@@ -998,34 +1053,45 @@ function district(tile: Tile, materials: T.Material[], key: string) {
         ? x > 9000
           ? "#ece9e6"
           : "#ffb49a"
-        : ["#9ca8b3", "#f3a185", "#d59075", "#b7b2aa", "#dfa585"][seed % 5];
+        : ([undefined, "#ffa17b", "#7f8995", "#aeb0b6", "#c9c8bf", "#e9e5d8"][
+            finish.roof
+          ] ??
+          ["#9ca8b3", "#f3a185", "#d59075", "#b7b2aa", "#dfa585"][seed % 5]);
       const [, a, , , d] = roof;
       const length = Math.hypot(a[0] - d[0], a[1] - d[1]);
-      pitchedRoof(ring, h, roof, (pts, gable) => {
-        face(
-          gable ? 0 : 15,
-          pts,
-          gable ? "#916955" : color,
-          1,
-          1,
-          pts.length === 3 ? [0, 1, 2] : undefined,
-        );
-        if (!gable) {
-          const uv = batches[15].uv;
-          let j = uv.length - 2 * pts.length;
-          for (const [u, y, v] of pts) {
-            uv[j++] =
-              ((u - a[0]) * (d[0] - a[0]) + (v - a[1]) * (d[1] - a[1])) /
-              (3 * length);
-            uv[j++] = (y - h) / 2;
+      pitchedRoof(
+        ring,
+        h,
+        roof,
+        (pts, gable) => {
+          face(
+            gable ? 0 : 15,
+            pts,
+            gable ? "#916955" : color,
+            1,
+            1,
+            pts.length === 3 ? [0, 1, 2] : undefined,
+          );
+          if (!gable) {
+            const uv = batches[15].uv;
+            let j = uv.length - 2 * pts.length;
+            for (const [u, y, v] of pts) {
+              uv[j++] =
+                ((u - a[0]) * (d[0] - a[0]) + (v - a[1]) * (d[1] - a[1])) /
+                (3 * length);
+              uv[j++] = (y - h) / 2;
+            }
           }
-        }
-      });
+        },
+        finish.roof,
+      );
     } else
       polygon(
         [ring, ...holes],
         h,
-        ["#55585a", "#676562", "#46494b", "#736f69", "#5b605e"][seed % 5],
+        [undefined, "#935943", "#464c51", "#66676a", "#92918b", "#bdbbb2"][
+          finish.roof
+        ] ?? ["#55585a", "#676562", "#46494b", "#736f69", "#5b605e"][seed % 5],
       );
   }
   const customized = tile.r.map(([x, z, u, v]) =>
@@ -2253,6 +2319,8 @@ export function cityView(
     fronts.map = texture;
   });
   const nearbyWalls: Wall[] = [];
+  const solidEdges: ReturnType<typeof body>[] = [],
+    streetObstacles: ReturnType<typeof body>[] = [];
   // Road segments repeat across district boundaries. Each baked lamp has one
   // owner. Pool only visible-range poles so distant tiles add no draw calls.
   const lamps = (() => {
@@ -2350,10 +2418,20 @@ export function cityView(
   scene.add(gardens);
   function dressWalls() {
     gardens.count = 0;
+    solidEdges.length = streetObstacles.length = 0;
     const blockers: ReturnType<typeof body>[] = [];
     const polygons: Point[][][] = [];
     const close = (x: number, z: number, r = 28) =>
       Math.abs(x - wallX) < r && Math.abs(z - wallZ) < r;
+    for (const {
+      p: [x, z],
+      a,
+    } of parking)
+      if (close(x, z)) {
+        const bay = streetBody(x, z, a);
+        blockers.push(bay);
+        streetObstacles.push(bay);
+      }
     function segment(
       x: number,
       z: number,
@@ -2385,7 +2463,11 @@ export function cityView(
           );
       }
       for (const [x, z, a] of data.bays ?? [])
-        if (close(x, z)) blockers.push(streetBody(x, z, a));
+        if (close(x, z)) {
+          const bay = streetBody(x, z, a);
+          blockers.push(bay);
+          streetObstacles.push(bay);
+        }
       for (const points of [data.t, data.canopy ?? [], data.lamps ?? []])
         for (const [x, z] of points)
           if (close(x, z)) blockers.push(body(x, z, 0, 0.33, 0.33));
@@ -2393,12 +2475,31 @@ export function cityView(
         if (!bridge && !tunnel && Math.min(y, h) < 1.5)
           segment(x, z, u, v, w / 2, w * 0.52);
       for (const [x, z, u, v, k] of data.paths ?? [])
-        if (k === 1) segment(x, z, u, v, 1.42, 0.32);
-      for (const [x, z, u, v] of data.quays ?? []) segment(x, z, u, v, 0.28, 0);
+        segment(x, z, u, v, [0.85, 1.42, 2.4][k], 0.32);
+      for (const [x, z, u, v] of data.walks ?? [])
+        segment(x, z, u, v, 0.85, 0.32);
+      for (const [x, z, u, v, rail] of data.quays ?? []) {
+        segment(x, z, u, v, 0.28, 0);
+        const half = Math.hypot(u - x, v - z) / 2;
+        if (rail && close((x + u) / 2, (z + v) / 2, 28 + half))
+          streetObstacles.push(
+            body((x + u) / 2, (z + v) / 2, Math.atan2(u - x, v - z), 0, half),
+          );
+      }
       for (const rings of data.w) if (rings[0]?.length) polygons.push(rings);
     }
-    for (const [a, b, dx, dz] of nearbyWalls)
+    for (const [a, b, dx, dz] of nearbyWalls) {
       segment(a, b, a + dx, b + dz, 0.04, 0);
+      solidEdges.push(
+        body(
+          a + dx / 2,
+          b + dz / 2,
+          Math.atan2(dx, dz),
+          0,
+          Math.hypot(dx, dz) / 2,
+        ),
+      );
+    }
     for (const [a, b, dx, dz, h] of nearbyWalls) {
       const length = Math.hypot(dx, dz);
       if (
@@ -2750,7 +2851,7 @@ export function cityView(
     return ring;
   });
   let last = 0;
-  const shadow = new T.Mesh(
+  const shadow = new T.InstancedMesh(
     new T.PlaneGeometry(3.2, 5.9),
     new T.MeshBasicMaterial({
       map: shade.material.map,
@@ -2758,6 +2859,7 @@ export function cityView(
       opacity: 0.79,
       depthWrite: false,
     }),
+    8,
   );
   scene.add(shadow);
   const streetLife = traffic(scene);
@@ -2899,6 +3001,7 @@ export function cityView(
     camera.updateProjectionMatrix();
     const focal = focalPixels(canvas.height, camera.fov);
     const f = 1 - Math.exp(-dt * 21);
+    shadow.count = 0;
     for (const [id, car] of cars)
       if (!all.some((c) => c.id === id)) {
         scene.remove(car);
@@ -2927,28 +3030,35 @@ export function cityView(
         scene.add(car);
       }
       const sinking = c.wreck === "water";
-      // Do not predict a bumper through a facade between network updates.
-      const speed = Math.hypot(c.v, c.slip);
+      const vx = c.v * Math.sin(c.a) + (c.slip || 0) * Math.cos(c.a),
+        vz = c.v * Math.cos(c.a) - (c.slip || 0) * Math.sin(c.a);
       let lead = age;
-      if (c === me && speed > 0.1 && age > 0) {
-        const heading = c.a + Math.atan2(c.slip, c.v);
+      if (
+        age > 0 &&
+        Math.hypot(c.p[0] - wallX, c.p[1] - wallZ) < 18 &&
+        Math.abs(c.y + (c.lift || 0)) < 1.45
+      ) {
+        const box = body(c.p[0], c.p[1], c.a);
+        lead = safeLead(box, vx, vz, age, solidEdges);
+        lead = safeLead(box, vx, vz, lead, streetObstacles);
+      } else if (age > 0 && c === me && Math.hypot(vx, vz) > 0.1) {
         const room = clearance(
           nearbyWalls,
           c.p[0],
           c.p[1],
-          c.y + 0.7,
-          heading + Math.PI,
-          4,
+          c.y + (c.lift || 0) + 0.7,
+          Math.atan2(-vx, -vz),
+          age * Math.hypot(vx, vz) + 2.4,
         );
-        lead = Math.min(age, Math.max(0, room - 1.8) / speed);
+        lead = Math.min(age, Math.max(0, room - 1.8) / Math.hypot(vx, vz));
       }
       look.set(
-        c.p[0] + lead * (c.v * Math.sin(c.a) + (c.slip || 0) * Math.cos(c.a)),
+        c.p[0] + lead * vx,
         c.y +
           (c.lift || 0) -
           0.025 -
           (sinking ? Math.min(3, c.elapsed * 1.35) : 0),
-        c.p[1] + lead * (c.v * Math.cos(c.a) - (c.slip || 0) * Math.sin(c.a)),
+        c.p[1] + lead * vz,
       );
       const jump = car.position.distanceTo(look) > 5;
       motions.get(c.id)!(c, dt, jump);
@@ -2964,9 +3074,24 @@ export function cityView(
           Math.sin(c.a - car.rotation.y),
           Math.cos(c.a - car.rotation.y),
         ) * (jump ? 1 : f);
-      car.visible =
-        c === me ||
-        car.position.distanceTo(new T.Vector3(me.p[0], me.y, me.p[1])) > 2;
+      const distance = Math.hypot(
+        car.position.x - me.p[0],
+        car.position.y - me.y,
+        car.position.z - me.p[1],
+      );
+      car.visible = c === me || distance > 2;
+      if (
+        car.visible &&
+        !sinking &&
+        distance < 85 &&
+        shadow.count < shadow.instanceMatrix.count
+      ) {
+        instance.position.set(car.position.x, c.y - 0.005, car.position.z);
+        instance.rotation.set(-Math.PI / 2 - c.pitch, car.rotation.y, 0, "YXZ");
+        instance.scale.set(1, 1, 1);
+        instance.updateMatrix();
+        shadow.setMatrixAt(shadow.count++, instance.matrix);
+      }
       tracks.sample(
         c.id,
         car,
@@ -2993,9 +3118,8 @@ export function cityView(
       Math.round(z / 40) * 40,
     );
     materials[6].visible = !underground;
-    shadow.visible = me.wreck !== "water";
-    shadow.position.set(x, me.y - 0.005, z);
-    shadow.rotation.set(-Math.PI / 2 - me.pitch, car.rotation.y, 0, "YXZ");
+    shadow.instanceMatrix.needsUpdate = true;
+    shadow.computeBoundingSphere();
     if (sun.target.position.distanceTo(car.position) > 12) {
       sun.target.position.copy(car.position);
       sun.position.set(x + 58, y + 60, z - 41);

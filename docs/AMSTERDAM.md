@@ -34,6 +34,8 @@ The Amstel, Noord and Weesp starts use another 25 rectified wall sections. Run `
 
 ## Buildings
 
+`city-architecture.py` uses pyosmium, Shapely and Pillow to match the original OSM footprints, business points and 2025 ground tiles. `architecture` stores two URL-safe Base64 digits per building, low digit first: use (3 bits), plausible floor count (4), roof finish or shape (3) and construction era (2). Zero means unknown in each field. Roof colours come from a few interior pixels and can include shade or tree cover. Hip and saltbox tags take precedence over colour. Shop placement estimates a street-facing, unshared wall; it does not locate the actual door. Repeated photographs are examples selected by period, width and storey count. Only the surveyed sections depict specific addresses.
+
 The renderer fits estimated pitched roofs to actual outlines. Tapered four-sided plots use the midpoints of their end walls. For more complex footprints, the renderer splits each triangle at the ridge and closes the exposed gables. The survey rectangle supplies orientation, not a second building footprint. The tile test checks projected area, ridge height and nonzero triangle area at GPU precision. The photographed Noord and Weesp terraces use a single ridge parallel to the main frontage, even where an entrance projects toward the street.
 
 Exactly reversed edges within a district share a wall up to the lower eave. Edges between districts stay intact so unloading a neighbour cannot expose a hole. Window bays and storeys are integral; doors align with bays, and nearby planters and bicycles leave doorway space. Door positions, cladding, storage sheds and loading shutters are visual estimates. The wall photos at the surveyed starts take precedence over generated openings.
@@ -79,6 +81,8 @@ python tools/city-clearance.py --fix
 python tools/city-clearance.py
 python tools/city-surfaces.py "$scratch/ams16.pbf" --fix
 python tools/city-surfaces.py "$scratch/ams16.pbf"
+python tools/city-architecture.py "$scratch/ams16.pbf" --fix
+python tools/city-architecture.py "$scratch/ams16.pbf"
 python tools/city-blocks.py map
 ```
 

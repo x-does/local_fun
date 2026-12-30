@@ -25,15 +25,53 @@ import {
   body,
   contact,
   streetBody,
+  safeLead,
   trunk,
   wallContact,
 } from "../amsterdam-contact.ts";
 import { Motorist } from "../amsterdam-motorists.ts";
 import {
   facadePlan,
+  buildingFinish,
+  photoFront,
+  shopWall,
+  wallStyle,
   partyWalls,
   pitchedRoof,
 } from "../amsterdam-architecture.ts";
+
+test("nearby drivers predict only up to bumper or corner contact, including reverse", () => {
+  const car = body(0, 0, 0),
+    bay = streetBody(1.9, 5, 0);
+  assert.ok(
+    Math.abs(safeLead(car, 0, 30, 0.07, [bay]) - (5 - 2.1 - 1.932) / 30) < 1e-8,
+  );
+  assert.equal(safeLead(car, 0, 30, 0.07, [streetBody(2.1, 5, 0)]), 0.07);
+  const rail = body(0, -3, Math.PI / 2, 0, 5);
+  assert.ok(Math.abs(safeLead(car, 0, -20, 0.07, [rail]) - 0.045) < 1e-8);
+  assert.equal(safeLead(body(0, -1, 0), 0, 20, 0.07, [rail]), 0.07);
+  assert.equal(safeLead(body(0, -1, 0), 0, -20, 0.07, [rail]), 0);
+});
+
+test("mapped floors, photos and street-facing shops respect building boundaries", () => {
+  const finish = buildingFinish("AAjm", 1);
+  assert.deepEqual(finish, { use: "shop", levels: 4, roof: 3, era: 2 });
+  assert.equal(wallStyle(finish, 13, 1), 1);
+  assert.equal(facadePlan(6, 14, 0, 1, 4).floors, 4);
+  assert.equal(photoFront(3, 3, 6, 0), 8);
+  assert.equal(photoFront(3, 6, 6, 0), undefined);
+  const ring: Tile["b"][number][1] = [
+    [0, 0],
+    [0, 6],
+    [8, 6],
+    [8, 0],
+  ];
+  const road = [-2, -4, 10, -4, 6, 0, 0, 0, 0, 0];
+  assert.equal(shopWall(ring, [road], new Map()), 3);
+  assert.equal(shopWall(ring, [road], new Map([["0,0,8,0", 5]])), -1);
+  road[6] = 1;
+  assert.equal(shopWall(ring, [road], new Map()), -1);
+});
 
 test("shared walls keep only the masonry above the adjacent building", () => {
   const pair: Tile["b"] = [
@@ -90,24 +128,31 @@ function checkRoof(
   ring: Tile["b"][number][1],
   h: number,
   roof: NonNullable<Tile["roofs"]>[number],
+  shape = 0,
 ) {
   let area = 0,
     peak = h;
-  pitchedRoof(ring, h, roof, (points, gable) => {
-    const a = points[0];
-    for (const [, y] of points) peak = Math.max(peak, y);
-    for (let i = 2; i < points.length; i++) {
-      const b = points[i - 1],
-        c = points[i];
-      const [x, y, z] = b.map((v, k) => Math.fround(v) - Math.fround(a[k]));
-      const [u, v, w] = c.map((v, k) => Math.fround(v) - Math.fround(a[k]));
-      assert.ok(Math.hypot(x * v - y * u, x * w - z * u, y * w - z * v) > 0);
-      if (!gable)
-        area += Math.abs(
-          (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]),
-        );
-    }
-  });
+  pitchedRoof(
+    ring,
+    h,
+    roof,
+    (points, gable) => {
+      const a = points[0];
+      for (const [, y] of points) peak = Math.max(peak, y);
+      for (let i = 2; i < points.length; i++) {
+        const b = points[i - 1],
+          c = points[i];
+        const [x, y, z] = b.map((v, k) => Math.fround(v) - Math.fround(a[k]));
+        const [u, v, w] = c.map((v, k) => Math.fround(v) - Math.fround(a[k]));
+        assert.ok(Math.hypot(x * v - y * u, x * w - z * u, y * w - z * v) > 0);
+        if (!gable)
+          area += Math.abs(
+            (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]),
+          );
+      }
+    },
+    shape,
+  );
   const expected = ring.reduce((sum, [x, z], i) => {
     const [u, v] = ring[(i + 1) % ring.length];
     return sum + x * v - z * u;
@@ -241,6 +286,24 @@ test("eight free-roam arrivals fit on dry pavement at every race gate", () => {
       room.action(d, "travel", i, 0);
       const g = surface(...d.position, d.height, d.angle);
       assert.ok(g?.paved && !g.water);
+      if (n < 2) {
+        for (let step = 1; step <= 9; step++) {
+          const x = d.position[0] + step * Math.sin(d.angle),
+            z = d.position[1] + step * Math.cos(d.angle);
+          const ahead = surface(x, z, d.height, d.angle);
+          assert.ok(
+            ahead?.paved && !ahead.water,
+            `${route.name} driver ${n}: blocked after ${step} m`,
+          );
+          for (const other of room.drivers.values())
+            assert.ok(
+              !contact(
+                body(x, z, d.angle),
+                body(...other.position, other.angle),
+              ),
+            );
+        }
+      }
       assert.ok(
         Math.hypot(
           d.position[0] - route.path[0][0],
@@ -934,11 +997,17 @@ test("district scenery has matching imagery, valid roofs and mapped vegetation b
       createHash("sha256").update(image).digest("hex").slice(0, 12),
       tile.ground,
     );
+    assert.equal(tile.architecture?.length ?? 0, tile.b.length * 2);
     for (const [index, [rise, ...corners]] of Object.entries(tile.roofs!)) {
       assert.ok(tile.b[Number(index)][0] > 0 && rise > 0 && rise <= 5);
       assert.equal(corners.length, 4);
       const [h, ring] = tile.b[Number(index)];
-      checkRoof(ring, h, tile.roofs![Number(index)]);
+      checkRoof(
+        ring,
+        h,
+        tile.roofs![Number(index)],
+        buildingFinish(tile.architecture, Number(index)).roof,
+      );
       roofs++;
     }
     if (tile.canopy!.length) covered++;

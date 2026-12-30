@@ -357,6 +357,7 @@ export class CityRoom {
         slots.push([a + (u - a) * f, b + (v - b) * f, angle]);
       }
     }
+    let fallback: [number, number, number, number] | undefined;
     for (const [u, v, angle] of slots) {
       if (Math.hypot(u - x, v - z) > 44) continue;
       const car = body(u, v, angle);
@@ -380,10 +381,34 @@ export class CityRoom {
         }),
       );
       if (blocked) continue;
+      // A clear patch at the far end of a street can face a wall. Prefer a
+      // usable run-up, retaining a dry slot for a crowded gate as a fallback.
+      fallback ??= [u, v, angle, g.height];
+      let clear = true;
+      for (let step = 1; step <= 9; step++) {
+        const px = u + step * Math.sin(angle),
+          pz = v + step * Math.cos(angle);
+        const road = surface(px, pz, g.height, angle);
+        if (
+          !road?.paved ||
+          road.water ||
+          occupied.some((other) => contact(body(px, pz, angle), other))
+        ) {
+          clear = false;
+          break;
+        }
+      }
+      if (!clear) continue;
       d.position = [u, v];
       d.angle = angle;
       d.height = g.height;
       return;
+    }
+    if (fallback) {
+      const [u, v, angle, height] = fallback;
+      d.position = [u, v];
+      d.angle = angle;
+      d.height = height;
     }
   }
   action(d: Driver, action: string, i: number, now: number) {

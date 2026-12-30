@@ -10,6 +10,52 @@ export function body(x: number, z: number, a: number, w = 1.1, l = 2.1) {
 }
 type Body = ReturnType<typeof body>;
 
+// First contact during a short network extrapolation. Project the entire car
+// onto both sets of axes so even a reversing corner stops at a thin railing.
+export function safeLead(
+  car: Body,
+  vx: number,
+  vz: number,
+  seconds: number,
+  obstacles: Body[],
+) {
+  const reach = 2.4 + Math.hypot(vx, vz) * seconds;
+  next: for (const b of obstacles) {
+    const dx = b.x - car.x,
+      dz = b.z - car.z;
+    if (Math.max(Math.abs(dx), Math.abs(dz)) > reach + b.w + b.l) continue;
+    let enter = -Infinity,
+      exit = seconds;
+    for (let i = 0; i < 4; i++) {
+      const frame = i < 2 ? car : b;
+      const x = i % 2 ? frame.s : frame.c,
+        z = i % 2 ? frame.c : -frame.s;
+      const d = dx * x + dz * z,
+        speed = vx * x + vz * z;
+      const radius =
+        car.w * Math.abs(car.c * x - car.s * z) +
+        car.l * Math.abs(car.s * x + car.c * z) +
+        b.w * Math.abs(b.c * x - b.s * z) +
+        b.l * Math.abs(b.s * x + b.c * z);
+      if (Math.abs(speed) < 1e-8) {
+        if (Math.abs(d) >= radius) continue next;
+        continue;
+      }
+      const a = (d - radius) / speed,
+        end = (d + radius) / speed;
+      enter = Math.max(enter, Math.min(a, end));
+      exit = Math.min(exit, Math.max(a, end));
+      if (exit <= enter || exit <= 0) continue next;
+    }
+    if (enter >= 0) seconds = enter;
+    else {
+      const hit = contact(car, b);
+      if (hit && vx * hit.nx + vz * hit.nz < 0) return 0;
+    }
+  }
+  return seconds;
+}
+
 // Separating axes of two oriented rectangles. A wall is a zero-width box.
 export function contact(a: Body, b: Body): Contact | undefined {
   const dx = a.x - b.x,
