@@ -331,6 +331,61 @@ export class CityRoom {
   results: string[] = [];
   entrants = new Set<string>();
   retired: string[] = [];
+  // Keep the race grid neutral. Free-roam arrivals can use either side of
+  // the gate, staying within the 45 m race entry radius.
+  arrival(d: Driver, i: number) {
+    d.place(i);
+    const occupied = [...this.drivers.values(), ...this.fleet.cars]
+      .filter((c) => c !== d && Math.abs(c.height - d.height) < 1.5)
+      .map((c) => c.footprint(...c.position, c.angle));
+    const [x, z] = d.position;
+    const slots: [number, number, number][] = [];
+    for (let n = 0; n <= 18; n++) {
+      const gap = Math.ceil(n / 2) * (n % 2 ? -4.8 : 4.8);
+      slots.push([
+        x + Math.sin(d.angle) * gap,
+        z + Math.cos(d.angle) * gap,
+        d.angle,
+      ]);
+    }
+    for (const [a, b, u, v] of nearby(x, z)?.roads ?? []) {
+      const angle = Math.atan2(u - a, v - b),
+        length = Math.hypot(u - a, v - b);
+      for (let t = 2.5; t < Math.min(length, 45); t += 2.4) {
+        const fromStart = Math.hypot(a - x, b - z) < Math.hypot(u - x, v - z);
+        const f = fromStart ? t / length : 1 - t / length;
+        slots.push([a + (u - a) * f, b + (v - b) * f, angle]);
+      }
+    }
+    for (const [u, v, angle] of slots) {
+      if (Math.hypot(u - x, v - z) > 44) continue;
+      const car = body(u, v, angle);
+      if (occupied.some((other) => contact(car, other))) continue;
+      const g = surface(u, v, d.height, angle);
+      if (!g?.paved || g.water || Math.abs(g.height - d.height) > 0.25)
+        continue;
+      const blocked = nearby(u, v)?.roads.some((r) =>
+        street(r).some((item) => {
+          const half = item.span / 2;
+          return contact(
+            car,
+            body(
+              item.x + half * Math.sin(item.a),
+              item.z + half * Math.cos(item.a),
+              item.a,
+              half ? 0.27 : 0.42,
+              half + (half ? 0.87 : 0.42),
+            ),
+          );
+        }),
+      );
+      if (blocked) continue;
+      d.position = [u, v];
+      d.angle = angle;
+      d.height = g.height;
+      return;
+    }
+  }
   action(d: Driver, action: string, i: number, now: number) {
     if (d.wreck && action !== "withdraw") return;
     if (action === "jump") {
@@ -349,7 +404,7 @@ export class CityRoom {
     if (d.progress >= 0 || !Number.isInteger(i) || i < 0 || i >= routes.length)
       return;
     if (action === "travel") {
-      d.place(i);
+      this.arrival(d, i);
       return;
     }
     if (action !== "race") return;
@@ -515,6 +570,7 @@ export function citySocket(ws: WebSocket) {
         if (!d && room.drivers.size >= 8) return ws.close(4001, "Room full");
         if (!d) {
           d = new Driver();
+          room.arrival(d, 0);
           d.name = String(m.name || "Driver").slice(0, 16);
           room.drivers.set(d.id, d);
         }

@@ -232,6 +232,33 @@ test("scrapes retain tangential momentum, direct impacts bounce and dent the fro
   assert.equal(d.dents[1], 0);
 });
 
+test("eight free-roam arrivals fit on dry pavement at every race gate", () => {
+  for (const [i, route] of routes.entries()) {
+    const room = new CityRoom();
+    for (let n = 0; n < 8; n++) {
+      const d = new Driver();
+      room.action(d, "travel", i, 0);
+      const g = surface(...d.position, d.height, d.angle);
+      assert.ok(g?.paved && !g.water);
+      assert.ok(
+        Math.hypot(
+          d.position[0] - route.path[0][0],
+          d.position[1] - route.path[0][1],
+        ) < 45,
+      );
+      for (const other of room.drivers.values())
+        assert.ok(
+          !contact(
+            body(...d.position, d.angle),
+            body(...other.position, other.angle),
+          ),
+          `${route.name} ${n}`,
+        );
+      room.drivers.set(d.id, d);
+    }
+  }
+});
+
 test("shared starts separate safely, then a rear impact transfers momentum and damages opposite panels", () => {
   const room = new CityRoom(),
     a = new Driver(),

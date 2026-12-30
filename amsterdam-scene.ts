@@ -2066,6 +2066,15 @@ export function cityView(
     capacity,
   );
   scene.add(curbShadows);
+  // Surveyed bays often extend beyond the generated sidewalk. Give the
+  // entire parked footprint a paved base, including perpendicular bays.
+  const bayGeometry = new T.PlaneGeometry(2.12, 4.14);
+  bayGeometry.setAttribute(
+    "color",
+    new T.Uint8BufferAttribute(new Uint8Array(12).fill(174), 3, true),
+  );
+  const bayPaving = new T.InstancedMesh(bayGeometry, materials[8], capacity);
+  scene.add(bayPaving);
   const canopyShadows = new T.InstancedMesh(
     new T.PlaneGeometry(1, 1),
     materials[16],
@@ -2214,11 +2223,15 @@ export function cityView(
       instance.scale.set(1, 1, 1);
       instance.rotation.set(-Math.PI / 2, a, 0, "YXZ");
       instance.updateMatrix();
-      curbShadows.setMatrixAt(curbShadows.count++, instance.matrix);
+      curbShadows.setMatrixAt(curbShadows.count, instance.matrix);
+      // Below street markings and tyres, above the generated sidewalk.
+      instance.matrix.setPosition(u, -0.039, v);
+      bayPaving.setMatrixAt(curbShadows.count++, instance.matrix);
     }
     for (const mesh of curbCars)
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    for (const mesh of [...curbCars, curbShadows]) {
+    bayPaving.count = curbShadows.count;
+    for (const mesh of [...curbCars, curbShadows, bayPaving]) {
       mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
