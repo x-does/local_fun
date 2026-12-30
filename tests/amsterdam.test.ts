@@ -4,6 +4,7 @@ import { CityRoom, Driver, routes, citySocket } from "../amsterdam-server.ts";
 import { WebSocket, WebSocketServer } from "ws";
 import { once } from "node:events";
 import { ahead, ownsStreet } from "../amsterdam-scene.ts";
+import { bendJoins, streetFinish } from "../amsterdam-pavement.ts";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
@@ -396,7 +397,55 @@ test("crossing streets have one local deck and one collision entry, preserving l
   assert.ok(ownsStreet("0_-1", 170.1, -5.2, 197.6, 850, 0));
 });
 
-test("blocked street slots preserve the remaining rider and prop IDs across tile seams", () => {
+test("pavement edges meet at a bend in either stored direction without folding at short junctions", () => {
+  const first = [0, 0, 0, 20, 1];
+  for (const reverse of [false, true]) {
+    const [a, b] = bendJoins([
+      first,
+      reverse ? [20, 20, 0, 20, 1] : [0, 20, 20, 20, 1],
+    ]);
+    for (const side of [-1, 1]) {
+      const w = side * 1.42;
+      assert.equal(20 + a[1]! * w, 20 - w);
+      assert.equal(b[reverse ? 1 : 0]! * w, w);
+    }
+  }
+  assert.equal(bendJoins([first, [0, 20, 1, 20, 1]])[0][1], undefined);
+  assert.equal(
+    bendJoins([first, [0, 20, 20, 20, 1], [0, 20, -20, 20, 1]])[0][1],
+    undefined,
+  );
+  assert.equal(bendJoins([first, [0, 20, 20, 20, 0]])[0][1], undefined);
+  assert.equal(
+    bendJoins([first, [0, 20, 20, 20, 1]], (i) => i === 0)[0][1],
+    undefined,
+  );
+});
+
+test("Sloterplas widens on the broad side and Amstel shoulders stop at the junction", () => {
+  const transitions: unknown[][] = [],
+    corners: number[][] = [];
+  bendJoins(
+    [
+      [-6074.1, 2142.2, -6450.7, 2266.2, 3.2, 1, 0, 0, 0, 0, 1],
+      [-6450.7, 2266.2, -6501.8, 2282.6, 6.4, 1, 0, 0, 0, 0, 1],
+      [343.9, 1560.4, 346, 1564.7, 6.4, 1, 0, 0, 2.13, 2.02, 1],
+      [346, 1564.7, 349, 1570.1, 6.4, 1, 0, 0, 2.02, 1.28, 1],
+      [346, 1564.7, 352.2, 1558.7, 3.2, 1, 0, 0, 2.02, 3.06, 1],
+    ],
+    undefined,
+    (...args) => transitions.push(args),
+    (...args) => corners.push(args),
+  );
+  assert.deepEqual(transitions, [[1, 0, 0, false]]);
+  assert.deepEqual(corners, [
+    [2, 1, 3.6],
+    [3, 0, 3.6],
+    [4, 0, 3.6],
+  ]);
+});
+
+test("street finishes and blocked rider and prop slots agree across tile seams", () => {
   const road = [0, 0, 0, 96, 6, 0, 0, 0, 0, 0, 0];
   const all = street(road);
   assert.equal(all.length, 4);
@@ -406,17 +455,38 @@ test("blocked street slots preserve the remaining rider and prop IDs across tile
   );
   const seen = new Map<string, string>();
   const owners = new Set<string>();
+  const finishes = new Map<string, string>();
+  let lanes = 0,
+    walks = 0,
+    cuts = 0;
   let blocked = 0,
     seams = 0;
   for (const key of Object.keys(tiles)) {
     const tile: Tile = JSON.parse(
       gunzipSync(readFileSync(`public/amsterdam/${key}.gz`)).toString(),
     );
-    for (const r of tile.r) {
+    assert.equal(tile.styles?.length, tile.r.length);
+    walks += tile.walks?.length ?? 0;
+    for (const [id, pieces] of Object.entries(tile.pathCuts ?? {})) {
+      assert.ok(Number(id) < tile.paths!.length + (tile.walks?.length ?? 0));
+      for (const rings of pieces)
+        assert.ok(rings.length && rings.every((r) => r.length >= 3));
+      cuts++;
+    }
+    for (const [index, r] of tile.r.entries()) {
       const base = r.slice(0, 11),
         id = base.join(","),
         slots = r.slice(11).join(",");
       if (ownsStreet(key, r[0], r[1], r[2], r[3], r[6])) owners.add(id);
+      const style: string = tile.styles![index],
+        finish = streetFinish(style);
+      if (finish.motorway) assert.ok(!finish.leftWalk && !finish.rightWalk);
+      if (finish.leftLane || finish.rightLane) {
+        assert.ok(r[4] >= 4.5);
+        lanes++;
+      }
+      if (finishes.has(id)) assert.equal(finishes.get(id), style);
+      finishes.set(id, style);
       if (seen.has(id)) {
         assert.equal(slots, seen.get(id));
         if (slots) seams++;
@@ -430,6 +500,7 @@ test("blocked street slots preserve the remaining rider and prop IDs across tile
     }
   }
   assert.equal(owners.size, seen.size);
+  assert.ok(lanes > 1500 && walks > 5000 && cuts > 2000);
   assert.ok(blocked > 2500 && seams > 0);
 });
 

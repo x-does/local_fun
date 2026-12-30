@@ -77,6 +77,8 @@ python tools/city-crossings.py --fix
 python tools/city-crossings.py
 python tools/city-clearance.py --fix
 python tools/city-clearance.py
+python tools/city-surfaces.py "$scratch/ams16.pbf" --fix
+python tools/city-surfaces.py "$scratch/ams16.pbf"
 python tools/city-blocks.py map
 ```
 
@@ -90,6 +92,10 @@ The last two steps need NumPy and Shapely 2.1 or later. They read the enriched d
 `city-clearance.py` requires NumPy, Shapely 2.1+ and Node with TypeScript support for the handcrafted starts. It indexes all districts together, tests trunks, oriented parked bodies and lamp placements against mapped footprints, water, railings, cycleways and roads, and estimates overhead clearance from the lower deck endpoint. `--fix` removes blocked trees and bays and tries up to four metres either way along the pavement for blocked lamps. Each `lamps` entry is a simulated `[x,z]` in its owning district. Without `--fix`, the command audits the snapshot and exits nonzero for remaining conflicts. Use `--root` to audit a separate copy. These checks exclude moving objects, foliage outlines and handcrafted scenery as test subjects.
 
 The clearance bake also runs `street()` on each distinct level road and tests the full sweep of each cyclist and the footprints of stationary props. After the first eleven road fields, optional integers suppress blocked placements: `2 * section` for riders and `2 * section + 1` for props. Every copy of the same road receives the same exclusions. Audit output counts rejected **candidates** and fails if a district's exclusions differ. Vehicle motion, falls and post-impact animation are outside this check.
+
+`city-surfaces.py` matches the original projected OSM endpoints in either direction and fails on a missing road. It uses pyosmium and Shapely 2.1+. The second invocation checks the bake without writing. Each character of `styles` corresponds to one road in `r`: in the URL-safe Base64 alphabet, bits 0–5 indicate stone paving, left and right sidewalks, left and right painted cycle lanes, and motorway/trunk. Left and right follow the stored direction. Where sidewalk data is absent, the generator samples green parcels 1.25 m beyond each road edge and estimates pavement by road class. Surface tags take precedence over the narrow-road paving estimate. Lane widths are estimates within the existing carriageway. The driving and collision widths are unchanged.
+
+`walks` adds separately mapped sidewalks. `pathCuts` indexes `paths` followed by `walks`, replacing strips that reach water or open tunnel approaches with clipped polygons (an empty list hides the strip). At street level, mapped cycle paths sit above generic pavement and below the carriageway. Flat strips share world-aligned texture coordinates across district seams. Matching bends share corners where both segments are available; short segments, sharp turns and junctions use overlapping ends. Surveyed starts and bridge decks keep their custom treatment.
 
 ## Scope and gaps
 

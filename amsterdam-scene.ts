@@ -1,3 +1,4 @@
+import { bendJoins, streetFinish } from "./amsterdam-pavement.ts";
 import {
   facadePlan,
   partyWalls,
@@ -105,6 +106,9 @@ export type Tile = {
   roofs?: Record<number, [number, Point, Point, Point, Point]>;
   ground?: string;
   land?: Point[][][];
+  styles?: string;
+  walks?: [number, number, number, number][];
+  pathCuts?: Record<number, Point[][][]>;
   paths?: [number, number, number, number, number][];
 };
 // Every crossing segment is stored in its midpoint tile. Keep bridges with
@@ -341,27 +345,66 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       1.65,
     );
   }
-  for (const [x, z, X, Z, kind] of tile.paths ?? []) {
+  // World-locked UVs keep intersecting strips of the same surface identical.
+  // Subtract whole texture repeats locally to preserve mobile UV precision.
+  const [tileX, tileZ] = key.split("_").map(Number);
+  function surfaceFace(
+    material: number,
+    pts: number[][],
+    color: string,
+    indices?: number[],
+  ) {
+    face(material, pts, color, 1, 1, indices);
+    const uv = batches[material].uv;
+    let i = uv.length - pts.length * 2;
+    for (const [x, , z] of pts) {
+      uv[i++] = (x - tileX * 512) / 3.2;
+      uv[i++] = (z - tileZ * 512) / 3.2;
+    }
+  }
+  const links = [
+    ...(tile.paths ?? []),
+    ...(tile.walks ?? []).map(([x, z, u, v]) => [x, z, u, v, 0]),
+  ];
+  const linkJoins = bendJoins(links, (i) => !tile.pathCuts?.[i]);
+  for (const [i, [x, z, X, Z, kind]] of links.entries()) {
+    const height = [-0.105, -0.061, -0.092][kind],
+      material = kind === 1 ? 7 : 9,
+      color = kind === 1 ? "#ff9b8a" : "#ddd9cf";
+    const cuts = tile.pathCuts?.[i];
+    if (cuts) {
+      for (const polygon of cuts) {
+        const rings = polygon.map((r) =>
+          r.map(([x, z]) => new T.Vector2(x, z)),
+        );
+        const triangles = T.ShapeUtils.triangulateShape(
+          rings[0],
+          rings.slice(1),
+        );
+        surfaceFace(
+          material,
+          rings.flat().map((p) => [p.x, height, p.y]),
+          color,
+          triangles.flat(),
+        );
+      }
+      continue;
+    }
     const length = Math.hypot(X - x, Z - z),
       dx = (X - x) / length,
       dz = (Z - z) / length;
     const w = [0.85, 1.42, 2.4][kind];
-    const path = (d: number, s: number) => [
-      x + d * dx + s * dz,
-      -0.106 + 0.005 * kind,
-      z + d * dz - s * dx,
-    ];
-    face(
-      kind === 1 ? 7 : 9,
-      [
-        path(-0.32, -w),
-        path(-0.32, w),
-        path(length + 0.32, w),
-        path(length + 0.32, -w),
-      ],
-      kind === 1 ? "#ffada0" : "#ddd9cf",
-      w / 1.6,
-      length / 3.2,
+    const path = (end: number, t: number) => {
+      const slope = linkJoins[i][end];
+      const d =
+        (end ? length : 0) +
+        (slope === undefined ? (end ? 0.32 : -0.32) : t * slope);
+      return [x + d * dx + t * dz, height, z + d * dz - t * dx];
+    };
+    surfaceFace(
+      material,
+      [path(0, -w), path(0, w), path(1, w), path(1, -w)],
+      color,
     );
   }
   const boats = new Set(tile.boats);
@@ -985,19 +1028,44 @@ function district(tile: Tile, materials: T.Material[], key: string) {
         ["#55585a", "#676562", "#46494b", "#736f69", "#5b605e"][seed % 5],
       );
   }
+  const customized = tile.r.map(([x, z, u, v]) =>
+    sites.some(
+      ([a, b]) =>
+        Math.min(Math.hypot(x - a, z - b), Math.hypot(u - a, v - b)) < 55,
+    ),
+  );
+  const finishes = tile.r.map((_, i) =>
+    tile.styles && !customized[i] ? streetFinish(tile.styles[i]) : undefined,
+  );
+  const tapers = new Map<number, number[]>(),
+    corners = new Map<number, number>();
+  const joins = bendJoins(
+    tile.r,
+    (i) => !!finishes[i],
+    (i, end, j, reverse) => {
+      const a = finishes[i]!,
+        b = finishes[j]!;
+      if (
+        a.leftLane ||
+        a.rightLane ||
+        b.leftLane ||
+        b.rightLane ||
+        a.brick !== b.brick
+      )
+        return;
+      const half = tile.r[j][4] / 2;
+      tapers.set(i * 2 + end, [
+        half,
+        (reverse ? b.rightWalk : b.leftWalk) ? 2.1 : 0,
+        (reverse ? b.leftWalk : b.rightWalk) ? 2.1 : 0,
+      ]);
+    },
+    (i, end, radius) => corners.set(i * 2 + end, radius),
+  );
   for (const [
-    x,
-    z,
-    X,
-    Z,
-    width,
-    major,
-    bridge,
-    tunnel,
-    y0,
-    y1,
-    oneWay,
-  ] of tile.r) {
+    roadIndex,
+    [x, z, X, Z, width, major, bridge, tunnel, y0, y1, oneWay],
+  ] of tile.r.entries()) {
     if (!ownsStreet(key, x, z, X, Z, bridge)) continue;
     const len = Math.hypot(X - x, Z - z),
       dx = (X - x) / len,
@@ -1042,23 +1110,151 @@ function district(tile: Tile, materials: T.Material[], key: string) {
         Math.hypot(X - 9220, Z - 6398) < 55,
       noord = Math.hypot(x - 1204, z + 2660) < 60,
       sloter = Math.hypot(x + 4944, z - 410) < 60;
-    stripe(
-      width / 2 +
-        (bridge || tunnel
-          ? 0.5
-          : y0 || y1
-            ? 2.1
-            : dock
-              ? 3.9
-              : Math.hypot(x, z) < 2800
-                ? 3.45
-                : 2.1),
-      -0.05,
-      "white",
-      amstel ? 0 : -0.5,
-      amstel ? len : len + 0.5,
-      9,
-    );
+    const finish = finishes[roadIndex];
+    const level = finish && !bridge && !tunnel && !y0 && !y1;
+    const half = width / 2;
+    const [start, end] = joins[roadIndex];
+    const entry = tapers.get(roadIndex * 2),
+      exit = tapers.get(roadIndex * 2 + 1);
+    function band(
+      lo: number,
+      hi: number,
+      y: number,
+      material: number,
+      tint: string,
+      extension: number,
+    ) {
+      // Widen over six metres on the wider road only; keep the narrow
+      // approach within its mapped footprint and away from adjacent props.
+      const taper = (section: number[], last: boolean) => {
+        const [radius, left, right] = section;
+        const d = last ? len : 0,
+          inner = last ? len - 6 : 6;
+        const offset = (w: number) =>
+          Math.sign(w) *
+          (radius +
+            (material === 9 ? (w > 0 ? left : right) : Math.abs(w) - half));
+        surfaceFace(
+          material,
+          [
+            p(d, offset(lo), y),
+            p(d, offset(hi), y),
+            p(inner, hi, y),
+            p(inner, lo, y),
+          ],
+          tint,
+        );
+      };
+      if (entry) taper(entry, false);
+      if (exit) taper(exit, true);
+      const edge = (w: number, last: boolean) => {
+        if (last ? exit : entry) return p(last ? len - 6 : 6, w, y);
+        const slope = last ? end : start;
+        return p(
+          (last ? len : 0) +
+            (slope === undefined ? (last ? extension : -extension) : slope * w),
+          w,
+          y,
+        );
+      };
+      surfaceFace(
+        material,
+        [edge(lo, false), edge(hi, false), edge(hi, true), edge(lo, true)],
+        tint,
+      );
+    }
+    if (level) {
+      const left = finish.leftWalk ? 2.1 : 0,
+        right = finish.rightWalk ? 2.1 : 0;
+      if (left || right || entry || exit)
+        band(-half - right, half + left, -0.075, 9, "white", 0.45);
+      const paved = finish.brick;
+      band(
+        -half,
+        half,
+        paved ? -0.034 : -0.025,
+        paved ? 8 : 7,
+        paved ? "#eee1d4" : "white",
+        Math.min(half, 1.6),
+      );
+      const laneWidth = Math.min(
+        1.62,
+        (width - 2.65) / (finish.leftLane && finish.rightLane ? 2 : 1),
+      );
+      for (const side of [-1, 1]) {
+        if (side > 0 ? finish.leftLane : finish.rightLane) {
+          band(side * (half - laneWidth), side * half, -0.018, 7, "#ff9b8a", 0);
+          for (let l = 1; l < len - 1; l += 4) {
+            const w = side * (half - laneWidth),
+              stop = Math.min(len - 1, l + 1.35);
+            face(
+              0,
+              [
+                p(l, w, -0.009),
+                p(l, w + side * 0.1, -0.009),
+                p(stop, w + side * 0.1, -0.009),
+                p(stop, w, -0.009),
+              ],
+              "#d9d4bf",
+            );
+          }
+        } else if (finish.motorway && width >= 5) {
+          band(
+            side * (half - 0.34),
+            side * (half - 0.22),
+            -0.012,
+            0,
+            "#e1dfd1",
+            0,
+          );
+        }
+      }
+    } else if (finish && !bridge && !tunnel && Math.max(y0, y1) > 0) {
+      // A sloping sidewalk drawn across the whole deck can poke up through
+      // the asphalt on a turning branch. Stop each shoulder at the junction.
+      const a = corners.get(roadIndex * 2) ?? 0,
+        b = len - (corners.get(roadIndex * 2 + 1) ?? 0);
+      for (const side of [-1, 1]) {
+        const w = side * half,
+          out = side * (half + 2.1);
+        const shoulder = (from: number, to: number, material: number) => {
+          if (to > from)
+            surfaceFace(
+              material,
+              [
+                p(from, w, -0.05),
+                p(from, out, -0.05),
+                p(to, out, -0.05),
+                p(to, w, -0.05),
+              ],
+              "white",
+            );
+        };
+        if (b <= a) shoulder(0, len, 7);
+        else {
+          shoulder(0, a, 7);
+          shoulder(a, b, 9);
+          shoulder(b, len, 7);
+        }
+      }
+    } else
+      stripe(
+        width / 2 +
+          (bridge || tunnel
+            ? 0.5
+            : y0 || y1
+              ? 2.1
+              : dock
+                ? 3.9
+                : Math.hypot(x, z) < 2800
+                  ? 3.45
+                  : 2.1),
+        -0.05,
+        "white",
+        amstel ? 0 : -0.5,
+        amstel ? len : len + 0.5,
+        9,
+      );
     if (dock)
       face(
         8,
@@ -1072,7 +1268,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
         1,
         len / 3.2,
       );
-    else
+    else if (!level)
       stripe(
         amstel ? 2.15 : weesp && width < 4 ? 2.65 : width / 2,
         -0.025,
@@ -1081,8 +1277,9 @@ function district(tile: Tile, materials: T.Material[], key: string) {
         amstel ? len : len + width * 0.52,
         amstel || weesp ? 8 : major || width > 5 || bridge || tunnel ? 7 : 8,
       );
-    if (len > 10 && !dock && !weesp && !amstel)
+    if (len > 10 && !dock && !weesp && !amstel && !entry && !exit)
       for (const side of [-1, 1]) {
+        if (level && !(side > 0 ? finish.leftWalk : finish.rightWalk)) continue;
         const w = (side * width) / 2;
         face(
           0,
@@ -1225,19 +1422,48 @@ function district(tile: Tile, materials: T.Material[], key: string) {
         }
       }
     }
-    if (oneWay && len > 18 && major) {
+    const cycleSpace = level
+      ? Number(finish.leftLane) + Number(finish.rightLane)
+      : 0;
+    if (oneWay && len > 18 && major && !finish?.motorway) {
       const m = len / 2;
+      const offset = cycleSpace === 1 ? (finish?.leftLane ? -0.8 : 0.8) : 0;
+      const arrow = (l: number, w: number) => p(m + l, w + offset, -0.007);
       face(
         0,
-        [p(m - 1, -0.72, 0), p(m + 1, 0, 0), p(m - 1, 0.72, 0)],
-        "#fff3ce",
+        [
+          arrow(-1.6, -0.13),
+          arrow(-1.6, 0.13),
+          arrow(0.18, 0.13),
+          arrow(0.18, -0.13),
+        ],
+        "#e4e0ce",
+      );
+      face(
+        0,
+        [arrow(0.18, -0.55), arrow(1.42, 0), arrow(0.18, 0.55)],
+        "#e4e0ce",
         1,
         1,
         [0, 1, 2],
       );
-    } else if (width >= 5.6 && !weesp && !amstel && !noord && !sloter)
-      for (let l = 1; l < len; l += 6)
-        stripe(0.065, -0.01, "#fcf3d9", l, Math.min(l + 2.6, len));
+    } else if (
+      !finish?.brick &&
+      !cycleSpace &&
+      width >= 5.6 &&
+      !weesp &&
+      !amstel &&
+      !noord &&
+      !sloter
+    )
+      for (let l = entry ? 7 : 1; l < len - (exit ? 6 : 0); l += 6)
+        stripe(
+          0.065,
+          -0.01,
+          "#fcf3d9",
+          l,
+          Math.min(l + 2.6, len - (exit ? 6 : 0)),
+        );
   }
   const treesAt = [...tile.t];
   const shrubs: Point[] = [];
