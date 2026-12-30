@@ -124,13 +124,40 @@ export function ownsStreet(
   );
 }
 export function ahead([x, z]: Point, a: number, v: number) {
-  const keys = new Set<string>();
-  for (const d of [0, Math.min(700, Math.max(150, v * 17))]) {
-    const i = Math.floor((x + Math.sin(a) * d) / 512),
-      j = Math.floor((z + Math.cos(a) * d) / 512);
-    keys.add(`${i}_${j}`);
-    for (let dx = -1; dx <= 1; dx++)
-      for (let dz = -1; dz <= 1; dz++) keys.add(`${i + dx}_${j + dz}`);
+  // The resident square covers every direction out to 512 m. Beyond that,
+  // prefetch just the driving corridor so bends don't rebuild two full squares.
+  const i = Math.floor(x / 512),
+    j = Math.floor(z / 512);
+  const neighbors: [number, string][] = [];
+  for (let dx = -1; dx <= 1; dx++)
+    for (let dz = -1; dz <= 1; dz++) {
+      if (!dx && !dz) continue;
+      const u = i + dx,
+        w = j + dz;
+      const gap = (px: number, pz: number) =>
+        Math.hypot(
+          Math.max(0, Math.abs((u + 0.5) * 512 - px) - 256),
+          Math.max(0, Math.abs((w + 0.5) * 512 - pz) - 256),
+        );
+      const forward = Math.max(-380, Math.min(380, v * 17));
+      const distance = Math.min(
+        gap(x, z),
+        gap(x + Math.sin(a) * forward, z + Math.cos(a) * forward),
+      );
+      neighbors.push([distance, `${u}_${w}`]);
+    }
+  const keys = new Set([
+    `${i}_${j}`,
+    ...neighbors.sort((a, b) => a[0] - b[0]).map((n) => n[1]),
+  ]);
+  const reach = 420 + Math.min(700, Math.abs(v) * 17);
+  const s = Math.sin(a) * Math.sign(v),
+    c = Math.cos(a) * Math.sign(v);
+  for (let d = 512; d < reach + 128; d += 128) {
+    const t = Math.min(d, reach);
+    keys.add(
+      `${Math.floor((x + s * t) / 512)}_${Math.floor((z + c * t) / 512)}`,
+    );
   }
   return [...keys];
 }
@@ -2182,24 +2209,27 @@ export function cityView(
   }
   let curbX = Infinity,
     curbZ = Infinity,
-    curbAngle = 0;
+    curbAngle = 0,
+    curbFocal = 0;
   function updateCurbs(x: number, z: number, angle: number, focal: number) {
     if (
       treeX !== Infinity &&
       Math.hypot(curbX - x, curbZ - z) < 3 &&
-      Math.abs(angle - curbAngle) < 0.22
+      Math.abs(angle - curbAngle) < 0.22 &&
+      Math.abs(focal - curbFocal) < 40
     )
       return;
     curbX = x;
     curbZ = z;
     curbAngle = angle;
+    curbFocal = focal;
     const cars: [number, number, number, number][] = [];
     for (const { data } of chunks.values())
       for (const [u, v, a] of data.bays ?? []) {
         const d = (x - u) ** 2 + (z - v) ** 2;
         if (
           d < 18 ** 2 ||
-          (d < 115 ** 2 &&
+          (d < 155 ** 2 &&
             (u - x) * Math.sin(angle) + (v - z) * Math.cos(angle) > 0)
         )
           cars.push([d, u, v, a]);
@@ -2283,7 +2313,7 @@ export function cityView(
       for (const [distance, u, v, h] of nearby) {
         if (
           mesh.count === mesh.instanceMatrix.count ||
-          (!i && distance > 155 ** 2)
+          (!i && distance > 225 ** 2)
         )
           break;
         const height = Math.max(0.76, h / 9.3),
@@ -2326,6 +2356,9 @@ export function cityView(
   let wanted: string[] = [];
   // One small orthophoto per streamed district, with the shared fine grain
   // of the fallback terrain. Keep water, paths and road decks above it.
+  const fallbackGround = ground.clone();
+  fallbackGround.repeat.set(52, 52);
+  const fallbackLand = new T.MeshLambertMaterial({ map: fallbackGround });
   function terrain(
     group: T.Group,
     key: string,
@@ -2352,12 +2385,13 @@ export function cityView(
       for (let n = 0; n < uv.count; n++)
         uv.setXY(n, uv.getX(n) / 512 + 0.5, uv.getY(n) / 512 + 0.5);
     } else geometry = new T.PlaneGeometry(512, 512);
-    const mesh = new T.Mesh(geometry, material);
+    // Keep the portal cutouts and a textured verge while imagery downloads,
+    // including on LAN connections where an image request may fail.
+    const mesh = new T.Mesh(geometry, fallbackLand);
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(i * 512 + 256, -0.125, j * 512 + 256);
     mesh.receiveShadow = true;
-    mesh.visible = false;
-    mesh.userData.terrain = true;
+    mesh.userData.terrain = material;
     group.add(mesh);
     material.onBeforeCompile = (shader) => {
       shader.uniforms.grain = { value: ground };
@@ -2373,13 +2407,26 @@ export function cityView(
       `,
         );
     };
-    material.map = new T.TextureLoader().load(
-      `amsterdam/${key}.webp?v=${hash}`,
-      () => {
-        mesh.userData.ready = true;
-      },
-    );
-    material.map.colorSpace = T.SRGBColorSpace;
+    const request = (retry: boolean) => {
+      material.map = new T.TextureLoader().load(
+        `amsterdam/${key}.webp?v=${hash}`,
+        () => {
+          mesh.material = material;
+          mesh.userData.ready = true;
+        },
+        undefined,
+        () => {
+          if (retry)
+            window.setTimeout(() => {
+              if (chunks.get(key)?.group !== group) return;
+              material.map?.dispose();
+              request(false);
+            }, 2500);
+        },
+      );
+      material.map.colorSpace = T.SRGBColorSpace;
+    };
+    request(true);
   }
   function load() {
     for (const key of wanted) {
@@ -2426,7 +2473,18 @@ export function cityView(
     }
   }
   function prepare(p: Point, a: number, v: number, staging = false) {
-    wanted = ahead(p, a, v);
+    const next = ahead(p, a, v);
+    // Reuse a recently loaded border district through short bends. Limit
+    // retention to nearby tiles and never keep the old city after travel.
+    if (!staging)
+      for (const key of wanted) {
+        if (next.length >= 12) break;
+        if (next.includes(key) || !chunks.has(key)) continue;
+        const [i, j] = key.split("_").map(Number);
+        if (Math.hypot((i + 0.5) * 512 - p[0], (j + 0.5) * 512 - p[1]) < 1024)
+          next.push(key);
+      }
+    wanted = next;
     load();
     for (const [key, { group }] of chunks)
       if (!wanted.includes(key)) {
@@ -2434,13 +2492,14 @@ export function cityView(
         atlasUsers(group, -1);
         group.traverse((m) => {
           if (m.userData.terrain && m instanceof T.Mesh) {
-            m.material.map.dispose();
-            m.material.dispose();
+            m.userData.terrain.map.dispose();
+            m.userData.terrain.dispose();
           }
           if (m instanceof T.Mesh) m.geometry.dispose();
           if (m instanceof T.InstancedMesh) m.dispose();
         });
         chunks.delete(key);
+        wallX = Infinity;
         treeX = Infinity;
       }
     return staging
@@ -2784,7 +2843,6 @@ export function cityView(
     );
     for (const { group } of chunks.values())
       for (const mesh of group.children) {
-        if (mesh.userData.terrain) mesh.visible = !!mesh.userData.ready;
         if (!mesh.userData.trim || !(mesh instanceof T.Mesh)) continue;
         const sphere = mesh.geometry.boundingSphere;
         const distance =

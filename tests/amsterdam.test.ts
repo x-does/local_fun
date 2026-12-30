@@ -798,6 +798,32 @@ test("municipal tiles include water islands, courtyards, photo facades and separ
   assert.ok(routes[5].path[0][0] > 9000);
 });
 test("prefetch tracks direction and tile hashes match published data", () => {
+  assert.ok(ahead([1, 1], 0, -38).includes("0_-3"));
+  for (const route of routes) {
+    for (let i = 1; i < route.path.length; i++) {
+      const [x, z] = route.path[i - 1],
+        [u, v] = route.path[i];
+      const a = Math.atan2(u - x, v - z);
+      const keys = ahead([x, z], a, 27);
+      assert.equal(keys[0], `${Math.floor(x / 512)}_${Math.floor(z / 512)}`);
+      assert.ok(keys.length <= 12);
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dz = -1; dz <= 1; dz++)
+          assert.ok(
+            keys
+              .slice(0, 9)
+              .includes(
+                `${Math.floor(x / 512) + dx}_${Math.floor(z / 512) + dz}`,
+              ),
+          );
+      for (const d of [350, 512, 879])
+        assert.ok(
+          keys.includes(
+            `${Math.floor((x + d * Math.sin(a)) / 512)}_${Math.floor((z + d * Math.cos(a)) / 512)}`,
+          ),
+        );
+    }
+  }
   assert.ok(ahead([1, 1], 0, 38).includes("0_2"));
   assert.ok(ahead([1, 1], Math.PI, 38).includes("0_-3"));
   const { tiles } = JSON.parse(
