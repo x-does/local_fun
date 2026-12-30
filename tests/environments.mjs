@@ -12,7 +12,7 @@ try {
   const slots=await p.evaluate(async()=> (await (await fetch('status.json')).json()).slots);
   for(const [env,v] of Object.entries(slots)) {
     if(env==='prod') continue;
-    await p.goto(origin+v.path);
+    await p.goto(origin+v.path+'?classic');
     await p.click('#gear');
     await p.waitForSelector('#build:not(:empty)');
     assert.equal(await p.textContent('#build'),env+' · '+v.revision.slice(0,8));

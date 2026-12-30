@@ -20,7 +20,7 @@ async function open(url = root) {
   p.on("response", (r) => {
     if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`);
   });
-  await p.goto(url);
+  await p.goto(url+'?classic');
   return p;
 }
 async function create(p: Page, mode: string) {

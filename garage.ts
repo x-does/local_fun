@@ -1,3 +1,4 @@
+import { localStorage } from './browser-storage.ts';
 import * as T from "three";
 import { model } from "./models.ts";
 import { sportsCar } from "./sports-car.ts";

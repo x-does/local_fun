@@ -8,7 +8,7 @@ type Vertex = [number, number, number, T.Color];
 
 // The tyres, glazing, paint and lamps share a single indexed draw. Varying
 // vertex colours carry sky reflections and recess shading even on low detail.
-export function sportsCar(paint: string, design?: number, showroom=false) {
+export function sportsCar(paint: string, design?: number, showroom=false, moving=false) {
   const [body, wing, pattern, helmet, visor, gear] = parts(design ?? 0);
   const base = new T.Color(design === undefined ? paint : paints[body]);
   // Lift neutral factory paint to pearl silver. Garage colours keep their hue.
@@ -25,9 +25,13 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
   const glass = new T.Color("#162036").lerp(new T.Color(visors[visor]), 0.055);
   const stripe = new T.Color(helmets[helmet]);
   const smoked = glass.clone().lerp(new T.Color("#52677b"), 0.38);
+  const roofGlass = moving ? smoked.clone().lerp(new T.Color('#7892ab'), .18) : smoked;
   const finishes: number[] = [];
+  const axles: number[] = [];
+  let axleTag = 0;
   const surfaces = new Map<T.Color, Finish>([[trim,'rubber'],[rubber,'rubber'],[metal,'alloy'],[alloy,'steel'],[glass,'glass'],[smoked,'glass']]);
   const glazing: number[] = [];
+  surfaces.set(roofGlass, 'glass');
   const positions: number[] = [],
     colors: number[] = [],
     indices: number[] = [],
@@ -53,6 +57,7 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
       row.forEach(([x, y, z, color], j) => {
         const k = positions.length / 3;
         positions.push(x, y, z);
+        if (moving) axles.push(axleTag);
         const finish = surfaces.get(color) ?? 'enamel';
         const dirt = Math.max(0,1-y/.55)*(.58+.23*Math.cos(z*5)) +
           (finish==='enamel' && Math.abs(x)>.89 && y<.7 ? .17 : 0);
@@ -91,7 +96,7 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
       const sill = sign * sillX;
       const rail = sign * railX;
       shell.push([
-        [x * 0.74, 0.17, z, trim],
+        [moving ? sign * Math.min(.64, w * .74) : x * .74, moving ? arch : .17, z, trim],
         [x * 0.955, arch, z, trim],
         [x * 0.975, arch + 0.04, z, shade],
         [x * 0.983, arch * 0.6 + belt * 0.4, z, enamel],
@@ -104,12 +109,12 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
       const pillar = z === -0.35;
       windows.push([
         [sill, belt + rise * 0.05, z, glazed ? trim : base],
-        [sill - sign * 0.02, belt + rise * 0.12, z, glazed ? glass : base],
+        [sill - sign * 0.02, belt + rise * 0.12, z, glazed ? (moving && pillar ? trim : glass) : base],
         [
           rail + sign * 0.045,
           belt + rise * 0.83,
           z,
-          glazed ? (pillar ? trim : alloy) : highlight,
+          glazed ? (pillar ? trim : moving ? smoked : alloy) : highlight,
         ],
         [rail, belt + rise * 0.91, z, glazed ? trim : base],
       ]);
@@ -119,13 +124,31 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
         [rail * 0.94, lip, z, glint],
         [rail * 0.89, seal, z, panoramic ? trim : base],
         [rail * 0.84, edge, z, panoramic ? glass : enamel],
-        [rail * 0.49, center, z, panoramic ? smoked : highlight],
-        [0, crown, z, panoramic ? smoked : base],
+        [rail * 0.49, center, z, panoramic ? roofGlass : highlight],
+        [0, crown, z, panoramic ? roofGlass : base],
       ]);
     }
     panel(shell, 2, [0, 1, 4, 6, 7]);
     panel(windows, 2, [0, 2, 3],true);
     panel(roof, 2, [0, 1, 3, 5],true);
+    if (moving) {
+      // Follow the curved door skin just below the shoulder crease.
+      const door = (i: number, t: number, inset: number, color: T.Color): Vertex => {
+        const [x,y,z] = shell[i][3], [u,v] = shell[i][4];
+        return [x+(u-x)*t+sign*inset,y+(v-y)*t,z,color];
+      };
+      const skin = shell.map((_,i)=>i).filter(i=>Math.abs(shell[i][3][2])<.7);
+      panel(skin.slice(0,2).map(i => [door(i,.68,.006,trim),door(i,.77,.007,metal)]),0);
+      panel(skin.map(i => [door(i,.12,.004,enamel),door(i,.18,.004,base)]),0);
+      // Recess the wheel wells behind the inner tyre sidewalls.
+      for (const axle of [-1.27, 1.27]) {
+        const well = shell.filter(row => Math.abs(row[0][2] - axle) < .57);
+        panel(well.map(row => {
+          const [x, y, z] = row[0];
+          return [[x, y, z, trim], [x, .14, z, trim]];
+        }), 2);
+      }
+    }
     // Close the end faces with rolled edges and a contrasting lower diffuser.
     for (const row of [0, stations.length - 1]) {
       const [z] = stations[row];
@@ -143,6 +166,7 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
     }
     // Turn the rim, sidewall and tyre shoulder together around the axle.
     for (const axle of [-1.27, 1.27]) {
+      axleTag = Math.sign(axle);
       const rings: [number, number, T.Color][] = [
         [0.79, 0.35, rubber],
         [0.85, 0.37, rubber],
@@ -180,8 +204,9 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
         );
       }
     }
+    axleTag = 0;
     // A flush door pull, lower sill and teardrop mirror with a silver lens.
-    panel(
+    if (!moving) panel(
       [0, 0.025].map((d) => [
         [sign * 0.973, 0.74 + d, -0.57, alloy],
         [sign * 0.966, 0.74 + d, -0.36, trim],
@@ -215,7 +240,7 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
     surfaces.set(led,'lens');
     surfaces.set(white,'lens');
     // Rolled outlet and recessed throat, co-located with the animated jets.
-    const segments = showroom ? 16 : 8;
+    const segments = showroom || moving ? 16 : 8;
     panel(Array.from({length:segments+1},(_,i)=>{
       const a=i*Math.PI*2/segments;
       const lip=(r:number,z:number,color:T.Color):Vertex=>[
@@ -294,7 +319,7 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
   // Inset rear plate and its dark bezel.
   for (const [width, height, z, color] of [
     [0.25, 0.085, -2.008, trim],
-    [0.224, 0.068, -2.012, metal],
+    [0.224, 0.068, -2.012, moving ? new T.Color('#f2b829') : metal],
   ] as const)
     panel(
       [-1, 1].map((s) => [
@@ -302,11 +327,15 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
         [width, 0.55 + s * height, z, color],
       ]),
     );
-  for (let i = -3; i <= 3; i++)
+  if (moving) {
+    const band = new T.Color('#215493');
+    panel([-.066,.066].map(d => [[-.223,.55+d,-2.015,band],[-.186,.55+d,-2.015,band]]));
+  }
+  for (const x of moving ? [-.146,-.094,-.01,.042,.126,.178] : [-3,-2,-1,0,1,2,3].map(i=>i*.052))
     panel(
       [-0.04, 0.04].map((d) => [
-        [i * 0.052 - 0.015, 0.55 + d, -2.015, trim],
-        [i * 0.052 + 0.015, 0.55 + d, -2.015, trim],
+        [x - 0.015, 0.55 + d, -2.015, trim],
+        [x + 0.015, 0.55 + d, -2.015, trim],
       ]),
     );
   // Body stripes stop at the glass. Driver colours carry through to the
@@ -339,6 +368,8 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
     const part=componentGeometry(name);
     const p=part.attributes.position, first=positions.length/3, color=new T.Color(tint);
     for(let i=0;i<p.count;i++) {
+      // ±2 steers with the corresponding wheel but does not spin with it.
+      if (moving) axles.push(name === 'caliper' ? 2 * Math.sign(z) : 0);
       positions.push(x+p.getX(i),y+p.getY(i),z+p.getZ(i));
       colors.push(color.r,color.g,color.b);
       finishes.push(...surfaceBytes(finish,0,0,0));
@@ -361,6 +392,7 @@ export function sportsCar(paint: string, design?: number, showroom=false) {
     panel(Array.from({length:25},(_,i)=>[.139,.165].map(r=>[-.39+Math.cos(i*Math.PI/12)*r,.945+Math.sin(i*Math.PI/12)*r,.36,trim] as Vertex)),0);
   }
   const geometry = new T.BufferGeometry();
+  if (moving) geometry.setAttribute("axle", new T.Int8BufferAttribute(axles, 1));
   geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   geometry.setAttribute('finish',new T.Uint8BufferAttribute(finishes,2,true));

@@ -147,7 +147,7 @@ try {
         }
       };
     });
-    await p.goto(process.env.KART_URL || "http://127.0.0.1:13658/games/kart/");
+    await p.goto((process.env.KART_URL || "http://127.0.0.1:13658/games/kart/")+'?classic');
     await p.click("#create");
     await p.check("#online");
     await p.locator("#track label").nth(track).click();

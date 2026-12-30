@@ -12,7 +12,7 @@ try {
     for (const p of [host, guest]) {
       p.setDefaultTimeout(10000);
       p.on("pageerror", e => errors.push(e.message));
-      await p.goto(process.env.KART_URL || "http://127.0.0.1:13200/games/kart/");
+      await p.goto((process.env.KART_URL || "http://127.0.0.1:13200/games/kart/")+'?classic');
     }
     await host.click("#garageHome");
     for (const tab of ["kartTab", "driverTab"]) {

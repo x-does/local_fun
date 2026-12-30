@@ -17,7 +17,7 @@ try {
       // Three simultaneous views share the software renderer on CI. Keep the
       // real HUD viewport sizes and use the game's low resolution setting.
       await p.addInitScript(() => localStorage.setItem('pref:scale', '0.5'));
-      await p.goto(root);
+      await p.goto(root+'?classic');
     }
     host.on("dialog",d=>d.accept());
     await host.click("#create");

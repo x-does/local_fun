@@ -9,7 +9,7 @@ try {
     const page=await browser.newPage({viewport:{width:720,height:480}});
     const errors:string[]=[];
     page.on("pageerror",e=>errors.push(e.message));
-    await page.goto(process.env.KART_URL || "http://127.0.0.1:13962/games/kart/");
+    await page.goto((process.env.KART_URL || "http://127.0.0.1:13962/games/kart/")+'?classic');
     await page.click("#create");
     if(!lan) await page.check("#online");
     await page.fill("#bots","0");

@@ -8,7 +8,7 @@ const browser = await chromium.launch({
 });
 const p = await browser.newPage({ viewport: { width: 640, height: 400 } });
 p.on("pageerror", (e) => console.error(e.message));
-await p.goto(process.env.LAN_URL!);
+await p.goto(process.env.LAN_URL!+'?classic');
 await p.fill("#name", "HP");
 await p.click("#create");
 await p.fill("#laps", "1");

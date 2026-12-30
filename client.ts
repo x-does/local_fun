@@ -1,3 +1,4 @@
+import { localStorage, sessionStorage } from './browser-storage.ts';
 import QR from "qrcode";
 import "@fontsource/barlow-condensed/latin-700.css";
 import "@fontsource/archivo-black/latin-400.css";
