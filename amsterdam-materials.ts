@@ -77,20 +77,25 @@ export function streetSurface(
       }
       return;
     }
+    // Continue flecks across the tile. Clipping every water ripple at the
+    // canvas edge otherwise leaves a dark grid at twelve-metre intervals.
+    const fleck = (x: number, y: number, w: number, h: number) => {
+      g.fillRect(x, y, w, h);
+      const dx = x + w > 512 ? -512 : 0,
+        dy = y < 0 ? 512 : y + h > 512 ? -512 : 0;
+      if (dx) g.fillRect(x + dx, y, w, h);
+      if (dy) g.fillRect(x, y + dy, w, h);
+      if (dx && dy) g.fillRect(x + dx, y + dy, w, h);
+    };
     if (kind === "road") {
       for (let i = 0; i < 180; i++) {
         g.fillStyle = r() > 0.5 ? "#18212c09" : "#e0cba509";
-        g.fillRect(r() * 512, r() * 512 - 90, 1 + r() * 24, 100 + r() * 185);
+        fleck(r() * 512, r() * 512 - 90, 1 + r() * 24, 100 + r() * 185);
       }
     }
     for (let i = 0; i < 85000; i++) {
       g.fillStyle = r() < 0.5 ? "#18212c42" : "#fff4dc32";
-      g.fillRect(
-        r() * 512,
-        r() * 512,
-        kind === "water" ? r() * 25 : 1 + r() * 2,
-        1,
-      );
+      fleck(r() * 512, r() * 512, kind === "water" ? r() * 25 : 1 + r() * 2, 1);
     }
   });
 }
