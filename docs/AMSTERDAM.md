@@ -28,6 +28,10 @@ The Eastern Docklands start uses 15 wall projections from City of Amsterdam [16 
 
 The Amstel, Noord and Weesp starts use another 25 rectified wall sections. Run `python tools/streets.py /path/to/scratch` after tile generation. Sources: City of Amsterdam [Amstel](https://api.data.amsterdam.nl/panorama/panoramas/recording_2025-07-14_06-43-08_01252/), [Noord](https://api.data.amsterdam.nl/panorama/panoramas/recording_2025-06-30_08-45-16_01398/) and [Weesp](https://api.data.amsterdam.nl/panorama/panoramas/recording_2025-09-18_13-02-30_01831/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [Sloterplas view](https://api.data.amsterdam.nl/panorama/panoramas/recording_2025-06-18_12-42-11_00518/) informed the median, cycle path and markings. The five site origins are panorama positions in local metres. For repeat comparisons use the `sites` yaw and an estimated 2.55 m camera height, level pitch, 64° vertical field of view and 800 × 500 viewport. Hide the driver, shadow and HUD. These views differ from the chase camera. Tree placement, parked cars, floating structure heights and pitched roofs are illustrative. Parked cars and tree trunks block driving. Shrubs and most small street furniture are decorative. The Sloterplas spawn is offset from the centreline onto the carriageway.
 
+## Crossings and banks
+
+`city-crossings.py` removes paired internal boundaries between adjacent water polygons, then trims the remaining quays against buildings and roads close to water level. It also derives covered passages at mapped ramps, bridges and tunnels. Each `passages` entry references a building index and stores an estimated underside height and the remaining solid lower-floor polygons. Rendering, camera clearance and ground collisions use those polygons. A footprint entirely occupied by the road is omitted from the street scene. The original surveyed outline remains available for mapping. The subsequent clearance bake protects the exposed portion of tunnel approaches. Rebuild from the pre-clearance snapshot when changing either bake.
+
 ## Buildings
 
 The renderer fits estimated pitched roofs to actual outlines. Tapered four-sided plots use the midpoints of their end walls. For more complex footprints, the renderer splits each triangle at the ridge and closes the exposed gables. The survey rectangle supplies orientation, not a second building footprint. The tile test checks projected area, ridge height and nonzero triangle area at GPU precision. The photographed Noord and Weesp terraces use a single ridge parallel to the main frontage, even where an entrance projects toward the street.
@@ -67,6 +71,8 @@ python tools/city-paths.py "$scratch/ams16.pbf" "$scratch/paths.json"
 python tools/city-detail.py "$scratch"
 curl -fsSL 'https://api.data.amsterdam.nl/v1/parkeervakken/parkeervakken/?_format=csv&_fields=geometry,type,aantal' -o "$scratch/parking.csv"
 python tools/city-blocks.py "$scratch/parking.csv"
+python tools/city-crossings.py --fix
+python tools/city-crossings.py
 python tools/city-clearance.py --fix
 python tools/city-clearance.py
 python tools/city-blocks.py map

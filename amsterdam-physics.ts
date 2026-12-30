@@ -95,8 +95,9 @@ export function nearby(x: number, z: number) {
           if (floor(x / 512) === u && floor(z / 512) === v)
             planted[id].forEach(indexTree);
         });
-        for (const [, ...rings] of data.b)
-          insert(rings[0], 3, (c) => c.walls.push(rings));
+        for (const [i, [, ...rings]] of data.b.entries())
+          for (const base of data.passages?.[i]?.[1] ?? [rings])
+            insert(base[0], 3, (c) => c.walls.push(base));
         for (const [x, z, u, v, rail] of data.quays ?? [])
           if (rail) {
             const line: Point[] = [
@@ -205,12 +206,20 @@ export function surface(
         depth: distance - w / 2 - edge,
       };
     }
-    const score = distance + Math.abs(y - level) * 3;
+    // At forks favour the axis under the wheels, not a neighbouring flat
+    // extension that happens to be closer to the previous frame's elevation.
+    const score =
+      distance +
+      Math.abs(y - level) +
+      (1 - Math.abs(s * dx + c * dz) / Math.sqrt(l2)) * 0.25;
     if (distance > w / 2 + edge || Math.abs(y - level) > 1.2 || score >= best)
       continue;
     height = level;
     best = score;
-    deck = !!(bridge || tunnel) || Math.abs(level) > 0.4;
+    deck =
+      !!(bridge || tunnel) ||
+      Math.abs(level) > 0.4 ||
+      ((h !== 0 || H !== 0) && distance <= w / 2);
     pitch = Math.atan(((H - h) * (s * dx + c * dz)) / l2);
   }
   // A missing deck under the wheels is a drop, not a solid wall.

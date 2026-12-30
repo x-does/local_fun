@@ -146,6 +146,7 @@ def run(root, fix):
     cars = []
     lights = []
     decks = {}
+    portals = {}
     for key in sorted(city["tiles"]):
         t = read(root, key)
         for _, ring, *holes in t["b"]:
@@ -154,6 +155,19 @@ def run(root, fix):
             if len(ring) >= 3:
                 water.append(geo.Polygon(ring, [h for h in holes if len(h) >= 3]))
         for road in t["r"]:
+            if min(road[8:10]) < 0 and max(road[8:10]) > -2.5:
+                # Only expose the shallow portion; street life above a deep
+                # tunnel belongs to a different layer.
+                x, z, u, v, w, _, _, _, y, h, *_ = road
+                a = (-2.5 - y) / (h - y) if y < -2.5 else 0
+                b = (-2.5 - y) / (h - y) if h < -2.5 else 1
+                portals[tuple(road[:11])] = [
+                    x + (u - x) * a,
+                    z + (v - z) * a,
+                    x + (u - x) * b,
+                    z + (v - z) * b,
+                    w + 1,
+                ]
             if not (road[6] or road[7] or road[8] or road[9]):
                 streets[tuple(road[:11])] = road[:11]
             elif not road[7] and max(road[8:10]) >= 0:
@@ -175,6 +189,7 @@ def run(root, fix):
         ("building", geo.STRtree(buildings)),
         ("water", geo.STRtree(water)),
         ("road", geo.STRtree(roads(list(streets.values())))),
+        ("portal", geo.STRtree(roads(list(portals.values()), 0.5))),
         ("railing", geo.STRtree(rails)),
     ]
     cycle = geo.STRtree(roads(paths, 0.32))

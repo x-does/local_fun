@@ -99,9 +99,12 @@ export type Tile = {
   canopy?: [number, number, number][];
   bays?: [number, number, number][];
   boats?: number[];
+  // Underside height, followed by solid ground-floor polygons around a drive.
+  passages?: Record<number, [number, Point[][][]]>;
   quays?: [number, number, number, number, number][];
   roofs?: Record<number, [number, Point, Point, Point, Point]>;
   ground?: string;
+  land?: Point[][][];
   paths?: [number, number, number, number, number][];
 };
 // Every crossing segment is stored in its midpoint tile. Keep bridges with
@@ -348,12 +351,12 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           panels[[a, b, ...ring[(i + 1) % ring.length]].join(",")] !==
           undefined,
       );
-    const h = boat ? 1.85 : terrace ? 5.85 : height;
+    const h = boat ? 2.45 : terrace ? 5.85 : height;
     return { photo, boat, terrace, h };
   });
   const adjoining = partyWalls(
     tile.b,
-    buildings.map((b) => b.h),
+    buildings.map((b, i) => (tile.passages?.[i] ? 0 : b.h)),
   );
   for (const [index, [, ring, ...holes]] of tile.b.entries()) {
     const [x, z] = ring[0];
@@ -363,6 +366,157 @@ function district(tile: Tile, materials: T.Material[], key: string) {
         ? tile.roofs?.[index]
         : undefined;
     const seed = bayStyle(x, z);
+    if (boat) {
+      // Keep the hull on the surveyed waterline. Inset the cabin and gunwale
+      // together so a boat beside a quay never grows over the bank.
+      const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length,
+        cz = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+      const cabin = ring.map(([a, b]): Point => [
+        cx + (a - cx) * 0.88,
+        cz + (b - cz) * 0.88,
+      ]);
+      const paint = ["#d4c6a9", "#7d9896", "#bc7052", "#e1dfd2", "#678490"][
+        seed % 5
+      ];
+      const hull = ["#26383e", "#34433d", "#553232"][seed % 3];
+      for (const [i, [a, b]] of ring.entries()) {
+        const j = (i + 1) % ring.length,
+          [c, d] = ring[j];
+        const [u, v] = cabin[i],
+          [U, V] = cabin[j];
+        const length = Math.hypot(U - u, V - v);
+        const side = (t: number, y: number, out = 0) => [
+          u + (U - u) * t - ((V - v) * out) / length,
+          y,
+          v + (V - v) * t + ((U - u) * out) / length,
+        ];
+        face(
+          0,
+          [
+            [a, -0.25, b],
+            [c, -0.25, d],
+            [c, 0.43, d],
+            [a, 0.43, b],
+          ],
+          hull,
+        );
+        face(
+          0,
+          [[a, 0.43, b], [c, 0.43, d], side(1, 0.43), side(0, 0.43)],
+          "#987961",
+        );
+        const strip = (
+          lo: number,
+          hi: number,
+          y: number,
+          Y: number,
+          color: string,
+          out = 0,
+        ) =>
+          face(
+            0,
+            [
+              side(lo, y, out),
+              side(hi, y, out),
+              side(hi, Y, out),
+              side(lo, Y, out),
+            ],
+            color,
+          );
+        strip(0, 1, 0.43, h, paint);
+        strip(0, 1, h, h + 0.13, "#384347");
+        const count = Math.floor(length / 1.6);
+        for (let k = 0; k < count; k++) {
+          const left = (k + 0.1) / count,
+            right = (k + 0.9) / count;
+          const door = count >= 4 && k === (seed % 2 ? 1 : count - 2);
+          strip(left, right, door ? 0.43 : 0.88, h - 0.12, "#e3ddd1", 0.018);
+          strip(
+            left + 0.035 / count,
+            right - 0.035 / count,
+            door ? 0.46 : 0.94,
+            h - 0.18,
+            door ? hull : "#344958",
+            0.03,
+          );
+          strip(
+            left + 0.05 / count,
+            right - 0.05 / count,
+            h - 0.52,
+            h - 0.2,
+            k % 3 ? "#718995" : "#a6a496",
+            0.04,
+          );
+          strip(
+            (k + 0.48) / count,
+            (k + 0.52) / count,
+            0.94,
+            h - 0.16,
+            "#d7cdb5",
+            0.05,
+          );
+        }
+      }
+      polygon([cabin], h + 0.13, "#68706e");
+      continue;
+    }
+    const passage = tile.passages?.[index];
+    if (passage) {
+      const [bottom, bases] = passage;
+      if (!bases.length) continue;
+      const upper = h - bottom;
+      // Recesses cut through the podium, without erasing the building above.
+      for (const base of bases) {
+        for (const loop of base)
+          loop.forEach(([a, b], i) => {
+            const [c, d] = loop[(i + 1) % loop.length];
+            const span = Math.hypot(c - a, d - b);
+            const count = Math.max(1, Math.ceil(span / 4));
+            const pt = (j: number, y: number) => [
+              a + ((c - a) * j) / count,
+              y,
+              b + ((d - b) * j) / count,
+            ];
+            for (let j = 0; j < count; j++)
+              face(
+                19,
+                [
+                  pt(j, -0.13),
+                  pt(j + 1, -0.13),
+                  pt(j + 1, bottom),
+                  pt(j, bottom),
+                ],
+                "#c4bcb2",
+                124 / 512,
+                252 / 512,
+                undefined,
+                undefined,
+                2 / 512,
+                2 / 512,
+              );
+          });
+        if (!upper) polygon(base, bottom, "#615e5b");
+      }
+      if (!upper) continue;
+      polygon([ring, ...holes], bottom, "#554f49");
+      for (const loop of [ring, ...holes])
+        loop.forEach(([a, b], i) => {
+          const [c, d] = loop[(i + 1) % loop.length];
+          const plan = facadePlan(Math.hypot(c - a, d - b), upper, 1, seed);
+          face(
+            10,
+            [
+              [a, bottom, b],
+              [c, bottom, d],
+              [c, h, d],
+              [a, h, b],
+            ],
+            "#ddd6cc",
+            plan.bays / 4,
+            plan.floors / 4,
+          );
+        });
+    }
     const tint = [
       "#d6a48b",
       "#f5ede3",
@@ -372,7 +526,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       "#b3a5a1",
       "#e0bfa5",
     ][seed % 7];
-    for (const wall of [ring, ...holes])
+    for (const wall of passage ? [] : [ring, ...holes])
       wall.forEach(([a, b], i) => {
         const [c, d] = wall[(i + 1) % wall.length];
         const span = Math.hypot(c - a, d - b);
@@ -644,52 +798,6 @@ function district(tile: Tile, materials: T.Material[], key: string) {
             photo ? 0 : ((seed >>> 6) % 4) / 4,
             photo ? 0 : ((seed >>> 8) % 4) / 4,
           );
-        if (boat && span > 1) {
-          const windowPoint = (u: number, y: number, depth = 0.03) => [
-            a + u * (c - a) - ((d - b) * depth) / span,
-            y,
-            b + u * (d - b) + ((c - a) * depth) / span,
-          ];
-          for (const [lo, hi, depth] of [
-            [-0.1, 0.38, 0.14],
-            [1.73, 1.94, 0.11],
-          ]) {
-            face(
-              0,
-              [
-                windowPoint(0, lo, depth),
-                windowPoint(1, lo, depth),
-                windowPoint(1, hi, depth),
-                windowPoint(0, hi, depth),
-              ],
-              "#283438",
-            );
-            face(
-              0,
-              [
-                windowPoint(0, hi, depth),
-                windowPoint(1, hi, depth),
-                windowPoint(1, hi, 0),
-                windowPoint(0, hi, 0),
-              ],
-              "#525c5f",
-            );
-          }
-          for (let j = 0; j < Math.floor(span / 1.6); j++) {
-            const l = (j * 1.6 + 0.1) / span,
-              r = l + 1.35 / span;
-            face(
-              0,
-              [
-                windowPoint(l, 0.65),
-                windowPoint(r, 0.65),
-                windowPoint(r, 1.64),
-                windowPoint(l, 1.64),
-              ],
-              j % 3 === 0 ? "#687e88" : "#3b505b",
-            );
-          }
-        }
         if (span > 2 && h > 4) {
           const cell = `${Math.floor((a + c) / 192)}_${Math.floor((b + d) / 192)}`;
           detail = trim.get(cell);
@@ -872,6 +980,8 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       y + y0 + (y1 - y0) * Math.max(0, Math.min(1, l / len)),
       z + l * dz - w * dx,
     ];
+    // A single stretched quad over the end overlaps would tilt the entire
+    // asphalt surface away from the simulated slope. Keep extensions flat.
     function stripe(
       w: number,
       y: number,
@@ -880,6 +990,16 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       end: number,
       material = 0,
     ) {
+      if (y0 !== y1) {
+        if (start < 0 && end > 0) {
+          stripe(w, y, color, start, 0, material);
+          start = 0;
+        }
+        if (end > len && start < len) {
+          stripe(w, y, color, len, end, material);
+          end = len;
+        }
+      }
       face(
         material,
         [p(start, -w, y), p(start, w, y), p(end, w, y), p(end, -w, y)],
@@ -899,11 +1019,13 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       width / 2 +
         (bridge || tunnel
           ? 0.5
-          : dock
-            ? 3.9
-            : Math.hypot(x, z) < 2800
-              ? 3.45
-              : 2.1),
+          : y0 || y1
+            ? 2.1
+            : dock
+              ? 3.9
+              : Math.hypot(x, z) < 2800
+                ? 3.45
+                : 2.1),
       -0.05,
       "white",
       amstel ? 0 : -0.5,
@@ -946,6 +1068,22 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           "#b6b7b3",
         );
       }
+    if (Math.min(y0, y1) < 0 && !tunnel) {
+      // Retaining walls descend with the approach, meeting the bank at grade.
+      for (const side of [-1, 1]) {
+        const w = side * (width / 2 + 2.1);
+        face(
+          0,
+          [
+            p(0, w, -0.1),
+            p(len, w, -0.1),
+            p(len, w, Math.max(0, -y1) + 0.16),
+            p(0, w, Math.max(0, -y0) + 0.16),
+          ],
+          "#847e74",
+        );
+      }
+    }
     if (Math.max(y0, y1) > 0.05) {
       for (const side of [-1, 1]) {
         const w = side * (width / 2 + (bridge ? 0.5 : 2.1));
@@ -965,6 +1103,7 @@ function district(tile: Tile, materials: T.Material[], key: string) {
       // Long viaducts span several tiles. Only the tile containing a pier
       // emits it, and leave the lower carriageways and their shoulders clear.
       if (bridge) {
+        stripe(width / 2 + 0.5, -0.58, "#666765", 0, len);
         for (const l of bridgePiers(
           [x, z, X, Z, width, major, bridge, tunnel, y0, y1],
           tile.r,
@@ -1000,7 +1139,12 @@ function district(tile: Tile, materials: T.Material[], key: string) {
         const top = bridge ? 0.8 : 5;
         face(
           0,
-          [p(0, w, -0.35), p(len, w, -0.35), p(len, w, top), p(0, w, top)],
+          [
+            p(0, w, -0.35),
+            p(len, w, -0.35),
+            p(len, w, top - 0.12),
+            p(0, w, top - 0.12),
+          ],
           bridge ? "#89a4ad" : "#596373",
         );
         face(
@@ -1014,8 +1158,45 @@ function district(tile: Tile, materials: T.Material[], key: string) {
           "#ffe1a0",
         );
       }
-      if (tunnel && Math.max(y0, y1) < -5)
+      if (tunnel && Math.max(y0, y1) < -5) {
         stripe(width / 2 + 0.5, 5, "#404a56", 0, len);
+        for (const sign of [-1, 1]) {
+          const wall = sign * (width / 2 + 0.42);
+          face(
+            0,
+            [
+              p(0, wall, 0.72),
+              p(len, wall, 0.72),
+              p(len, wall, 0.87),
+              p(0, wall, 0.87),
+            ],
+            "#e5ba6b",
+          );
+          for (let l = 2; l < len - 1; l += 12) {
+            const end = Math.min(l + 3.5, len);
+            face(
+              0,
+              [
+                p(l, wall, 3.8),
+                p(end, wall, 3.8),
+                p(end, wall, 4.12),
+                p(l, wall, 4.12),
+              ],
+              "#fff4cf",
+            );
+            face(
+              0,
+              [
+                p(l, wall, 0),
+                p(l + 0.14, wall, 0),
+                p(l + 0.14, wall, 4.95),
+                p(l, wall, 4.95),
+              ],
+              "#898f94",
+            );
+          }
+        }
+      }
     }
     if (oneWay && len > 18 && major) {
       const m = len / 2;
@@ -2132,10 +2313,33 @@ export function cityView(
   let wanted: string[] = [];
   // One small orthophoto per streamed district, with the shared fine grain
   // of the fallback terrain. Keep water, paths and road decks above it.
-  function terrain(group: T.Group, key: string, hash: string) {
+  function terrain(
+    group: T.Group,
+    key: string,
+    hash: string,
+    land?: Point[][][],
+  ) {
     const [i, j] = key.split("_").map(Number);
     const material = new T.MeshLambertMaterial({ color: 0xe6e5db });
-    const mesh = new T.Mesh(new T.PlaneGeometry(512, 512), material);
+    let geometry: T.BufferGeometry;
+    if (land) {
+      // Cut through the aerial plane only where the approach is exposed.
+      // ShapeGeometry uses local coordinates as UVs; restore tile alignment.
+      const shapes = land.map(([outer, ...holes]) => {
+        const points = (loop: Point[]) =>
+          loop.map(
+            ([x, z]) => new T.Vector2(x - i * 512 - 256, j * 512 + 256 - z),
+          );
+        const shape = new T.Shape(points(outer));
+        shape.holes = holes.map((loop) => new T.Path(points(loop)));
+        return shape;
+      });
+      geometry = new T.ShapeGeometry(shapes);
+      const uv = geometry.getAttribute("uv");
+      for (let n = 0; n < uv.count; n++)
+        uv.setXY(n, uv.getX(n) / 512 + 0.5, uv.getY(n) / 512 + 0.5);
+    } else geometry = new T.PlaneGeometry(512, 512);
+    const mesh = new T.Mesh(geometry, material);
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(i * 512 + 256, -0.125, j * 512 + 256);
     mesh.receiveShadow = true;
@@ -2192,7 +2396,7 @@ export function cityView(
             }
           }
           const { group, entrancesAt } = district(data, materials, key);
-          if (data.ground) terrain(group, key, data.ground);
+          if (data.ground) terrain(group, key, data.ground, data.land);
           atlasUsers(group, 1);
           scene.add(group);
           renderer.shadowMap.needsUpdate = true;
@@ -2485,7 +2689,9 @@ export function cityView(
     // Keep a ground plane beneath the camera through tunnel approaches.
     grass.position.set(
       Math.round(x / 40) * 40,
-      underground ? y - 1.6 : -0.16,
+      underground || chunks.get(wanted[0])?.data.land
+        ? Math.min(-8, y - 2)
+        : -0.16,
       Math.round(z / 40) * 40,
     );
     materials[6].visible = !underground;
@@ -2504,8 +2710,13 @@ export function cityView(
       wallX = x;
       wallZ = z;
       for (const { data } of chunks.values())
-        for (const [height, ...rings] of data.b)
-          collectWalls(rings, height, x, z, nearbyWalls);
+        for (const [i, [height, ...rings]] of data.b.entries()) {
+          const passage = data.passages?.[i];
+          if (passage) {
+            for (const base of passage[1])
+              collectWalls(base, passage[0], x, z, nearbyWalls);
+          } else collectWalls(rings, height, x, z, nearbyWalls);
+        }
       dressWalls();
     }
     let limit = clearance(
@@ -2560,8 +2771,7 @@ export function cityView(
     );
     for (const { group } of chunks.values())
       for (const mesh of group.children) {
-        if (mesh.userData.terrain)
-          mesh.visible = !underground && !!mesh.userData.ready;
+        if (mesh.userData.terrain) mesh.visible = !!mesh.userData.ready;
         if (!mesh.userData.trim || !(mesh instanceof T.Mesh)) continue;
         const sphere = mesh.geometry.boundingSphere;
         const distance =

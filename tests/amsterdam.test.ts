@@ -845,6 +845,18 @@ test("district scenery has matching imagery, valid roofs and mapped vegetation b
       assert.ok(tile.b[i]);
       boats++;
     }
+    const edges = new Set<string>();
+    for (const [a, b, c, d] of tile.quays ?? []) {
+      assert.ok(
+        !edges.has(`${a},${b},${c},${d}`) && !edges.has(`${c},${d},${a},${b}`),
+      );
+      edges.add(`${a},${b},${c},${d}`);
+    }
+    for (const [key, [bottom, bases]] of Object.entries(tile.passages ?? {})) {
+      assert.ok(bottom > 0 && bottom <= tile.b[Number(key)][0]);
+      for (const base of bases)
+        assert.ok(base.length && base.every((r) => r.length >= 3));
+    }
     quays += tile.quays?.length ?? 0;
     for (const [x, z, height] of tile.canopy!) {
       assert.ok(Number.isFinite(x + z) && height >= 5 && height <= 25);
@@ -878,6 +890,37 @@ test("surveyed vehicles and canal railings are solid at street level", () => {
     ),
   );
   assert.equal(surface(midX, midZ, 0, 0), undefined);
+});
+
+test("bridge approaches, covered drives and tunnel mouths work in both directions", () => {
+  for (const [x, z, u, v, y, h] of [
+    [1502.1, -778.3, 1570.7, -1011.6, 0, 6],
+    [-556.4, 2334.7, -571.4, 2333.6, -1.8, 0],
+    [-487.1, -1415.9, -476.9, -1415.9, -1.8, -0.57],
+    [-1566.4, -3325.4, -1556.9, -3328.2, -0.97, 0],
+    [706.5, -119.3, 740.5, -159.2, 0, -6],
+    [-1.5, 301.6, 83.6, 168.6, -6, -6],
+  ])
+    for (const reverse of [false, true]) {
+      let level = reverse ? h : y;
+      const n = Math.ceil(Math.hypot(u - x, v - z) * 2);
+      for (let i = 0; i <= n; i++) {
+        const t = reverse ? 1 - i / n : i / n;
+        const g = surface(
+          x + t * (u - x),
+          z + t * (v - z),
+          level,
+          Math.atan2(u - x, v - z) + (reverse ? Math.PI : 0),
+        );
+        assert.ok(
+          g?.paved && !g.water && Math.abs(g.height - (y + t * (h - y))) < 0.32,
+          `${x},${z} at ${t}`,
+        );
+        level = g.height;
+      }
+    }
+  assert.equal(surface(1851, -923, 0, 0)?.water, true);
+  assert.equal(surface(1855.7, -922.7, 0, 0)?.water, false);
 });
 
 test("Amstel shoulder holds a straight line at speed", () => {
